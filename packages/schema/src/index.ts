@@ -25,6 +25,15 @@ export const DEFAULT_TRANSFORM: Transform = {
 
 export type Transform = z.infer<typeof TransformSchema>;
 
+export const CropSchema = z.object({
+  left: z.number().min(0).default(0),
+  right: z.number().min(0).default(0),
+  top: z.number().min(0).default(0),
+  bottom: z.number().min(0).default(0),
+});
+export type Crop = z.infer<typeof CropSchema>;
+export const DEFAULT_CROP: Crop = { left: 0, right: 0, top: 0, bottom: 0 };
+
 export const KeyframeSchema = z.object({
   t: z.number().min(0),
   v: z.number(),
@@ -76,6 +85,7 @@ export const ClipSchema = z.object({
   duration: z.number().positive(),
   props: z.record(z.string(), z.unknown()).default({}),
   transform: TransformSchema.default(DEFAULT_TRANSFORM),
+  crop: CropSchema.default(DEFAULT_CROP),
   animations: z.array(AnimationSchema).default([]),
   keyframes: KeyframesMapSchema.default({}),
 });

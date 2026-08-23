@@ -1,4 +1,11 @@
-import { DEFAULT_TRANSFORM, type Clip, type Project, type Transform } from "@vedit/schema";
+import {
+  DEFAULT_CROP,
+  DEFAULT_TRANSFORM,
+  type Clip,
+  type Crop,
+  type Project,
+  type Transform,
+} from "@vedit/schema";
 import { clamp01, getEasing } from "./easing.js";
 import { evalNumericTrack } from "./keyframes.js";
 import type { Registry } from "./registry.js";
@@ -26,11 +33,68 @@ export class Renderer {
     );
   }
 
+  mergedCrop(clip: Clip): Crop {
+    return { ...DEFAULT_CROP, ...clip.crop };
+  }
+
+  visualBounds(
+    element: { bounds?: (props: Record<string, unknown>) => { w: number; h: number } },
+    props: Record<string, unknown>,
+    clip: Clip
+  ): { w: number; h: number } | null {
+    if (!element.bounds) return null;
+    let full: { w: number; h: number };
+    try {
+      full = element.bounds(props);
+    } catch {
+      return null;
+    }
+    if (!(full.w > 0 && full.h > 0)) return null;
+    const crop = this.mergedCrop(clip);
+    return {
+      w: Math.max(1, full.w - crop.left - crop.right),
+      h: Math.max(1, full.h - crop.top - crop.bottom),
+    };
+  }
+
+  getGizmoState(
+    project: Project,
+    t: number,
+    clipId: string
+  ): {
+    transform: Transform;
+    full: { w: number; h: number };
+    visual: { w: number; h: number };
+  } | null {
+    const active = clipsAtTime(project, t).find((a) => a.clip.id === clipId);
+    if (!active) return null;
+    const element = this.registry.getElement(active.clip.plugin);
+    if (!element) return null;
+    const props = { ...element.defaults, ...active.clip.props };
+    let full: { w: number; h: number };
+    try {
+      full = element.bounds ? element.bounds(props) : { w: 0, h: 0 };
+    } catch {
+      return null;
+    }
+    if (!(full.w > 0 && full.h > 0)) return null;
+    const crop = this.mergedCrop(active.clip);
+    const visual = {
+      w: Math.max(1, full.w - crop.left - crop.right),
+      h: Math.max(1, full.h - crop.top - crop.bottom),
+    };
+    return {
+      transform: this.evaluateTransform(active.clip, active.localTime),
+      full,
+      visual,
+    };
+  }
+
   renderFrame(
     ctx: CanvasRenderingContext2D,
     project: Project,
     t: number,
-    opts?: { playing?: boolean; selectedClipId?: string | null }
+    opts?: { playing?: boolean; selectedClipId?: string | null; cropMode?: boolean }
   ): void {
     const playing = opts?.playing ?? false;
     const { width, height, background } = project.meta;
@@ -45,7 +109,7 @@ export class Renderer {
 
     const selectedId = opts?.selectedClipId;
     if (selectedId) {
-      this.renderSelection(ctx, project, t, selectedId);
+      this.renderSelection(ctx, project, t, selectedId, opts?.cropMode ?? false);
     }
   }
 
@@ -53,22 +117,13 @@ export class Renderer {
     ctx: CanvasRenderingContext2D,
     project: Project,
     t: number,
-    clipId: string
+    clipId: string,
+    cropMode: boolean
   ): void {
-    const active = clipsAtTime(project, t).find((a) => a.clip.id === clipId);
-    if (!active) return;
-    const element = this.registry.getElement(active.clip.plugin);
-    if (!element?.bounds) return;
-    const props = { ...element.defaults, ...active.clip.props };
-    let size: { w: number; h: number };
-    try {
-      size = element.bounds(props);
-    } catch {
-      return;
-    }
-    if (!(size.w > 0 && size.h > 0)) return;
+    const gizmo = this.getGizmoState(project, t, clipId);
+    if (!gizmo) return;
+    const { transform: tr, visual: size } = gizmo;
 
-    const tr = this.evaluateTransform(active.clip, active.localTime);
     ctx.save();
     ctx.translate(tr.x, tr.y);
     if (tr.rotation !== 0) ctx.rotate((tr.rotation * Math.PI) / 180);
@@ -92,6 +147,32 @@ export class Renderer {
       [ox + size.w, oy + size.h],
     ] as const) {
       ctx.fillRect(cx - hs / 2, cy - hs / 2, hs, hs);
+    }
+
+    const stemLen = 26 / tr.scale;
+    const topMidX = ox + size.w / 2;
+    ctx.beginPath();
+    ctx.moveTo(topMidX, oy);
+    ctx.lineTo(topMidX, oy - stemLen);
+    ctx.strokeStyle = "#a6e3a1";
+    ctx.lineWidth = 2 / tr.scale;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(topMidX, oy - stemLen, 7 / tr.scale, 0, Math.PI * 2);
+    ctx.fillStyle = "#a6e3a1";
+    ctx.fill();
+
+    if (cropMode) {
+      const cs = 10 / tr.scale;
+      ctx.fillStyle = "#94e2d5";
+      for (const [cx, cy] of [
+        [topMidX, oy],
+        [topMidX, oy + size.h],
+        [ox, oy + size.h / 2],
+        [ox + size.w, oy + size.h / 2],
+      ] as const) {
+        ctx.fillRect(cx - cs / 2, cy - cs / 2, cs, cs);
+      }
     }
     ctx.restore();
   }
@@ -120,6 +201,21 @@ export class Renderer {
     }
     if (transform.scale !== 1) {
       ctx.scale(transform.scale, transform.scale);
+    }
+
+    const crop = this.mergedCrop(clip);
+    if (crop.left > 0 || crop.right > 0 || crop.top > 0 || crop.bottom > 0) {
+      const fullBox = element.bounds ? element.bounds(props) : null;
+      if (fullBox && fullBox.w > 0 && fullBox.h > 0) {
+        const cw = Math.max(1, fullBox.w - crop.left - crop.right);
+        const ch = Math.max(1, fullBox.h - crop.top - crop.bottom);
+        const x0 = transform.anchor === "center" ? -fullBox.w / 2 + crop.left : crop.left;
+        const y0 = transform.anchor === "center" ? -fullBox.h / 2 + crop.top : crop.top;
+        ctx.beginPath();
+        ctx.rect(x0, y0, cw, ch);
+        ctx.clip();
+        ctx.translate(-(x0 + cw / 2), -(y0 + ch / 2));
+      }
     }
 
     const frame: FrameContext = {
@@ -188,15 +284,10 @@ export class Renderer {
     for (let i = active.length - 1; i >= 0; i--) {
       const { clip, localTime } = active[i]!;
       const element = this.registry.getElement(clip.plugin);
-      if (!element?.bounds) continue;
+      if (!element) continue;
       const props = { ...element.defaults, ...clip.props };
-      let size: { w: number; h: number };
-      try {
-        size = element.bounds(props);
-      } catch {
-        continue;
-      }
-      if (!(size.w > 0 && size.h > 0)) continue;
+      const size = this.visualBounds(element, props, clip);
+      if (!size) continue;
 
       const tr = this.evaluateTransform(clip, localTime);
       const rad = (-tr.rotation * Math.PI) / 180;

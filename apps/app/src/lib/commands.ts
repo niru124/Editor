@@ -106,6 +106,43 @@ export function buildCommands(): Command[] {
       run: () => st().select(null),
     },
     {
+      id: "gizmo.crop-toggle",
+      title: "Toggle crop handles on selection",
+      category: "Edit",
+      keywords: "crop trim edges c",
+      shortcut: "C",
+      run: () => st().toggleCropMode(),
+    },
+    {
+      id: "gizmo.crop-reset",
+      title: "Reset crop of selected clip",
+      category: "Edit",
+      keywords: "crop clear undo",
+      run: () => {
+        const s = st();
+        if (!s.selectedClipId) return;
+        s.pushHistory();
+        s.updateCrop(s.selectedClipId, { left: 0, right: 0, top: 0, bottom: 0 });
+      },
+    },
+    {
+      id: "gizmo.transform-reset",
+      title: "Reset position, scale and rotation of selection",
+      category: "Edit",
+      keywords: "transform center reset move",
+      run: () => {
+        const s = st();
+        if (!s.selectedClipId || !s.project) return;
+        s.pushHistory();
+        s.updateTransform(s.selectedClipId, {
+          x: s.project.meta.width / 2,
+          y: s.project.meta.height / 2,
+          scale: 1,
+          rotation: 0,
+        });
+      },
+    },
+    {
       id: "track.add",
       title: "Add track",
       category: "Tracks",

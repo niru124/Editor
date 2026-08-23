@@ -90,6 +90,10 @@ function EditorScreen() {
         st.splitSelected();
         return;
       }
+      if (e.key === "c" || e.key === "C") {
+        st.toggleCropMode();
+        return;
+      }
       if (e.key === "Delete" || e.key === "Backspace") {
         st.deleteSelected();
       }

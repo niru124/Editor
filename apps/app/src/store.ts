@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import type { Asset, Clip, Project } from "@vedit/schema";
+import type { Asset, Clip, Crop, Project, Transform } from "@vedit/schema";
+import { DEFAULT_CROP } from "@vedit/schema";
 import { projectDuration } from "@vedit/engine";
 import type { PanelId } from "./components/IconRail";
 
@@ -51,6 +52,10 @@ export interface EditorState {
   removeGroup: (name: string) => void;
   reorderTracks: (from: number, to: number) => void;
   renameTrack: (index: number, name: string) => void;
+  updateTransform: (clipId: string, patch: Partial<Transform>) => void;
+  updateCrop: (clipId: string, patch: Partial<Crop>) => void;
+  gizmoCropMode: boolean;
+  toggleCropMode: () => void;
   splitSelected: () => void;
   duplicateSelected: () => void;
   undo: () => void;
@@ -104,6 +109,7 @@ function buildClip(
       transform: { x: cx, y: cy, ...anchor },
       animations: [],
       keyframes: {},
+      crop: { ...DEFAULT_CROP },
     };
   }
 
@@ -122,6 +128,7 @@ function buildClip(
     transform: { x: cx, y: cy, ...anchor },
     animations: [],
     keyframes: {},
+    crop: { ...DEFAULT_CROP },
   };
 }
 
@@ -140,10 +147,12 @@ export const useEditor = create<EditorState>()((set, get) => ({
   activePanel: "media",
   screen: "home",
   storageId: null,
+  gizmoCropMode: false,
 
   setActivePanel: (id) => set({ activePanel: id }),
   setScreen: (s) => set({ screen: s, playing: false }),
   markStored: (id) => set({ storageId: id }),
+  toggleCropMode: () => set((s) => ({ gizmoCropMode: !s.gizmoCropMode })),
 
   pushHistory(): void {
     const p = get().project;
@@ -297,6 +306,28 @@ export const useEditor = create<EditorState>()((set, get) => ({
     if (!track) return;
     get().pushHistory();
     track.name = name.trim() || track.id;
+    set({ rev: get().rev + 1 });
+  },
+
+  updateTransform: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    Object.assign(found.clip.transform, patch);
+    set({ rev: get().rev + 1 });
+  },
+
+  updateCrop: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const crop = { ...found.clip.crop, ...patch };
+    for (const key of ["left", "right", "top", "bottom"] as const) {
+      crop[key] = Math.max(0, crop[key]);
+    }
+    found.clip.crop = crop;
     set({ rev: get().rev + 1 });
   },
 

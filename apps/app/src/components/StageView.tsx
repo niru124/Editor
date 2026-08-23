@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useEditor } from "../store";
 import { renderer } from "../lib/render";
+import {
+  applyGesture,
+  createGesture,
+  cursorFor,
+  getGizmoState,
+  pickHandle,
+  type Gesture,
+} from "../lib/gizmo";
 
 interface Props {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -9,23 +17,98 @@ interface Props {
 export default function StageView({ canvasRef }: Props) {
   const [dragOver, setDragOver] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const hoverCursor = useRef<string>("default");
 
-  function selectAt(e: React.PointerEvent<HTMLCanvasElement>): void {
+  function toStage(e: { clientX: number; clientY: number }): { x: number; y: number } | null {
     const canvas = canvasRef.current;
     const project = useEditor.getState().project;
-    if (!canvas || !project) return;
+    if (!canvas || !project) return null;
     const rect = canvas.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * project.meta.width;
-    const y = ((e.clientY - rect.top) / rect.height) * project.meta.height;
-    useEditor.getState().select(renderer.hitTest(project, useEditor.getState().time, x, y));
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * project.meta.width,
+      y: ((e.clientY - rect.top) / rect.height) * project.meta.height,
+    };
   }
 
-  useEffect(() => {
-    const onResize = () => window.dispatchEvent(new Event("vedit:resize"));
-    const observer = new ResizeObserver(onResize);
-    if (wrapRef.current) observer.observe(wrapRef.current);
-    return () => observer.disconnect();
-  }, []);
+  function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>): void {
+    const canvas = canvasRef.current;
+    const st = useEditor.getState();
+    if (!canvas || !st.project) return;
+    const p = toStage(e);
+    if (!p) return;
+    const rect = canvas.getBoundingClientRect();
+    const hitR = 12 * (st.project.meta.width / rect.width);
+
+    const g = st.selectedClipId
+      ? getGizmoState(renderer, st.project, st.time, st.selectedClipId)
+      : null;
+
+    if (g) {
+      const handle = pickHandle(g, p, hitR, st.gizmoCropMode);
+      if (handle) {
+        st.pushHistory();
+        gesture.current = createGesture(handle.mode, handle.cropEdge, g, p);
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+
+    const hitId = renderer.hitTest(st.project, st.time, p.x, p.y);
+    st.select(hitId);
+    if (hitId) {
+      const g2 = getGizmoState(renderer, st.project, st.time, hitId);
+      if (g2) {
+        st.pushHistory();
+        gesture.current = createGesture("move", undefined, g2, p);
+        canvas.setPointerCapture(e.pointerId);
+      }
+    }
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>): void {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const st = useEditor.getState();
+    const dg = gesture.current;
+
+    if (!dg) {
+      const p = toStage(e);
+      if (!p || !st.project) return;
+      const rect = canvas.getBoundingClientRect();
+      const hitR = 12 * (st.project.meta.width / rect.width);
+      let handle = null;
+      let hoveredClip = false;
+      if (st.selectedClipId) {
+        const g = getGizmoState(renderer, st.project, st.time, st.selectedClipId);
+        if (g) handle = pickHandle(g, p, hitR, st.gizmoCropMode);
+      }
+      if (!handle) {
+        hoveredClip = renderer.hitTest(st.project, st.time, p.x, p.y) !== null;
+      }
+      const cursor = cursorFor(handle, hoveredClip);
+      if (cursor !== hoverCursor.current) {
+        hoverCursor.current = cursor;
+        canvas.style.cursor = cursor;
+      }
+      return;
+    }
+
+    if (e.buttons !== 1) return;
+    const project = st.project;
+    const clipId = st.selectedClipId;
+    if (!project || !clipId) return;
+    const p = toStage(e);
+    if (!p) return;
+
+    const patch = applyGesture(dg, p, e.shiftKey);
+    if (patch.transform) st.updateTransform(clipId, patch.transform);
+    if (patch.crop) st.updateCrop(clipId, patch.crop);
+  }
+
+  function onPointerUp(): void {
+    gesture.current = null;
+  }
 
   return (
     <div
@@ -52,7 +135,10 @@ export default function StageView({ canvasRef }: Props) {
         <canvas
           id="stage"
           ref={canvasRef}
-          onPointerDown={selectAt}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onLostPointerCapture={onPointerUp}
         />
       </div>
     </div>
