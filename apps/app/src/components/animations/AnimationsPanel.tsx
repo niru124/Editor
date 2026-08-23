@@ -3,7 +3,6 @@ import type { CustomAnim } from "@vedit/schema";
 import { registry } from "../../lib/render";
 import { useEditor } from "../../store";
 import CurveEditor from "./CurveEditor";
-import AdvancedEasing from "./AdvancedEasing";
 
 const GROUPS = [
   { id: "quick", label: "Quick animate" },
@@ -169,8 +168,6 @@ export default function AnimationsPanel() {
       </div>
 
       <div className="anim-scroll">
-        <AdvancedEasing />
-
         {GROUPS.map((g) => {
           const anims = registry.listAnimations().filter((a) => a.group === g.id);
           return (

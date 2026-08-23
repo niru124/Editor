@@ -20,6 +20,10 @@ export interface EditorState {
   future: Project[];
   activePanel: PanelId;
   setActivePanel: (id: PanelId) => void;
+  rightDockOpen: boolean;
+  setRightDockOpen: (v: boolean) => void;
+  rightDockWidth: number;
+  setRightDockWidth: (v: number) => void;
   screen: "home" | "editor";
   storageId: string | null;
   setScreen: (s: "home" | "editor") => void;
@@ -53,6 +57,7 @@ export interface EditorState {
   reorderTracks: (from: number, to: number) => void;
   renameTrack: (index: number, name: string) => void;
   updateTransform: (clipId: string, patch: Partial<Transform>) => void;
+  updateClipProps: (clipId: string, patch: Record<string, unknown>) => void;
   updateCrop: (clipId: string, patch: Partial<Crop>) => void;
   gizmoCropMode: boolean;
   toggleCropMode: () => void;
@@ -150,11 +155,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
   past: [],
   future: [],
   activePanel: "media",
+  rightDockOpen: true,
+  rightDockWidth: 320,
   screen: "home",
   storageId: null,
   gizmoCropMode: false,
 
   setActivePanel: (id) => set({ activePanel: id }),
+  setRightDockOpen: (v) => set({ rightDockOpen: v }),
+  setRightDockWidth: (v) => set({ rightDockWidth: Math.round(Math.min(520, Math.max(240, v))) }),
   setScreen: (s) => set({ screen: s, playing: false }),
   markStored: (id) => set({ storageId: id }),
   toggleCropMode: () => set((s) => ({ gizmoCropMode: !s.gizmoCropMode })),
@@ -359,6 +368,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const found = findClip(p, clipId);
     if (!found) return;
     Object.assign(found.clip.transform, patch);
+    set({ rev: get().rev + 1 });
+  },
+
+  updateClipProps: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    Object.assign(found.clip.props, patch);
     set({ rev: get().rev + 1 });
   },
 

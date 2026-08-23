@@ -21,8 +21,8 @@ const MODES = [
   { id: "out", label: "Ease Out" },
 ] as const;
 
-const W = 220;
-const H = 160;
+const W = 280;
+const H = 150;
 
 function easingString(family: string, mode: string, intensity: number, step: number): string {
   const k = Math.round(intensity) / 100;
@@ -79,66 +79,61 @@ export default function AdvancedEasing() {
   const disabled = !target;
 
   return (
-    <section className="anim-group adv-easing">
-      <header className="group-title">Advanced easing</header>
-
+    <section className="adv-easing">
       {disabled && (
         <p className="anim-empty">
           Add an animation to the clip first, then fine-tune its easing here.
         </p>
       )}
 
-      <div className="adv-layout">
-        <div className="adv-families">
-          {FAMILIES.map((f) => (
-            <button
-              key={f}
-              className={`adv-family${family === f ? " active" : ""}`}
-              onClick={() => setFamily(f)}
-            >
-              {f}
-            </button>
-          ))}
-        </div>
+      <div className="adv-families">
+        {FAMILIES.map((f) => (
+          <button
+            key={f}
+            className={`adv-family${family === f ? " active" : ""}`}
+            onClick={() => setFamily(f)}
+          >
+            {f}
+          </button>
+        ))}
+      </div>
 
-        <div className="adv-center">
-          <svg viewBox={`0 0 ${W} ${H}`} className="adv-svg">
-            <rect x={10} y={10} width={W - 20} height={H - 20} className="curve-bg" />
-            <line x1={10} y1={H / 2} x2={W - 10} y2={H / 2} className="curve-grid" />
-            <line x1={W / 2} y1={10} x2={W / 2} y2={H - 10} className="curve-grid" />
-            <path d={path} className="curve-line" />
-            <rect
-              x={10 - 4}
-              y={H - 10 - 4}
-              width={8}
-              height={8}
-              className="adv-diamond"
-              transform={`rotate(45 ${10} ${H - 10})`}
-            />
-            <rect
-              x={W - 10 - 4}
-              y={10 - 4}
-              width={8}
-              height={8}
-              className="adv-diamond"
-              transform={`rotate(45 ${W - 10} ${10})`}
-            />
-          </svg>
+      <svg viewBox={`0 0 ${W} ${H}`} className="adv-svg">
+        <rect x={10} y={10} width={W - 20} height={H - 20} className="curve-bg" />
+        <line x1={10} y1={H / 2} x2={W - 10} y2={H / 2} className="curve-grid" />
+        <line x1={W / 2} y1={10} x2={W / 2} y2={H - 10} className="curve-grid" />
+        <path d={path} className="curve-line" />
+        <rect
+          x={10 - 4}
+          y={H - 10 - 4}
+          width={8}
+          height={8}
+          className="adv-diamond"
+          transform={`rotate(45 ${10} ${H - 10})`}
+        />
+        <rect
+          x={W - 10 - 4}
+          y={10 - 4}
+          width={8}
+          height={8}
+          className="adv-diamond"
+          transform={`rotate(45 ${W - 10} ${10})`}
+        />
+      </svg>
 
-          <div className="adv-modes">
-            {MODES.map((m) => (
-              <button
-                key={m.id}
-                className={`seg-btn${mode === m.id ? " active" : ""}`}
-                onClick={() => setMode(m.id)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
+      <div className="adv-modes">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            className={`seg-btn${mode === m.id ? " active" : ""}`}
+            onClick={() => setMode(m.id)}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
 
-        <div className="adv-sliders">
+      <div className="adv-sliders">
           <label className="adv-slider">
             <span>
               Intensity <em>{Math.round(intensity)}%</em>
@@ -181,7 +176,6 @@ export default function AdvancedEasing() {
             Apply easing
           </button>
           <code className="adv-code">{str}</code>
-        </div>
       </div>
     </section>
   );

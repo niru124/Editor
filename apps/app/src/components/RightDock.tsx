@@ -1,0 +1,291 @@
+import { useState, useRef } from "react";
+import type { Clip } from "@vedit/schema";
+import { useEditor } from "../store";
+import AdvancedEasing from "./animations/AdvancedEasing";
+
+export default function RightDock() {
+  const open = useEditor((s) => s.rightDockOpen);
+  const width = useEditor((s) => s.rightDockWidth);
+  const selectedClipId = useEditor((s) => s.selectedClipId);
+  const dragging = useRef(false);
+
+  const onHandleDown = (e: React.PointerEvent) => {
+    e.preventDefault();
+    dragging.current = true;
+    const move = (ev: PointerEvent) => {
+      if (!dragging.current) return;
+      useEditor.getState().setRightDockWidth(window.innerWidth - ev.clientX);
+    };
+    const up = () => {
+      dragging.current = false;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  if (!open) {
+    return (
+      <button
+        className="dock-strip"
+        title="Show properties"
+        onClick={() => useEditor.getState().setRightDockOpen(true)}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <path d="M15 6l-6 6 6 6" />
+        </svg>
+        <span>Properties</span>
+      </button>
+    );
+  }
+
+  return (
+    <aside className="right-dock" style={{ width }}>
+      <div className="dock-resize" onPointerDown={onHandleDown} />
+      <header className="dock-head">
+        <span className="dock-title">Properties{selectedClipId ? "" : " — no clip selected"}</span>
+        <button
+          className="dock-collapse"
+          title="Hide properties"
+          onClick={() => useEditor.getState().setRightDockOpen(false)}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </button>
+      </header>
+
+      <div className="dock-scroll">
+        <ClipInspector />
+        <AdvancedSection />
+      </div>
+    </aside>
+  );
+}
+
+function useSelectedClip(): Clip | null {
+  const selectedClipId = useEditor((s) => s.selectedClipId);
+  const project = useEditor((s) => s.project);
+  const rev = useEditor((s) => s.rev);
+  void rev;
+  return selectedClipId
+    ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selectedClipId) ?? null
+    : null;
+}
+
+function Section(props: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section className="dock-section">
+      <button className={`section-head${open ? " open" : ""}`} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <path d={open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} />
+        </svg>
+        {props.title}
+      </button>
+      {open && <div className="section-body">{props.children}</div>}
+    </section>
+  );
+}
+
+function NumField(props: {
+  label: string;
+  value: number;
+  step?: number;
+  min?: number;
+  max?: number;
+  onCommit: (v: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const dirty = useRef(false);
+  return (
+    <label className="field">
+      <span>{props.label}</span>
+      <input
+        type="number"
+        step={props.step ?? 1}
+        min={props.min}
+        max={props.max}
+        value={draft ?? String(Math.round(props.value * 100) / 100)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const v = Number(e.target.value);
+          if (Number.isFinite(v)) {
+            if (!dirty.current) {
+              dirty.current = true;
+              useEditor.getState().pushHistory();
+            }
+            props.onCommit(v);
+          }
+        }}
+        onBlur={() => {
+          setDraft(null);
+          dirty.current = false;
+        }}
+      />
+    </label>
+  );
+}
+
+function ClipInspector() {
+  const clip = useSelectedClip();
+
+  if (!clip) {
+    return (
+      <div className="dock-section">
+        <p className="dock-empty">Select a clip on the timeline or canvas to edit its transform and style.</p>
+      </div>
+    );
+  }
+
+  const tr = clip.transform;
+
+  return (
+    <>
+      <Section title="Transform">
+        <div className="grid-2">
+          <NumField label="X" value={tr.x} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { x: v })} />
+          <NumField label="Y" value={tr.y} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { y: v })} />
+          <NumField label="Scale" value={tr.scale} step={0.05} min={0.01} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { scale: v })} />
+          <NumField label="Rotation" value={tr.rotation} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { rotation: v })} />
+        </div>
+        <label className="field range-field">
+          <span>
+            Opacity <em>{Math.round(tr.opacity * 100)}%</em>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round(tr.opacity * 100)}
+            onPointerDown={() => useEditor.getState().pushHistory()}
+            onChange={(e) =>
+              useEditor.getState().updateTransform(clip.id, { opacity: Number(e.target.value) / 100 })
+            }
+          />
+        </label>
+      </Section>
+
+      <StyleSection clip={clip} />
+    </>
+  );
+}
+
+function StyleSection({ clip }: { clip: Clip }) {
+  const update = (patch: Record<string, unknown>) => useEditor.getState().updateClipProps(clip.id, patch);
+  const commitNum = (key: string) => (v: number) => update({ [key]: v });
+  const id = clip.plugin;
+
+  if (id === "shape.rect") {
+    return (
+      <Section title="Rectangle">
+        <ColorField label="Fill" value={String(clip.props.fill ?? "#000000")} onChange={(v) => update({ fill: v })} />
+        <div className="grid-2">
+          <NumField label="Width" value={Number(clip.props.width ?? 0)} min={1} onCommit={commitNum("width")} />
+          <NumField label="Height" value={Number(clip.props.height ?? 0)} min={1} onCommit={commitNum("height")} />
+          <NumField label="Radius" value={Number(clip.props.radius ?? 0)} min={0} onCommit={commitNum("radius")} />
+        </div>
+      </Section>
+    );
+  }
+
+  if (id === "shape.circle") {
+    return (
+      <Section title="Circle">
+        <ColorField label="Fill" value={String(clip.props.fill ?? "#000000")} onChange={(v) => update({ fill: v })} />
+        <NumField label="Radius" value={Number(clip.props.radius ?? 0)} min={1} onCommit={commitNum("radius")} />
+      </Section>
+    );
+  }
+
+  if (id === "text.basic") {
+    return (
+      <Section title="Text">
+        <label className="field">
+          <span>Content</span>
+          <textarea
+            rows={2}
+            defaultValue={String(clip.props.text ?? "")}
+            onFocus={() => useEditor.getState().pushHistory()}
+            onBlur={(e) => {
+              if (e.target.value !== clip.props.text) update({ text: e.target.value });
+            }}
+          />
+        </label>
+        <ColorField label="Color" value={String(clip.props.fill ?? "#ffffff")} onChange={(v) => update({ fill: v })} />
+        <div className="grid-2">
+          <NumField label="Size" value={Number(clip.props.fontSize ?? 48)} min={4} onCommit={commitNum("fontSize")} />
+          <label className="field">
+            <span>Weight</span>
+            <select
+              value={String(clip.props.fontWeight ?? "400")}
+              onChange={(e) => {
+                useEditor.getState().pushHistory();
+                update({ fontWeight: e.target.value });
+              }}
+            >
+              {["300", "400", "600", "700", "800"].map((w) => (
+                <option key={w} value={w}>
+                  {w}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </Section>
+    );
+  }
+
+  if (id === "image.basic" || id === "video.basic") {
+    return (
+      <Section title={id === "image.basic" ? "Image" : "Video"}>
+        <p className="dock-hint">0 = natural size</p>
+        <div className="grid-2">
+          <NumField label="Width" value={Number(clip.props.width ?? 0)} min={0} onCommit={commitNum("width")} />
+          <NumField label="Height" value={Number(clip.props.height ?? 0)} min={0} onCommit={commitNum("height")} />
+        </div>
+      </Section>
+    );
+  }
+
+  return (
+    <div className="dock-section">
+      <p className="dock-hint">No style options for “{id}”.</p>
+    </div>
+  );
+}
+
+function ColorField(props: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="field color-field">
+      <span>{props.label}</span>
+      <input
+        type="color"
+        value={props.value}
+        onFocus={() => useEditor.getState().pushHistory()}
+        onChange={(e) => props.onChange(e.target.value)}
+      />
+      <code>{props.value}</code>
+    </label>
+  );
+}
+
+function AdvancedSection() {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="dock-section adv-dock-section">
+      <button className={`section-head${open ? " open" : ""}`} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <path d={open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} />
+        </svg>
+        Advanced easing
+      </button>
+      {open && (
+        <div className="section-body">
+          <AdvancedEasing />
+        </div>
+      )}
+    </section>
+  );
+}

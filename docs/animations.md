@@ -45,8 +45,9 @@ multiply (1 = no change).
 
 ## Advanced easing
 
-ToonSquid-style easing designer at the top of the panel, applied to the
-selected clip's animation entries:
+ToonSquid-style easing designer, living in the collapsible **right dock**
+(Properties → Advanced easing), applied to the selected clip's animation
+entries:
 
 - **Family list** — Linear, Sine, Quadratic, Cubic, Quartic, Quintic,
   Exponential, Back, Elastic, Bounce.
@@ -58,6 +59,11 @@ selected clip's animation entries:
 - **Apply easing** writes a persistent `curve:<family>:<mode>:<intensity>`
   (`:stepN` when stepped) string to the chosen animation entry — it round-trips
   through save/load and resolves in `getEasing` engine-side.
+
+The right dock also hosts fine-tuning sections for the selected clip:
+**Transform** (X, Y, scale, rotation, opacity), per-plugin **Style** (rect /
+circle fill + geometry, text content/size/weight/color, image & video frame
+size with 0 = natural), and more sections will land there over time.
 
 ## Engine notes
 

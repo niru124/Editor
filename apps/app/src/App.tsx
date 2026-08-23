@@ -5,6 +5,7 @@ import PlaceholderPanel from "./components/PlaceholderPanel";
 import CommandPalette from "./components/CommandPalette";
 import IconRail from "./components/IconRail";
 import StageView from "./components/StageView";
+import RightDock from "./components/RightDock";
 import Timeline from "./components/timeline/Timeline";
 import HomeScreen from "./components/HomeScreen";
 import AnimationsPanel from "./components/animations/AnimationsPanel";
@@ -129,6 +130,7 @@ function EditorScreen() {
           <PlaceholderPanel panel={panel} />
         )}
         <StageView canvasRef={canvasRef} />
+        <RightDock />
       </div>
       <Timeline />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
