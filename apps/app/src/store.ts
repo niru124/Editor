@@ -14,6 +14,8 @@ export interface EditorState {
   pxPerSec: number;
   thumbs: Map<string, string>;
   importing: boolean;
+  past: Project[];
+  future: Project[];
 
   setTime: (t: number) => void;
   setPlaying: (v: boolean) => void;
@@ -38,7 +40,16 @@ export interface EditorState {
   createGroup: (name: string) => boolean;
   removeGroup: (name: string) => void;
   reorderTracks: (from: number, to: number) => void;
+  renameTrack: (index: number, name: string) => void;
+  splitSelected: () => void;
+  duplicateSelected: () => void;
+  undo: () => void;
+  redo: () => void;
+  pushHistory: () => void;
 }
+
+const HISTORY_LIMIT = 40;
+const SPLIT_EPS = 0.05;
 
 export function findClip(
   project: Project,
@@ -114,6 +125,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
   pxPerSec: 60,
   thumbs: new Map<string, string>(),
   importing: false,
+  past: [],
+  future: [],
+
+  pushHistory(): void {
+    const p = get().project;
+    if (!p) return;
+    const past = [...get().past, structuredClone(p)].slice(-HISTORY_LIMIT);
+    set({ past, future: [] });
+  },
 
   setTime: (t) => set({ time: t }),
   setPlaying: (v) => set({ playing: v }),
@@ -130,12 +150,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
       time: 0,
       playing: false,
       selectedClipId: null,
+      past: [],
+      future: [],
       rev: get().rev + 1,
     }),
 
   updateClipTimes: (clipId, times) => {
     const p = get().project;
     if (!p) return;
+    get().pushHistory();
     const found = findClip(p, clipId);
     if (!found) return;
     const c = found.clip;
@@ -152,6 +175,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   moveClip: (clipId, opts) => {
     const p = get().project;
     if (!p) return;
+    get().pushHistory();
     const found = findClip(p, clipId);
     if (!found) return;
     const track = p.tracks[found.trackIndex]!;
@@ -173,6 +197,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const p = get().project;
     const id = get().selectedClipId;
     if (!p || !id) return;
+    get().pushHistory();
     const found = findClip(p, id);
     if (!found) return;
     p.tracks[found.trackIndex]!.clips.splice(found.clipIndex, 1);
@@ -182,6 +207,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   addAssetToTimeline: (asset, opts) => {
     const p = get().project;
     if (!p) return;
+    get().pushHistory();
     const start = Math.max(0, opts?.start ?? get().time);
     const clip = buildClip(p, asset, start);
 
@@ -198,6 +224,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   removeAsset: (assetId) => {
     const p = get().project;
     if (!p) return 0;
+    get().pushHistory();
     let removedClips = 0;
     for (const track of p.tracks) {
       const before = track.clips.length;
@@ -235,6 +262,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   reorderTracks: (from, to) => {
     const p = get().project;
     if (!p) return;
+    get().pushHistory();
     if (from === to || from < 0 || to < 0 || from >= p.tracks.length || to >= p.tracks.length) {
       return;
     }
@@ -242,5 +270,104 @@ export const useEditor = create<EditorState>()((set, get) => ({
     if (!moved) return;
     p.tracks.splice(to, 0, moved);
     set({ rev: get().rev + 1 });
+  },
+
+  renameTrack: (index, name) => {
+    const p = get().project;
+    if (!p) return;
+    const track = p.tracks[index];
+    if (!track) return;
+    get().pushHistory();
+    track.name = name.trim() || track.id;
+    set({ rev: get().rev + 1 });
+  },
+
+  splitSelected: () => {
+    const p = get().project;
+    const id = get().selectedClipId;
+    if (!p || !id) return;
+    const found = findClip(p, id);
+    if (!found) return;
+    const clip = found.clip;
+    const cut = get().time;
+    if (cut <= clip.start + SPLIT_EPS || cut >= clip.start + clip.duration - SPLIT_EPS) return;
+
+    get().pushHistory();
+    const leftDur = cut - clip.start;
+    const rightDur = clip.duration - leftDur;
+
+    const rightKeyframes: Clip["keyframes"] = {};
+    for (const [key, kfs] of Object.entries(clip.keyframes)) {
+      rightKeyframes[key] = kfs
+        .filter((k) => k.t >= leftDur)
+        .map((k) => ({ ...k, t: Number((k.t - leftDur).toFixed(6)) }));
+    }
+
+    const right: Clip = {
+      ...structuredClone(clip),
+      id: rid("clip"),
+      name: clip.name ? `${clip.name} (2)` : undefined,
+      start: cut,
+      duration: rightDur,
+      keyframes: rightKeyframes,
+      animations: clip.animations.map((a) => ({
+        ...a,
+        start: Math.max(0, a.start - leftDur),
+      })),
+    };
+    clip.duration = leftDur;
+
+    const track = p.tracks[found.trackIndex]!;
+    track.clips.push(right);
+    track.clips.sort((a, b) => a.start - b.start);
+    set({ selectedClipId: right.id, duration: projectDuration(p), rev: get().rev + 1 });
+  },
+
+  duplicateSelected: () => {
+    const p = get().project;
+    const id = get().selectedClipId;
+    if (!p || !id) return;
+    const found = findClip(p, id);
+    if (!found) return;
+    get().pushHistory();
+    const copy: Clip = { ...structuredClone(found.clip), id: rid("clip") };
+    copy.start = found.clip.start + found.clip.duration;
+    const track = p.tracks[found.trackIndex]!;
+    track.clips.push(copy);
+    track.clips.sort((a, b) => a.start - b.start);
+    set({
+      selectedClipId: copy.id,
+      duration: projectDuration(p),
+      time: copy.start,
+      rev: get().rev + 1,
+    });
+  },
+
+  undo: () => {
+    const { past, future, project, rev } = get();
+    if (!project || past.length === 0) return;
+    const previous = past[past.length - 1]!;
+    set({
+      project: previous,
+      past: past.slice(0, -1),
+      future: [...future, structuredClone(project)].slice(-HISTORY_LIMIT),
+      duration: projectDuration(previous),
+      selectedClipId: null,
+      rev: rev + 1,
+    });
+  },
+
+  redo: () => {
+    const { past, future, project, rev } = get();
+    if (!project || future.length === 0) return;
+    const next = future[future.length - 1]!;
+    set({
+      project: next,
+      past: [...past, structuredClone(project)].slice(-HISTORY_LIMIT),
+      future: future.slice(0, -1),
+      duration: projectDuration(next),
+      selectedClipId: null,
+      rev: rev + 1,
+    });
   },
 }));

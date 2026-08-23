@@ -23,6 +23,25 @@ function formatTime(t: number): string {
   return `${String(m).padStart(2, "0")}:${s.toFixed(1).padStart(4, "0")}`;
 }
 
+function UndoRedoButtons() {
+  const canUndo = useEditor((s) => s.past.length > 0);
+  const canRedo = useEditor((s) => s.future.length > 0);
+  return (
+    <>
+      <button title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => useEditor.getState().undo()}>
+        Undo
+      </button>
+      <button
+        title="Redo (Ctrl+Shift+Z / Ctrl+Y)"
+        disabled={!canRedo}
+        onClick={() => useEditor.getState().redo()}
+      >
+        Redo
+      </button>
+    </>
+  );
+}
+
 function Playhead({ px }: { px: number }) {
   const time = useEditor((s) => s.time);
   return (
@@ -337,6 +356,15 @@ function TrackRow({
 }) {
   const px = useEditor((s) => s.pxPerSec);
   const [dropOk, setDropOk] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  function commitRename(): void {
+    setEditing(false);
+    if (draft.trim() && draft !== (track.name ?? "")) {
+      useEditor.getState().renameTrack(index, draft);
+    }
+  }
 
   function onDrop(e: React.DragEvent<HTMLDivElement>): void {
     setDropOk(false);
@@ -361,10 +389,29 @@ function TrackRow({
     <div className="tl-row" style={{ height: ROW_H }}>
       <div
         className="tl-gutter"
-        title="Drag to reorder track"
+        title="Drag to reorder — double-click to rename"
         onPointerDown={(e) => onGutterPointerDown(index, e)}
+        onDoubleClick={() => {
+          setDraft(track.name ?? "");
+          setEditing(true);
+        }}
       >
-        {track.name ?? track.id}
+        {editing ? (
+          <input
+            className="tl-rename"
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitRename();
+              if (e.key === "Escape") setEditing(false);
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+          />
+        ) : (
+          track.name ?? track.id
+        )}
       </div>
       <div
         className={`tl-lane${dropOk ? " drop-ok" : ""}`}
@@ -473,6 +520,7 @@ export default function Timeline() {
         >
           Reset
         </button>
+        <UndoRedoButtons />
         <span className="time-label">
           {time.toFixed(2)} / {duration.toFixed(2)}s
         </span>

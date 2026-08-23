@@ -30,9 +30,24 @@ export default function MediaDock() {
   const [width, setWidth] = useState(280);
   const [collapsed, setCollapsed] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [query, setQuery] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const fileRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
+
+  const q = query.trim().toLowerCase();
+  const visibleAssets = useMemo(
+    () =>
+      q
+        ? assets.filter(
+            (a) =>
+              (a.name ?? "").toLowerCase().includes(q) ||
+              a.id.toLowerCase().includes(q) ||
+              (a.group ?? "").toLowerCase().includes(q)
+          )
+        : assets,
+    [assets, q]
+  );
 
   const sections = useMemo(() => {
     const declared = project?.mediaGroups ?? [];
@@ -40,14 +55,16 @@ export default function MediaDock() {
     for (const name of declared) {
       if (!map.has(name)) map.set(name, []);
     }
-    for (const asset of assets) {
+    for (const asset of visibleAssets) {
       const key = asset.group && asset.group.length > 0 ? asset.group : "";
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(asset);
     }
     if (!map.has("")) map.set("", []);
-    return [...map.entries()].map(([name, items]) => ({ name, items }));
-  }, [project?.mediaGroups, assets, rev]);
+    return [...map.entries()]
+      .map(([name, items]) => ({ name, items }))
+      .filter((s) => s.name !== "" || s.items.length > 0 || !q);
+  }, [project?.mediaGroups, visibleAssets, rev, q]);
 
   function toggleGroup(name: string): void {
     setCollapsedGroups((prev) => {
@@ -166,6 +183,14 @@ export default function MediaDock() {
               {"<"}
             </button>
           </span>
+        </div>
+
+        <div className="panel-search">
+          <input
+            placeholder="Search media…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </div>
 
         <div

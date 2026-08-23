@@ -1,0 +1,30 @@
+import type { PanelId } from "./IconRail";
+import { LABELS } from "./IconRail";
+
+const DESCRIPTIONS: Record<Exclude<PanelId, "media">, string> = {
+  text: "Preset title styles, animated captions and typography controls.",
+  shape: "Rectangles, circles, lines and editable vector shapes.",
+  effects: "Blur, color grading, glitch, vignette and GPU filters.",
+  transitions: "Fade, wipe, slide and zoom transitions between clips.",
+  lottie: "Import .json/.lottie animations as timeline elements.",
+};
+
+export default function PlaceholderPanel({ panel }: { panel: Exclude<PanelId, "media"> }) {
+  return (
+    <aside className="placeholder-panel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" className="ph-icon">
+        {panel === "lottie" ? (
+          <path d="M13 3L5 13h5l-1 8 8-10h-5l1-8z" strokeLinejoin="round" />
+        ) : (
+          <>
+            <rect x="3" y="3" width="18" height="18" rx="3" strokeDasharray="4 3" />
+            <path d="M12 8v8M8 12h8" strokeLinecap="round" />
+          </>
+        )}
+      </svg>
+      <h3>{LABELS[panel]}</h3>
+      <p>{DESCRIPTIONS[panel]}</p>
+      <span className="ph-badge">Coming in an upcoming iteration</span>
+    </aside>
+  );
+}

@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Topbar from "./components/Topbar";
 import MediaDock from "./components/MediaDock";
+import PlaceholderPanel from "./components/PlaceholderPanel";
+import IconRail, { type PanelId } from "./components/IconRail";
 import StageView from "./components/StageView";
 import Timeline from "./components/timeline/Timeline";
 import { attachCanvas, resizeCanvas, startLoop } from "./lib/render";
@@ -9,6 +11,7 @@ import { useEditor } from "./store";
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [panel, setPanel] = useState<PanelId>("media");
 
   useEffect(() => {
     if (canvasRef.current) attachCanvas(canvasRef.current);
@@ -35,12 +38,33 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const st = useEditor.getState();
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        st.undo();
+        return;
+      }
+      if ((mod && e.shiftKey && e.key.toLowerCase() === "z") || (mod && e.key.toLowerCase() === "y")) {
+        e.preventDefault();
+        st.redo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        st.duplicateSelected();
+        return;
+      }
+      if (e.key === "s" || e.key === "S") {
+        st.splitSelected();
+        return;
+      }
       if (e.key === "Delete" || e.key === "Backspace") {
-        useEditor.getState().deleteSelected();
+        st.deleteSelected();
       }
       if (e.key === " ") {
         e.preventDefault();
-        useEditor.getState().togglePlay();
+        st.togglePlay();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -55,7 +79,12 @@ export default function App() {
     <>
       <Topbar />
       <div className="middle">
-        <MediaDock />
+        <IconRail active={panel} onSelect={setPanel} />
+        {panel === "media" ? (
+          <MediaDock />
+        ) : (
+          <PlaceholderPanel panel={panel} />
+        )}
         <StageView canvasRef={canvasRef} />
       </div>
       <Timeline />
