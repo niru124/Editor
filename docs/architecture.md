@@ -1,0 +1,65 @@
+# Architecture
+
+## Monorepo layout
+
+```
+packages/
+  schema/        @vedit/schema        zod schemas for .vproj, parse/migrate, types
+  engine/        @vedit/engine        deterministic renderer (no UI deps)
+  plugins-core/  @vedit/plugins-core  built-in elements & animations
+apps/
+  app/           @vedit/app           React + Zustand editor (Vite)
+scripts/
+  smoke.ts       headless engine test (esbuild-bundled, stub canvas ctx)
+docs/
+```
+
+Dependency direction: `schema` ← `engine` ← `plugins-core` ← `app`.
+The engine never imports app code; plugins only depend on engine types.
+
+## Render pipeline
+
+```
+rAF loop (lib/render.ts)
+  → useEditor.getState()            // read time/project imperatively
+  → renderer.renderFrame(ctx, project, t, { playing, selectedClipId })
+       ├ clipsAtTime(project, t)    // resolve active clips per track
+       ├ evaluateTransform(clip)    // keyframes → base transform
+       ├ animations.forEach(a => a.apply(easedProgress, params, target))
+       └ element.draw(frameCtx, props, transform)
+```
+
+Determinism: same `(project, t)` always paints the same frame. Playback mode
+(`playing`) is an exception by design — video elements advance in real time —
+but paused/scrub/export rendering stays frame-exact.
+
+## State model
+
+One Zustand store (`apps/app/src/store.ts`):
+
+- `project` — the live document. Mutated **in place** for speed; every action
+  ends with `set({ rev: rev + 1 })` so React subscribers re-render.
+- `rev` — change counter; components subscribe to it instead of deep clones.
+- `past` / `future` — undo/redo stacks of `structuredClone(project)` snapshots
+  (max 40). Actions call `pushHistory()` before mutating.
+- `time`, `playing`, `selectedClipId`, `pxPerSec` — playback/UI state.
+
+Per-frame updates (`time`) flow through the store but only re-render small
+subscribed leaves (playhead, time label); the canvas reads state imperatively,
+never through React props.
+
+## Timeline drag pattern (from FreeCut)
+
+Pointer capture on the clip block; during drag the store is **not** touched —
+the DOM element translates directly and snap targets are computed from a ref.
+On pointer-up one store commit lands the final `{ start, trackId }`.
+
+## Video playback
+
+Two modes inside `video.basic`:
+
+- playing → the `<video>` plays in real time; resync if drift > 200ms
+- paused/scrub → throttled seeking (waits for `seeked`, drift > 1/15s)
+
+AssetStore converts embedded data URLs to blob URLs before feeding media
+elements (Chromium cannot reliably decode large data-URI media).

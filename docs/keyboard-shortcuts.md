@@ -1,0 +1,47 @@
+# Keyboard Shortcuts
+
+Playback and editing work when focus is not inside a text input.
+
+## Playback
+
+| Key | Action |
+| --- | --- |
+| `Space` | Play / pause |
+| Drag ruler | Scrub to time |
+
+## Editing
+
+| Key | Action |
+| --- | --- |
+| `S` | Split selected clip at the playhead (keyframes re-timed on the right half) |
+| `Ctrl/Cmd + D` | Duplicate selected clip right after itself and select the copy |
+| `Delete` / `Backspace` | Delete selected clip |
+
+## History
+
+| Key | Action |
+| --- | --- |
+| `Ctrl/Cmd + Z` | Undo |
+| `Ctrl/Cmd + Shift + Z` or `Ctrl/Cmd + Y` | Redo |
+
+History is a 40-step snapshot stack. It covers: clip moves, trims, splits,
+deletes, duplicates, asset add/remove, track add/reorder/rename, group ops.
+Loading a `.vproj` resets history.
+
+## Timeline mouse
+
+| Action | Result |
+| --- | --- |
+| Click clip | Select (blue ring; canvas shows dashed bounding box) |
+| Drag clip body | Move in time; drag vertically to move across tracks |
+| Drag clip left/right edge | Trim (minimum 0.1s) |
+| Double-click track name | Rename track |
+| Drag track name up/down | Reorder track (blue insertion bar) |
+| Click ruler / drag | Seek |
+| `-` / `+` / `Fit` buttons | Zoom timeline (pixels per second) |
+
+## Preview
+
+| Action | Result |
+| --- | --- |
+| Click an element | Selects it (topmost wins); highlights it in the timeline |

@@ -1,0 +1,45 @@
+# Media Library
+
+The Media tab lives in the left sidebar (first icon in the rail).
+
+## Importing
+
+| Method | How |
+| --- | --- |
+| Files | `Import` button, or drop files anywhere in the window |
+| Folder | `Dir` button → pick a folder. Every file inside is imported and the **directory path becomes its group** (subfolders become nested group names like `trip/day1`) |
+
+Supported: images (png/jpg/webp/gif — animated GIFs render their first frame)
+and videos playable by your browser (mp4/webm/mov; codec support varies).
+
+Imported files are embedded into the project as data URLs, so a saved `.vproj`
+is fully self-contained. At runtime the engine converts them to blob URLs for
+reliable decoding.
+
+## Groups
+
+- `+` creates a named group.
+- Groups are collapsible sections with item counts.
+- Removing a group keeps its assets (they move to *Ungrouped*).
+- Groups persist inside `.vproj` (`mediaGroups` + per-asset `group`).
+
+## Search
+
+The search bar filters by asset name, id, or group.
+
+## Using media
+
+- Drag a card onto any timeline lane → clip lands exactly there.
+- `Add` button → places the clip at the playhead on a new track.
+- Images get a default 4s duration; videos use their real duration.
+
+## Thumbnails
+
+Generated automatically: images use themselves; videos capture a frame near
+0.1s onto a hidden canvas. Thumbnails are runtime-only and never bloat the
+saved file.
+
+## Removal
+
+Hover a card and click the red `×`. If clips reference the asset you'll be
+asked to confirm; confirming deletes those clips too. Duration is recomputed.

@@ -30,7 +30,7 @@ export class Renderer {
     ctx: CanvasRenderingContext2D,
     project: Project,
     t: number,
-    opts?: { playing?: boolean }
+    opts?: { playing?: boolean; selectedClipId?: string | null }
   ): void {
     const playing = opts?.playing ?? false;
     const { width, height, background } = project.meta;
@@ -42,6 +42,58 @@ export class Renderer {
     for (const active of clipsAtTime(project, t)) {
       this.renderClip(ctx, project, active, playing);
     }
+
+    const selectedId = opts?.selectedClipId;
+    if (selectedId) {
+      this.renderSelection(ctx, project, t, selectedId);
+    }
+  }
+
+  private renderSelection(
+    ctx: CanvasRenderingContext2D,
+    project: Project,
+    t: number,
+    clipId: string
+  ): void {
+    const active = clipsAtTime(project, t).find((a) => a.clip.id === clipId);
+    if (!active) return;
+    const element = this.registry.getElement(active.clip.plugin);
+    if (!element?.bounds) return;
+    const props = { ...element.defaults, ...active.clip.props };
+    let size: { w: number; h: number };
+    try {
+      size = element.bounds(props);
+    } catch {
+      return;
+    }
+    if (!(size.w > 0 && size.h > 0)) return;
+
+    const tr = this.evaluateTransform(active.clip, active.localTime);
+    ctx.save();
+    ctx.translate(tr.x, tr.y);
+    if (tr.rotation !== 0) ctx.rotate((tr.rotation * Math.PI) / 180);
+    ctx.scale(tr.scale, tr.scale);
+
+    const ox = tr.anchor === "center" ? -size.w / 2 : 0;
+    const oy = tr.anchor === "center" ? -size.h / 2 : 0;
+
+    ctx.strokeStyle = "#3b82f6";
+    ctx.lineWidth = 2 / tr.scale;
+    ctx.setLineDash([6 / tr.scale, 4 / tr.scale]);
+    ctx.strokeRect(ox, oy, size.w, size.h);
+    ctx.setLineDash([]);
+
+    const hs = 9 / tr.scale;
+    ctx.fillStyle = "#3b82f6";
+    for (const [cx, cy] of [
+      [ox, oy],
+      [ox + size.w, oy],
+      [ox, oy + size.h],
+      [ox + size.w, oy + size.h],
+    ] as const) {
+      ctx.fillRect(cx - hs / 2, cy - hs / 2, hs, hs);
+    }
+    ctx.restore();
   }
 
   private renderClip(
