@@ -1,0 +1,161 @@
+import { z } from "zod";
+
+export const SCHEMA_VERSION = 1 as const;
+
+export const AnchorSchema = z.enum(["topLeft", "center"]);
+export type Anchor = z.infer<typeof AnchorSchema>;
+
+export const TransformSchema = z.object({
+  x: z.number().default(0),
+  y: z.number().default(0),
+  scale: z.number().positive().default(1),
+  rotation: z.number().default(0),
+  opacity: z.number().min(0).max(1).default(1),
+  anchor: AnchorSchema.default("center"),
+});
+
+export const DEFAULT_TRANSFORM: Transform = {
+  x: 0,
+  y: 0,
+  scale: 1,
+  rotation: 0,
+  opacity: 1,
+  anchor: "center",
+};
+
+export type Transform = z.infer<typeof TransformSchema>;
+
+export const KeyframeSchema = z.object({
+  t: z.number().min(0),
+  v: z.number(),
+  easing: z.string().optional(),
+});
+export type Keyframe = z.infer<typeof KeyframeSchema>;
+
+export const AnimationSchema = z.object({
+  id: z.string(),
+  plugin: z.string(),
+  params: z.record(z.string(), z.unknown()).default({}),
+  start: z.number().min(0).default(0),
+  duration: z.number().positive(),
+  easing: z.string().default("linear"),
+});
+export type Animation = z.infer<typeof AnimationSchema>;
+
+const NUMERIC_TRANSFORM_PROPS = ["x", "y", "scale", "rotation", "opacity"] as const;
+
+export const KeyframesMapSchema = z.record(
+  z.string(),
+  z.array(KeyframeSchema)
+).superRefine((map, ctx) => {
+  for (const [key, kfs] of Object.entries(map)) {
+    const prop = normalizePropPath(key);
+    if (!NUMERIC_TRANSFORM_PROPS.includes(prop as (typeof NUMERIC_TRANSFORM_PROPS)[number])) {
+      ctx.addIssue({ code: "custom", message: `Keyframes target unknown transform prop "${key}"` });
+    }
+    for (let i = 1; i < kfs.length; i++) {
+      if (kfs[i]!.t < kfs[i - 1]!.t) {
+        ctx.addIssue({ code: "custom", message: `Keyframes for "${key}" are not sorted by t` });
+        break;
+      }
+    }
+  }
+});
+
+function normalizePropPath(key: string): string {
+  return key.replace(/^transform\./, "");
+}
+
+export type KeyframesMap = z.infer<typeof KeyframesMapSchema>;
+
+export const ClipSchema = z.object({
+  id: z.string(),
+  name: z.string().optional(),
+  plugin: z.string(),
+  start: z.number().min(0),
+  duration: z.number().positive(),
+  props: z.record(z.string(), z.unknown()).default({}),
+  transform: TransformSchema.default(DEFAULT_TRANSFORM),
+  animations: z.array(AnimationSchema).default([]),
+  keyframes: KeyframesMapSchema.default({}),
+});
+export type Clip = z.infer<typeof ClipSchema>;
+export type ClipInput = z.input<typeof ClipSchema>;
+
+export const TrackSchema = z.object({
+  id: z.string(),
+  name: z.string().optional(),
+  clips: z.array(ClipSchema).default([]),
+});
+export type Track = z.infer<typeof TrackSchema>;
+export type TrackInput = z.input<typeof TrackSchema>;
+
+export const AssetSchema = z.object({
+  id: z.string(),
+  type: z.enum(["image", "video"]),
+  src: z.string().min(1),
+  name: z.string().optional(),
+  group: z.string().optional(),
+  width: z.number().positive().optional(),
+  height: z.number().positive().optional(),
+  duration: z.number().positive().optional(),
+  hash: z.string().optional(),
+});
+export type Asset = z.infer<typeof AssetSchema>;
+
+export const ProjectMetaSchema = z.object({
+  name: z.string().default("untitled"),
+  fps: z.number().int().positive().max(120).default(30),
+  width: z.number().int().positive().default(1920),
+  height: z.number().int().positive().default(1080),
+  background: z.string().default("#000000"),
+});
+export type ProjectMeta = z.infer<typeof ProjectMetaSchema>;
+
+export const ProjectSchema = z.object({
+  $schema: z.string().optional(),
+  version: z.literal(SCHEMA_VERSION),
+  meta: ProjectMetaSchema.default({
+    name: "untitled",
+    fps: 30,
+    width: 1920,
+    height: 1080,
+    background: "#000000",
+  }),
+  mediaGroups: z.array(z.string()).default([]),
+  assets: z.array(AssetSchema).default([]),
+  tracks: z.array(TrackSchema).default([]),
+});
+export type Project = z.infer<typeof ProjectSchema>;
+export type ProjectInput = z.input<typeof ProjectSchema>;
+
+export class SchemaValidationError extends Error {
+  constructor(public readonly issues: string[]) {
+    super(`Invalid project file:\n${issues.map((i) => `  - ${i}`).join("\n")}`);
+  }
+}
+
+export function parseProject(raw: unknown): Project {
+  const result = ProjectSchema.safeParse(raw);
+  if (!result.success) {
+    throw new SchemaValidationError(
+      result.error.issues.map((i) => `${i.path.join(".") || "<root>"}: ${i.message}`)
+    );
+  }
+  return result.data;
+}
+
+export function migrate(raw: unknown): { ok: true; project: Project } | { ok: false; error: string } {
+  const version = (raw as { version?: number } | null)?.version;
+  if (version !== SCHEMA_VERSION) {
+    return { ok: false, error: `Unsupported project version: ${String(version)}` };
+  }
+  try {
+    return { ok: true, project: parseProject(raw) };
+  } catch (e) {
+    if (e instanceof SchemaValidationError) return { ok: false, error: e.message };
+    throw e;
+  }
+}
+
+export { NUMERIC_TRANSFORM_PROPS };

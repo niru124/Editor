@@ -1,0 +1,132 @@
+import type { Anchor, Asset, Clip, Keyframe, Project, Track, Transform } from "@vedit/schema";
+
+export type { Anchor, Asset, Clip, Keyframe, Project, Track, Transform };
+
+export interface FieldDef {
+  key: string;
+  label?: string;
+  type: "string" | "number" | "color" | "select";
+  options?: string[];
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
+export interface FrameContext {
+  ctx: CanvasRenderingContext2D;
+  stage: { width: number; height: number };
+  time: number;
+  localTime: number;
+  assets: AssetStore;
+  playing: boolean;
+}
+
+export interface ElementPlugin<P = any> {
+  id: string;
+  label: string;
+  defaults: P;
+  fields?: FieldDef[];
+  bounds?(props: P): { w: number; h: number };
+  draw(frame: FrameContext, props: P, transform: Transform): void;
+}
+
+export interface AnimatableTarget {
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  opacity: number;
+}
+
+export interface AnimationPlugin<P = any> {
+  id: string;
+  label: string;
+  defaults: P;
+  apply(progress01: number, params: P, target: AnimatableTarget): void;
+}
+
+export class AssetStore {
+  private images = new Map<string, HTMLImageElement>();
+  private videos = new Map<string, HTMLVideoElement>();
+  private objectUrls = new Map<string, string>();
+
+  has(assetId: string): boolean {
+    return this.images.has(assetId) || this.videos.has(assetId);
+  }
+
+  async loadAsset(assetId: string, kind: "image" | "video", url: string): Promise<void> {
+    if (kind === "video") return this.loadVideo(assetId, url);
+    return this.loadImage(assetId, url);
+  }
+
+  private async resolveUrl(assetId: string, url: string): Promise<string> {
+    if (!url.startsWith("data:")) return url;
+    const previous = this.objectUrls.get(assetId);
+    if (previous) URL.revokeObjectURL(previous);
+    const response = await fetch(url);
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    this.objectUrls.set(assetId, objectUrl);
+    return objectUrl;
+  }
+
+  async loadImage(assetId: string, url: string): Promise<void> {
+    let usable = url;
+    try {
+      usable = await this.resolveUrl(assetId, url);
+    } catch (e) {
+      console.warn(`[vedit] Failed to decode asset ${assetId}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const img = new Image();
+    img.decoding = "async";
+    await new Promise<void>((resolve) => {
+      img.onload = () => resolve();
+      img.onerror = () => resolve();
+      img.src = usable;
+    });
+    if (img.naturalWidth === 0) {
+      console.warn(`[vedit] Image asset "${assetId}" did not load`);
+    }
+    this.images.set(assetId, img);
+  }
+
+  async loadVideo(assetId: string, url: string): Promise<void> {
+    let usable = url;
+    try {
+      usable = await this.resolveUrl(assetId, url);
+    } catch (e) {
+      console.warn(`[vedit] Failed to decode asset ${assetId}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      video.onloadeddata = done;
+      video.oncanplay = done;
+      video.onerror = done;
+      window.setTimeout(done, 8000);
+      video.src = usable;
+      video.load();
+    });
+    if (video.error) {
+      console.warn(`[vedit] Video asset "${assetId}" failed to decode (${video.error.message})`);
+    }
+    this.videos.set(assetId, video);
+  }
+
+  getImage(assetId: string): HTMLImageElement | undefined {
+    return this.images.get(assetId);
+  }
+
+  getVideo(assetId: string): HTMLVideoElement | undefined {
+    return this.videos.get(assetId);
+  }
+}

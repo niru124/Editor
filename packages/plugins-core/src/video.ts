@@ -1,0 +1,94 @@
+import type { ElementPlugin, FrameContext, Transform } from "@vedit/engine";
+
+export interface VideoProps {
+  assetId: string;
+  width: number;
+  height: number;
+}
+
+export const videoPlugin: ElementPlugin<VideoProps> = {
+  id: "video.basic",
+  label: "Video",
+  defaults: {
+    assetId: "",
+    width: 0,
+    height: 0,
+  },
+  fields: [
+    { key: "assetId", label: "Asset id", type: "string" },
+    { key: "width", label: "Width", type: "number", min: 0 },
+    { key: "height", label: "Height", type: "number", min: 0 },
+  ],
+  bounds(props: VideoProps): { w: number; h: number } {
+    return { w: props.width, h: props.height };
+  },
+  draw(frame: FrameContext, props: VideoProps, transform: Transform): void {
+    const { ctx, assets, localTime } = frame;
+    const video = assets.getVideo(props.assetId);
+
+    let w = props.width || video?.videoWidth || 640;
+    let h = props.height || video?.videoHeight || 360;
+
+    const ox = transform.anchor === "center" ? -w / 2 : 0;
+    const oy = transform.anchor === "center" ? -h / 2 : 0;
+
+    ctx.save();
+    ctx.translate(ox, oy);
+
+    if (video && video.readyState >= 2) {
+      const dur = Number.isFinite(video.duration) ? video.duration : 0;
+      const target = Math.min(localTime, Math.max(0, dur - 0.001));
+
+      if (frame.playing) {
+        if (video.paused) {
+          try {
+            video.currentTime = target;
+          } catch {
+            video.currentTime = video.currentTime;
+          }
+          void video.play().catch(() => undefined);
+        } else if (dur > 0 && Math.abs(video.currentTime - target) > 0.2) {
+          try {
+            video.currentTime = target;
+          } catch {
+            video.currentTime = video.currentTime;
+          }
+        }
+      } else {
+        video.pause();
+        const drift = Math.abs(video.currentTime - target);
+        if (
+          dur > 0 &&
+          !video.seeking &&
+          drift > 1 / 15 &&
+          video.seekable.length > 0
+        ) {
+          try {
+            video.currentTime = target;
+          } catch {
+            video.currentTime = video.currentTime;
+          }
+        }
+      }
+      ctx.drawImage(video, 0, 0, w, h);
+    } else {
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(0, 0, w, h);
+      ctx.setLineDash([]);
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.fillStyle = "#ef4444";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      const reason =
+        video === undefined
+          ? `missing asset ${props.assetId || "(none)"}`
+          : video.error
+            ? `undecodable (${video.error.message})`
+            : `decoding... (readyState ${video.readyState})`;
+      ctx.fillText(reason, 8, 8);
+    }
+    ctx.restore();
+  },
+};

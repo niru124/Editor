@@ -1,0 +1,21 @@
+{
+  "name": "vedit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.3.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @vedit/app dev",
+    "build": "pnpm --filter @vedit/app build",
+    "preview": "pnpm --filter @vedit/app preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^5.6.3",
+    "vite": "^7.3.6"
+  }
+}
