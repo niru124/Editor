@@ -10,11 +10,11 @@ const MIN_DUR = 0.1;
 const TICK_STEPS = [0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60];
 
 function clipColor(plugin: string): string {
-  if (plugin.startsWith("text")) return "#38bdf8";
-  if (plugin.startsWith("shape")) return "#a78bfa";
-  if (plugin.startsWith("image")) return "#34d399";
-  if (plugin.startsWith("video")) return "#f472b6";
-  return "#94a3b8";
+  if (plugin.startsWith("text")) return "#89b4fa";
+  if (plugin.startsWith("shape")) return "#cba6f7";
+  if (plugin.startsWith("image")) return "#a6e3a1";
+  if (plugin.startsWith("video")) return "#f5c2e7";
+  return "#94e2d5";
 }
 
 function formatTime(t: number): string {

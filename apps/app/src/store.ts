@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Asset, Clip, Project } from "@vedit/schema";
 import { projectDuration } from "@vedit/engine";
+import type { PanelId } from "./components/IconRail";
 
 const MIN_DUR = 0.1;
 
@@ -16,6 +17,8 @@ export interface EditorState {
   importing: boolean;
   past: Project[];
   future: Project[];
+  activePanel: PanelId;
+  setActivePanel: (id: PanelId) => void;
 
   setTime: (t: number) => void;
   setPlaying: (v: boolean) => void;
@@ -127,6 +130,9 @@ export const useEditor = create<EditorState>()((set, get) => ({
   importing: false,
   past: [],
   future: [],
+  activePanel: "media",
+
+  setActivePanel: (id) => set({ activePanel: id }),
 
   pushHistory(): void {
     const p = get().project;

@@ -8,7 +8,7 @@ export function makeDemoProject(): ProjectInput {
       fps: 30,
       width: 1280,
       height: 720,
-      background: "#0b0f17",
+      background: "#11111b",
     },
     assets: [],
     tracks: [
@@ -21,7 +21,7 @@ export function makeDemoProject(): ProjectInput {
             plugin: "shape.rect",
             start: 0,
             duration: 8,
-            props: { width: 1280, height: 720, fill: "#0f172a", radius: 0 },
+            props: { width: 1280, height: 720, fill: "#1e1e2e", radius: 0 },
           },
         ],
       },
@@ -35,7 +35,7 @@ export function makeDemoProject(): ProjectInput {
             plugin: "shape.circle",
             start: 0.8,
             duration: 6.4,
-            props: { radius: 90, fill: "#3b82f6" },
+            props: { radius: 90, fill: "#89b4fa" },
             transform: { x: 980, y: 220, opacity: 0.35, anchor: "center" },
             animations: [{ id: "a1", plugin: "anim.scaleIn", duration: 1.2, easing: "easeOutCubic" }],
             keyframes: {
@@ -52,7 +52,7 @@ export function makeDemoProject(): ProjectInput {
             plugin: "shape.rect",
             start: 1.1,
             duration: 6.1,
-            props: { width: 180, height: 10, fill: "#3b82f6", radius: 5 },
+            props: { width: 180, height: 10, fill: "#cba6f7", radius: 5 },
             transform: { x: 400, y: 420, anchor: "center" },
             animations: [
               {
@@ -76,7 +76,7 @@ export function makeDemoProject(): ProjectInput {
             plugin: "text.basic",
             start: 0.4,
             duration: 7.2,
-            props: { text: "Hello, VEdit", fontSize: 88, fontWeight: "800", fill: "#f9fafb" },
+            props: { text: "Hello, VEdit", fontSize: 88, fontWeight: "800", fill: "#cdd6f4" },
             transform: { x: 640, y: 320, anchor: "center" },
             animations: [
               { id: "a3", plugin: "anim.fadeIn", duration: 0.5, easing: "easeOut" },
@@ -99,7 +99,7 @@ export function makeDemoProject(): ProjectInput {
               text: "declarative · reproducible · pluggable",
               fontSize: 30,
               fontWeight: "400",
-              fill: "#94a3b8",
+              fill: "#a6adc8",
               letterSpacing: 2,
             },
             transform: { x: 640, y: 380, anchor: "center" },

@@ -1,0 +1,187 @@
+import { useEditor } from "../store";
+import { importFolderDialog, importMediaDialog, openProjectDialog, saveProjectFile } from "./dialogs";
+
+export interface Command {
+  id: string;
+  title: string;
+  category: string;
+  keywords?: string;
+  shortcut?: string;
+  run: () => void;
+}
+
+export function fuzzyScore(query: string, text: string): number | null {
+  const t = text.toLowerCase();
+  let ti = 0;
+  let score = 0;
+  let prev = -2;
+  for (const ch of query.toLowerCase()) {
+    if (ch === " ") continue;
+    const found = t.indexOf(ch, ti);
+    if (found === -1) return null;
+    score += found === prev + 1 ? 3 : 1;
+    if (found === 0 || " /-_(".includes(t[found - 1] ?? "")) score += 2;
+    prev = found;
+    ti = found + 1;
+  }
+  return score - t.length * 0.01;
+}
+
+export function filterCommands(commands: Command[], query: string): Command[] {
+  const q = query.trim();
+  if (!q) return commands;
+  return commands
+    .map((c) => ({ c, s: fuzzyScore(q, `${c.title} ${c.category} ${c.keywords ?? ""}`) }))
+    .filter((r): r is { c: Command; s: number } => r.s !== null)
+    .sort((a, b) => b.s - a.s)
+    .map((r) => r.c);
+}
+
+export function buildCommands(): Command[] {
+  const st = () => useEditor.getState();
+  const playing = () => useEditor.getState().playing;
+
+  return [
+    {
+      id: "playback.toggle",
+      title: playing() ? "Pause" : "Play",
+      category: "Playback",
+      keywords: "play pause start stop",
+      shortcut: "Space",
+      run: () => st().togglePlay(),
+    },
+    {
+      id: "playback.reset",
+      title: "Reset playhead to start",
+      category: "Playback",
+      keywords: "rewind beginning zero",
+      run: () => {
+        st().setPlaying(false);
+        st().setTime(0);
+      },
+    },
+    {
+      id: "history.undo",
+      title: "Undo",
+      category: "History",
+      shortcut: "Ctrl+Z",
+      run: () => st().undo(),
+    },
+    {
+      id: "history.redo",
+      title: "Redo",
+      category: "History",
+      shortcut: "Ctrl+Shift+Z",
+      run: () => st().redo(),
+    },
+    {
+      id: "edit.split",
+      title: "Split clip at playhead",
+      category: "Edit",
+      keywords: "cut blade razor",
+      shortcut: "S",
+      run: () => st().splitSelected(),
+    },
+    {
+      id: "edit.duplicate",
+      title: "Duplicate selected clip",
+      category: "Edit",
+      keywords: "copy clone",
+      shortcut: "Ctrl+D",
+      run: () => st().duplicateSelected(),
+    },
+    {
+      id: "edit.delete",
+      title: "Delete selected clip",
+      category: "Edit",
+      keywords: "remove",
+      shortcut: "Del",
+      run: () => st().deleteSelected(),
+    },
+    {
+      id: "selection.clear",
+      title: "Deselect everything",
+      category: "Edit",
+      keywords: "clear none",
+      run: () => st().select(null),
+    },
+    {
+      id: "track.add",
+      title: "Add track",
+      category: "Tracks",
+      keywords: "new layer row",
+      run: () => {
+        const p = st().project;
+        if (!p) return;
+        st().pushHistory();
+        p.tracks.push({
+          id: `track_${Math.random().toString(36).slice(2, 9)}`,
+          name: `Track ${p.tracks.length + 1}`,
+          clips: [],
+        });
+        st().bump();
+      },
+    },
+    {
+      id: "view.zoom.in",
+      title: "Zoom timeline in",
+      category: "View",
+      keywords: "bigger scale",
+      shortcut: "+",
+      run: () => st().setZoom(st().pxPerSec * 1.25),
+    },
+    {
+      id: "view.zoom.out",
+      title: "Zoom timeline out",
+      category: "View",
+      keywords: "smaller scale",
+      shortcut: "-",
+      run: () => st().setZoom(st().pxPerSec / 1.25),
+    },
+    {
+      id: "project.save",
+      title: "Save project (.vproj)",
+      category: "Project",
+      keywords: "export download write",
+      shortcut: "Ctrl+S",
+      run: () => void saveProjectFile(),
+    },
+    {
+      id: "project.load",
+      title: "Open project file…",
+      category: "Project",
+      keywords: "load import open vproj",
+      run: () => void openProjectDialog(),
+    },
+    {
+      id: "media.import",
+      title: "Import media files…",
+      category: "Media",
+      keywords: "add image video upload",
+      run: () => void importMediaDialog(),
+    },
+    {
+      id: "media.import-folder",
+      title: "Import folder as group…",
+      category: "Media",
+      keywords: "directory batch group",
+      run: () => void importFolderDialog(),
+    },
+    ...(
+      [
+        ["media", "Media", "library assets"],
+        ["text", "Text", "titles typography captions"],
+        ["shape", "Shapes", "rect circle vector"],
+        ["effects", "Effects", "filters blur color gpu"],
+        ["transitions", "Transitions", "fade wipe slide"],
+        ["lottie", "Lottie", "json animation motion"],
+      ] as const
+    ).map(([id, label, kw]) => ({
+      id: `panel.${id}`,
+      title: `Open ${label} panel`,
+      category: "Panels",
+      keywords: kw,
+      run: () => st().setActivePanel(id as never),
+    })),
+  ];
+}

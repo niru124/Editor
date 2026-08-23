@@ -77,14 +77,14 @@ export class Renderer {
     const ox = tr.anchor === "center" ? -size.w / 2 : 0;
     const oy = tr.anchor === "center" ? -size.h / 2 : 0;
 
-    ctx.strokeStyle = "#3b82f6";
+    ctx.strokeStyle = "#89b4fa";
     ctx.lineWidth = 2 / tr.scale;
     ctx.setLineDash([6 / tr.scale, 4 / tr.scale]);
     ctx.strokeRect(ox, oy, size.w, size.h);
     ctx.setLineDash([]);
 
     const hs = 9 / tr.scale;
-    ctx.fillStyle = "#3b82f6";
+    ctx.fillStyle = "#89b4fa";
     for (const [cx, cy] of [
       [ox, oy],
       [ox + size.w, oy],

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import Topbar from "./components/Topbar";
 import MediaDock from "./components/MediaDock";
 import PlaceholderPanel from "./components/PlaceholderPanel";
-import IconRail, { type PanelId } from "./components/IconRail";
+import CommandPalette from "./components/CommandPalette";
+import IconRail from "./components/IconRail";
 import StageView from "./components/StageView";
 import Timeline from "./components/timeline/Timeline";
 import { attachCanvas, resizeCanvas, startLoop } from "./lib/render";
@@ -11,7 +12,8 @@ import { useEditor } from "./store";
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [panel, setPanel] = useState<PanelId>("media");
+  const panel = useEditor((s) => s.activePanel);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
     if (canvasRef.current) attachCanvas(canvasRef.current);
@@ -37,9 +39,14 @@ export default function App() {
 
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       const st = useEditor.getState();
-      const mod = e.ctrlKey || e.metaKey;
       if (mod && !e.shiftKey && e.key.toLowerCase() === "z") {
         e.preventDefault();
         st.undo();
@@ -77,9 +84,9 @@ export default function App() {
 
   return (
     <>
-      <Topbar />
+      <Topbar onOpenPalette={() => setPaletteOpen(true)} />
       <div className="middle">
-        <IconRail active={panel} onSelect={setPanel} />
+        <IconRail active={panel} onSelect={(id) => useEditor.getState().setActivePanel(id)} />
         {panel === "media" ? (
           <MediaDock />
         ) : (
@@ -88,6 +95,7 @@ export default function App() {
         <StageView canvasRef={canvasRef} />
       </div>
       <Timeline />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </>
   );
 }

@@ -38,13 +38,13 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
     if (img && img.naturalWidth > 0) {
       ctx.drawImage(img, 0, 0, w, h);
     } else {
-      ctx.strokeStyle = "#ef4444";
+      ctx.strokeStyle = "#f38ba8";
       ctx.lineWidth = 2;
       ctx.setLineDash([8, 6]);
       ctx.strokeRect(0, 0, w, h);
       ctx.setLineDash([]);
       ctx.font = "16px system-ui, sans-serif";
-      ctx.fillStyle = "#ef4444";
+      ctx.fillStyle = "#f38ba8";
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillText(`missing asset: ${props.assetId || "(none)"}`, 8, 8);
