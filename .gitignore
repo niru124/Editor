@@ -5,3 +5,4 @@ dist/
 *.vproj
 !examples/*.vproj
 /broken.png
+session-*.md
