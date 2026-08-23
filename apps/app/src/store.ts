@@ -65,6 +65,7 @@ export interface EditorState {
   updateCustomAnim: (def: CustomAnim) => void;
   removeCustomAnim: (id: string) => void;
   addAnimationToClip: (clipId: string, entry: Clip["animations"][number]) => void;
+  updateClipAnimParam: (clipId: string, animId: string, key: string, value: number) => void;
   removeAnimationFromClip: (clipId: string, animId: string) => void;
   splitSelected: () => void;
   duplicateSelected: () => void;
@@ -195,6 +196,17 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const found = findClip(p, clipId);
     if (!found) return;
     found.clip.animations = [...found.clip.animations, entry];
+    set({ rev: get().rev + 1 });
+  },
+
+  updateClipAnimParam: (clipId, animId, key, value) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    found.clip.animations = found.clip.animations.map((a) =>
+      a.id === animId ? { ...a, params: { ...a.params, [key]: value } } : a
+    );
     set({ rev: get().rev + 1 });
   },
 

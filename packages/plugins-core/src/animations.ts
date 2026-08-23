@@ -21,28 +21,30 @@ export const appear: AnimationPlugin<Empty> = {
   apply() {},
 };
 
-export const popIn: AnimationPlugin<Empty> = {
+export const popIn: AnimationPlugin<{ from: number }> = {
   id: "anim.popIn",
   label: "Pop in",
   group: "quick",
-  defaults: {},
-  apply(p, _params, target) {
+  amount: { key: "from", label: "Zoom from", min: 0.05, max: 0.95, step: 0.05 },
+  defaults: { from: 0.3 },
+  apply(p, params, target) {
     const c1 = 1.70158;
     const p3 = p - 1;
     const back = 1 + p3 * p3 * ((c1 + 1) * p3 + c1);
-    target.scale *= 0.3 + 0.7 * back;
+    target.scale *= params.from + (1 - params.from) * back;
     target.opacity *= Math.min(1, p * 3);
   },
 };
 
-export const revolveIn: AnimationPlugin<Empty> = {
+export const revolveIn: AnimationPlugin<{ angle: number; from: number }> = {
   id: "anim.revolveIn",
   label: "Revolve in",
   group: "quick",
-  defaults: {},
-  apply(p, _params, target) {
-    target.rotation += -180 * (1 - p);
-    target.scale *= 0.4 + 0.6 * p;
+  amount: { key: "angle", label: "Spin", min: 90, max: 720, step: 45, unit: "°" },
+  defaults: { angle: 180, from: 0.4 },
+  apply(p, params, target) {
+    target.rotation += -params.angle * (1 - p);
+    target.scale *= params.from + (1 - params.from) * p;
     target.opacity *= p;
   },
 };
@@ -63,6 +65,7 @@ function slide(
     id,
     label,
     group,
+    amount: { key: "distance", label: "Distance", min: 0, max: 400, step: 5, unit: "px" },
     defaults: { distance: 120 },
     apply(p, params, target) {
       if (exit) {
@@ -93,6 +96,7 @@ export const scaleIn: AnimationPlugin<{ from: number }> = {
   id: "anim.scaleIn",
   label: "Scale in",
   group: "in",
+  amount: { key: "from", label: "Zoom from", min: 0.05, max: 1, step: 0.05 },
   defaults: { from: 0.6 },
   apply(p, params, target) {
     target.scale *= params.from + (1 - params.from) * p;
@@ -110,24 +114,26 @@ export const fadeOut: AnimationPlugin<Empty> = {
   },
 };
 
-export const scaleOut: AnimationPlugin<Empty> = {
+export const scaleOut: AnimationPlugin<{ to: number }> = {
   id: "anim.scaleOut",
   label: "Scale out",
   group: "out",
-  defaults: {},
-  apply(p, _params, target) {
-    target.scale *= 1 - 0.8 * p;
+  amount: { key: "to", label: "Zoom to", min: 0.05, max: 0.95, step: 0.05 },
+  defaults: { to: 0.2 },
+  apply(p, params, target) {
+    target.scale *= 1 - (1 - params.to) * p;
     target.opacity *= 1 - p;
   },
 };
 
-export const spinOut: AnimationPlugin<Empty> = {
+export const spinOut: AnimationPlugin<{ degrees: number }> = {
   id: "anim.spinOut",
   label: "Spin out",
   group: "out",
-  defaults: {},
-  apply(p, _params, target) {
-    target.rotation += 360 * p;
+  amount: { key: "degrees", label: "Spin", min: 90, max: 1080, step: 90, unit: "°" },
+  defaults: { degrees: 360 },
+  apply(p, params, target) {
+    target.rotation += params.degrees * p;
     target.scale *= 1 - 0.7 * p;
     target.opacity *= 1 - p;
   },
@@ -138,6 +144,7 @@ export const pulse: AnimationPlugin<{ amount: number }> = {
   label: "Pulse",
   group: "loop",
   loop: true,
+  amount: { key: "amount", label: "Depth", min: 0.01, max: 0.5, step: 0.01 },
   defaults: { amount: 0.08 },
   apply(p, params, target) {
     target.scale *= 1 + params.amount * Math.sin(p * Math.PI * 2);
@@ -149,6 +156,7 @@ export const wave: AnimationPlugin<{ amount: number }> = {
   label: "Wave",
   group: "loop",
   loop: true,
+  amount: { key: "amount", label: "Height", min: 1, max: 40, step: 1, unit: "px" },
   defaults: { amount: 8 },
   apply(p, params, target) {
     target.y += params.amount * Math.sin(p * Math.PI * 4);
@@ -161,6 +169,7 @@ export const swing: AnimationPlugin<{ degrees: number }> = {
   label: "Swing",
   group: "loop",
   loop: true,
+  amount: { key: "degrees", label: "Angle", min: 2, max: 90, step: 2, unit: "°" },
   defaults: { degrees: 10 },
   apply(p, params, target) {
     target.rotation += params.degrees * Math.sin(p * Math.PI * 2);
@@ -185,20 +194,22 @@ export const bounceLoop: AnimationPlugin<{ height: number }> = {
   label: "Bounce",
   group: "loop",
   loop: true,
+  amount: { key: "height", label: "Height", min: 2, max: 120, step: 2, unit: "px" },
   defaults: { height: 20 },
   apply(p, params, target) {
     target.y -= params.height * Math.abs(Math.sin(p * Math.PI * 2));
   },
 };
 
-export const spinLoop: AnimationPlugin<Empty> = {
+export const spinLoop: AnimationPlugin<{ degrees: number }> = {
   id: "anim.spinLoop",
   label: "Spin",
   group: "loop",
   loop: true,
-  defaults: {},
-  apply(p, _params, target) {
-    target.rotation += 360 * p;
+  amount: { key: "degrees", label: "Turns", min: 90, max: 1440, step: 90, unit: "°" },
+  defaults: { degrees: 360 },
+  apply(p, params, target) {
+    target.rotation += params.degrees * p;
   },
 };
 

@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { CustomAnim } from "@vedit/schema";
+import type { AnimationAmount } from "@vedit/engine";
 import { registry } from "../../lib/render";
 import { useEditor } from "../../store";
 import CurveEditor from "./CurveEditor";
+
+function fmtAmount(v: number, amt: AnimationAmount): string {
+  const n = amt.step < 1 ? v.toFixed(2) : String(Math.round(v));
+  return amt.unit ? `${n}${amt.unit}` : n;
+}
 
 const GROUPS = [
   { id: "quick", label: "Quick animate" },
@@ -246,20 +252,45 @@ export default function AnimationsPanel() {
             <ul className="custom-list">
               {selectedClip.animations.map((a) => {
                 const plugin = registry.getAnimation(a.plugin);
+                const amt = plugin?.amount;
+                const cur = Number(a.params?.[amt?.key ?? ""]);
+                const val = Number.isFinite(cur) ? cur : (plugin?.defaults as Record<string, number> | undefined)?.[amt?.key ?? ""];
                 return (
-                  <li key={a.id} className="custom-item">
-                    <span className="custom-name">{plugin?.label ?? a.plugin}</span>
-                    <span className="custom-meta">
-                      {a.start.toFixed(2)}s +{a.duration.toFixed(2)}s
-                    </span>
-                    <button
-                      title="Remove"
-                      onClick={() =>
-                        useEditor.getState().removeAnimationFromClip(selectedClipId!, a.id)
-                      }
-                    >
-                      ×
-                    </button>
+                  <li key={a.id} className="custom-item anim-applied">
+                    <div className="custom-row">
+                      <span className="custom-name">{plugin?.label ?? a.plugin}</span>
+                      <span className="custom-meta">
+                        {a.start.toFixed(2)}s +{a.duration.toFixed(2)}s
+                      </span>
+                      <button
+                        title="Remove"
+                        onClick={() =>
+                          useEditor.getState().removeAnimationFromClip(selectedClipId!, a.id)
+                        }
+                      >
+                        ×
+                      </button>
+                    </div>
+                    {amt && (
+                      <label className="anim-amount">
+                        <span>
+                          {amt.label} <em>{fmtAmount(val ?? 0, amt)}</em>
+                        </span>
+                        <input
+                          type="range"
+                          min={amt.min}
+                          max={amt.max}
+                          step={amt.step}
+                          value={val ?? amt.min}
+                          onPointerDown={() => useEditor.getState().pushHistory()}
+                          onChange={(e) =>
+                            useEditor
+                              .getState()
+                              .updateClipAnimParam(selectedClipId!, a.id, amt.key, Number(e.target.value))
+                          }
+                        />
+                      </label>
+                    )}
                   </li>
                 );
               })}

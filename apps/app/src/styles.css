@@ -1366,6 +1366,43 @@ canvas#stage {
   text-align: right;
 }
 
+.anim-amount {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 0 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.anim-amount span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.anim-amount em {
+  font-style: normal;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.anim-amount input[type="range"] {
+  accent-color: var(--accent);
+  width: 100%;
+}
+
+.anim-applied {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.custom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .curve-hint {
   font-size: 10px;
   color: var(--muted);

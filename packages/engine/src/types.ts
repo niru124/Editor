@@ -40,11 +40,23 @@ export interface AnimatableTarget {
 
 export type AnimationGroup = "quick" | "in" | "out" | "loop" | "custom";
 
+/** Declares the single magnitude slider a plugin exposes in the UI. */
+export interface AnimationAmount {
+  /** Key inside `params` the slider edits. */
+  key: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  unit?: string;
+}
+
 export interface AnimationPlugin<P = any> {
   id: string;
   label: string;
   group?: AnimationGroup;
   loop?: boolean;
+  amount?: AnimationAmount;
   defaults: P;
   apply(progress01: number, params: P, target: AnimatableTarget): void;
 }
