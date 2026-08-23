@@ -19,6 +19,10 @@ export interface EditorState {
   future: Project[];
   activePanel: PanelId;
   setActivePanel: (id: PanelId) => void;
+  screen: "home" | "editor";
+  storageId: string | null;
+  setScreen: (s: "home" | "editor") => void;
+  markStored: (id: string) => void;
 
   setTime: (t: number) => void;
   setPlaying: (v: boolean) => void;
@@ -28,7 +32,10 @@ export interface EditorState {
   setImporting: (v: boolean) => void;
   bump: () => void;
 
-  loadProject: (p: Project) => void;
+  loadProject: (
+    p: Project,
+    opts?: { storageId?: string | null }
+  ) => void;
   updateClipTimes: (clipId: string, times: { start?: number; duration?: number }) => void;
   moveClip: (
     clipId: string,
@@ -131,8 +138,12 @@ export const useEditor = create<EditorState>()((set, get) => ({
   past: [],
   future: [],
   activePanel: "media",
+  screen: "home",
+  storageId: null,
 
   setActivePanel: (id) => set({ activePanel: id }),
+  setScreen: (s) => set({ screen: s, playing: false }),
+  markStored: (id) => set({ storageId: id }),
 
   pushHistory(): void {
     const p = get().project;
@@ -149,7 +160,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   setImporting: (v) => set({ importing: v }),
   bump: () => set((s) => ({ rev: s.rev + 1 })),
 
-  loadProject: (p) =>
+  loadProject: (p, opts) =>
     set({
       project: p,
       duration: projectDuration(p),
@@ -158,6 +169,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       selectedClipId: null,
       past: [],
       future: [],
+      storageId: opts?.storageId ?? null,
       rev: get().rev + 1,
     }),
 

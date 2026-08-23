@@ -29,7 +29,7 @@ let lastTs: number | null = null;
 
 function loop(ts: number): void {
   const state = useEditor.getState();
-  if (state.project && ctx) {
+  if (state.project && ctx && state.screen === "editor") {
     if (state.playing && lastTs !== null) {
       let t = state.time + (ts - lastTs) / 1000;
       if (state.duration > 0 && t >= state.duration) t = 0;

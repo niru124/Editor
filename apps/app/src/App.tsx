@@ -6,19 +6,26 @@ import CommandPalette from "./components/CommandPalette";
 import IconRail from "./components/IconRail";
 import StageView from "./components/StageView";
 import Timeline from "./components/timeline/Timeline";
+import HomeScreen from "./components/HomeScreen";
 import { attachCanvas, resizeCanvas, startLoop } from "./lib/render";
-import { importFiles, loadDemoProject } from "./lib/media";
+import { importFiles } from "./lib/media";
+import { saveProjectToStorage } from "./lib/storage";
 import { useEditor } from "./store";
 
 export default function App() {
+  const screen = useEditor((s) => s.screen);
+  return screen === "home" ? <HomeScreen /> : <EditorScreen />;
+}
+
+function EditorScreen() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const panel = useEditor((s) => s.activePanel);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
     if (canvasRef.current) attachCanvas(canvasRef.current);
-    void loadDemoProject();
     startLoop();
+    resizeCanvas();
 
     const onResize = () => resizeCanvas();
     window.addEventListener("resize", onResize);
@@ -37,12 +44,29 @@ export default function App() {
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("drop", onDrop);
 
+    const autosave = useEditor.subscribe((s) => {
+      if (s.screen !== "editor" || !s.storageId || !s.project) return;
+      const id = s.storageId;
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = window.setTimeout(() => {
+        const cur = useEditor.getState();
+        if (cur.project && cur.storageId === id) {
+          saveProjectToStorage(cur.project, id);
+        }
+      }, 800);
+    });
+
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void saveCurrent();
         return;
       }
       if (tag === "INPUT" || tag === "TEXTAREA") return;
@@ -78,7 +102,12 @@ export default function App() {
 
     return () => {
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDrop);
       window.removeEventListener("keydown", onKey);
+      window.clearTimeout(autosaveTimer);
+      const unsub = autosave as unknown as () => void;
+      unsub();
     };
   }, []);
 
@@ -98,4 +127,17 @@ export default function App() {
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </>
   );
+}
+
+let autosaveTimer: number | undefined;
+
+export async function saveCurrent(): Promise<void> {
+  const st = useEditor.getState();
+  if (!st.project) return;
+  const id = st.storageId ?? `proj_${Math.random().toString(36).slice(2, 9)}`;
+  if (saveProjectToStorage(st.project, id)) {
+    st.markStored(id);
+  }
+  const { saveProjectFile } = await import("./lib/dialogs");
+  await saveProjectFile();
 }

@@ -140,11 +140,18 @@ export function buildCommands(): Command[] {
     },
     {
       id: "project.save",
-      title: "Save project (.vproj)",
+      title: "Save project (download .vproj + autosave)",
       category: "Project",
-      keywords: "export download write",
+      keywords: "export download write save",
       shortcut: "Ctrl+S",
       run: () => void saveProjectFile(),
+    },
+    {
+      id: "project.home",
+      title: "Back to projects home",
+      category: "Project",
+      keywords: "home exit close projects list",
+      run: () => st().setScreen("home"),
     },
     {
       id: "project.load",
