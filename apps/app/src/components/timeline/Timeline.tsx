@@ -326,7 +326,15 @@ function ClipBlock({ clip }: { clip: Clip }) {
   );
 }
 
-function TrackRow({ track }: { track: Track }) {
+function TrackRow({
+  track,
+  index,
+  onGutterPointerDown,
+}: {
+  track: Track;
+  index: number;
+  onGutterPointerDown: (index: number, e: React.PointerEvent<HTMLDivElement>) => void;
+}) {
   const px = useEditor((s) => s.pxPerSec);
   const [dropOk, setDropOk] = useState(false);
 
@@ -351,7 +359,13 @@ function TrackRow({ track }: { track: Track }) {
 
   return (
     <div className="tl-row" style={{ height: ROW_H }}>
-      <div className="tl-gutter">{track.name ?? track.id}</div>
+      <div
+        className="tl-gutter"
+        title="Drag to reorder track"
+        onPointerDown={(e) => onGutterPointerDown(index, e)}
+      >
+        {track.name ?? track.id}
+      </div>
       <div
         className={`tl-lane${dropOk ? " drop-ok" : ""}`}
         onDragOver={(e) => {
@@ -382,6 +396,46 @@ export default function Timeline() {
   const pxPerSec = useEditor((s) => s.pxPerSec);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const trackDragRef = useRef<{ from: number; to: number } | null>(null);
+  const [insertAt, setInsertAt] = useState<number | null>(null);
+
+  function startTrackDrag(index: number, e: React.PointerEvent<HTMLDivElement>): void {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    trackDragRef.current = { from: index, to: index };
+    setInsertAt(index);
+
+    const onMove = (ev: PointerEvent): void => {
+      const rect = rowsRef.current?.getBoundingClientRect();
+      const count = useEditor.getState().project?.tracks.length ?? 0;
+      if (!rect || count === 0) return;
+      const to = Math.max(0, Math.min(count - 1, Math.round((ev.clientY - rect.top) / ROW_H)));
+      const drag = trackDragRef.current;
+      if (drag && drag.to !== to) {
+        drag.to = to;
+        setInsertAt(to);
+      }
+    };
+
+    const onUp = (): void => {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("lostpointercapture", onUp);
+      const drag = trackDragRef.current;
+      trackDragRef.current = null;
+      setInsertAt(null);
+      if (drag && drag.to !== drag.from) {
+        useEditor.getState().reorderTracks(drag.from, drag.to);
+      }
+    };
+
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("lostpointercapture", onUp);
+  }
 
   useEffect(() => {
     const unsub = useEditor.subscribe((s) => {
@@ -436,9 +490,17 @@ export default function Timeline() {
       <div className="tl-body" ref={scrollRef}>
         <div className="tl-inner" id="tl-inner" style={{ width: contentWidth + GUTTER }}>
           <Ruler duration={duration} px={pxPerSec} scrollerRef={scrollRef} />
-          <div className="tl-rows">
-            {(project?.tracks ?? []).map((track) => (
-              <TrackRow key={track.id} track={track} />
+          <div className="tl-rows" ref={rowsRef}>
+            {insertAt !== null && (
+              <div className="tl-track-insert" style={{ top: insertAt * ROW_H - 1 }} />
+            )}
+            {(project?.tracks ?? []).map((track, i) => (
+              <TrackRow
+                key={track.id}
+                track={track}
+                index={i}
+                onGutterPointerDown={startTrackDrag}
+              />
             ))}
             <div className="tl-row add-track-row" style={{ height: 30 }}>
               <div className="tl-gutter muted">Track</div>

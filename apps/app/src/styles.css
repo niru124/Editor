@@ -461,6 +461,25 @@ canvas#stage {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.tl-gutter:active {
+  cursor: grabbing;
+}
+
+.tl-track-insert {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  margin-top: -1px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  z-index: 6;
+  pointer-events: none;
 }
 
 .tl-gutter.muted {

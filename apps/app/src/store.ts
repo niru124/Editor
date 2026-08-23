@@ -37,6 +37,7 @@ export interface EditorState {
   removeAsset: (assetId: string) => number;
   createGroup: (name: string) => boolean;
   removeGroup: (name: string) => void;
+  reorderTracks: (from: number, to: number) => void;
 }
 
 export function findClip(
@@ -228,6 +229,18 @@ export const useEditor = create<EditorState>()((set, get) => ({
     for (const asset of p.assets) {
       if (asset.group === name) asset.group = undefined;
     }
+    set({ rev: get().rev + 1 });
+  },
+
+  reorderTracks: (from, to) => {
+    const p = get().project;
+    if (!p) return;
+    if (from === to || from < 0 || to < 0 || from >= p.tracks.length || to >= p.tracks.length) {
+      return;
+    }
+    const [moved] = p.tracks.splice(from, 1);
+    if (!moved) return;
+    p.tracks.splice(to, 0, moved);
     set({ rev: get().rev + 1 });
   },
 }));
