@@ -291,6 +291,26 @@ export default function AnimationsPanel() {
                         />
                       </label>
                     )}
+                    {!plugin?.loop && (
+                      <label className="anim-amount">
+                        <span>
+                          Length <em>{a.duration.toFixed(2)}s</em>
+                        </span>
+                        <input
+                          type="range"
+                          min={0.1}
+                          max={5}
+                          step={0.05}
+                          value={a.duration}
+                          onPointerDown={() => useEditor.getState().pushHistory()}
+                          onChange={(e) =>
+                            useEditor
+                              .getState()
+                              .updateClipAnimDuration(selectedClipId!, a.id, Number(e.target.value))
+                          }
+                        />
+                      </label>
+                    )}
                   </li>
                 );
               })}
