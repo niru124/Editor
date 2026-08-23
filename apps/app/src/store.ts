@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Asset, Clip, Crop, Project, Transform } from "@vedit/schema";
+import type { Asset, Clip, Crop, CustomAnim, Project, Transform } from "@vedit/schema";
 import { DEFAULT_CROP } from "@vedit/schema";
 import { projectDuration } from "@vedit/engine";
 import type { PanelId } from "./components/IconRail";
@@ -56,6 +56,11 @@ export interface EditorState {
   updateCrop: (clipId: string, patch: Partial<Crop>) => void;
   gizmoCropMode: boolean;
   toggleCropMode: () => void;
+  addCustomAnim: (def: CustomAnim) => void;
+  updateCustomAnim: (def: CustomAnim) => void;
+  removeCustomAnim: (id: string) => void;
+  addAnimationToClip: (clipId: string, entry: Clip["animations"][number]) => void;
+  removeAnimationFromClip: (clipId: string, animId: string) => void;
   splitSelected: () => void;
   duplicateSelected: () => void;
   undo: () => void;
@@ -153,6 +158,45 @@ export const useEditor = create<EditorState>()((set, get) => ({
   setScreen: (s) => set({ screen: s, playing: false }),
   markStored: (id) => set({ storageId: id }),
   toggleCropMode: () => set((s) => ({ gizmoCropMode: !s.gizmoCropMode })),
+
+  addCustomAnim: (def) => {
+    const p = get().project;
+    if (!p) return;
+    p.customAnims = [...p.customAnims.filter((a) => a.id !== def.id), def];
+    set({ rev: get().rev + 1 });
+  },
+
+  updateCustomAnim: (def) => {
+    const p = get().project;
+    if (!p) return;
+    p.customAnims = p.customAnims.map((a) => (a.id === def.id ? def : a));
+    set({ rev: get().rev + 1 });
+  },
+
+  removeCustomAnim: (id) => {
+    const p = get().project;
+    if (!p) return;
+    p.customAnims = p.customAnims.filter((a) => a.id !== id);
+    set({ rev: get().rev + 1 });
+  },
+
+  addAnimationToClip: (clipId, entry) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    found.clip.animations = [...found.clip.animations, entry];
+    set({ rev: get().rev + 1 });
+  },
+
+  removeAnimationFromClip: (clipId, animId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    found.clip.animations = found.clip.animations.filter((a) => a.id !== animId);
+    set({ rev: get().rev + 1 });
+  },
 
   pushHistory(): void {
     const p = get().project;

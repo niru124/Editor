@@ -1123,3 +1123,250 @@ canvas#stage {
   font-style: normal;
   color: var(--green);
 }
+
+.anim-panel {
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--mantle);
+  border-right: 1px solid var(--border);
+}
+
+.anim-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+.anim-group {
+  padding: 10px 12px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.group-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.anim-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.anim-chip {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 999px;
+  background: var(--surface0);
+  border: 1px solid var(--border);
+}
+
+.anim-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.anim-custom-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.rec-active {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.rec-dot {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--red);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.anim-empty,
+.anim-hint {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 4px 0 8px;
+}
+
+.custom-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.custom-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--crust);
+}
+
+.custom-name {
+  flex: 1;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.custom-meta {
+  font-size: 10px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.custom-item button {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.curve-editor {
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--crust);
+  padding: 8px;
+}
+
+.curve-tracks {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: 999px;
+}
+
+.chip.active {
+  background: rgba(137, 180, 250, 0.16);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.chip.dim {
+  opacity: 0.55;
+}
+
+.curve-svg {
+  width: 100%;
+  display: block;
+  background: var(--base);
+  border-radius: 6px;
+  touch-action: none;
+}
+
+.curve-bg {
+  fill: rgba(49, 50, 68, 0.25);
+}
+
+.curve-grid {
+  stroke: var(--surface0);
+  stroke-width: 1;
+}
+
+.curve-playhead {
+  stroke: var(--red);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+
+.curve-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.curve-key {
+  fill: var(--text);
+  stroke: var(--crust);
+  stroke-width: 1.5;
+  cursor: grab;
+}
+
+.curve-key.active {
+  fill: var(--accent);
+}
+
+.curve-handle {
+  fill: var(--teal);
+  stroke: var(--crust);
+  stroke-width: 1.2;
+  cursor: grab;
+}
+
+.curve-stem {
+  stroke: var(--teal);
+  stroke-width: 1;
+  opacity: 0.8;
+}
+
+.curve-label {
+  fill: var(--muted);
+  font-size: 9px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.curve-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.curve-presets button {
+  padding: 2px 7px;
+  font-size: 10px;
+  border-radius: 999px;
+}
+
+.curve-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.curve-scrub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.curve-scrub input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.curve-readout {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text);
+  min-width: 80px;
+  text-align: right;
+}
+
+.curve-hint {
+  font-size: 10px;
+  color: var(--muted);
+}

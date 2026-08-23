@@ -2,6 +2,7 @@ import type { PanelId } from "./IconRail";
 import { LABELS } from "./IconRail";
 
 const DESCRIPTIONS: Record<Exclude<PanelId, "media">, string> = {
+  animations: "Presets, mouse recording and a curve graph editor.",
   text: "Preset title styles, animated captions and typography controls.",
   shape: "Rectangles, circles, lines and editable vector shapes.",
   effects: "Blur, color grading, glitch, vignette and GPU filters.",

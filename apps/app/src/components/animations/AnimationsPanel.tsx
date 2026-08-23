@@ -1,0 +1,273 @@
+import { useEffect, useRef, useState } from "react";
+import type { CustomAnim } from "@vedit/schema";
+import { registry } from "../../lib/render";
+import { useEditor } from "../../store";
+import CurveEditor from "./CurveEditor";
+
+const GROUPS = [
+  { id: "quick", label: "Quick animate" },
+  { id: "in", label: "In" },
+  { id: "out", label: "Out" },
+  { id: "loop", label: "Loop" },
+] as const;
+
+const RECORD_MS = 3000;
+
+function rid(prefix: string): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function stageCenter(): { x: number; y: number } | null {
+  const canvas = document.getElementById("stage") as HTMLCanvasElement | null;
+  if (!canvas) return null;
+  const r = canvas.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+export default function AnimationsPanel() {
+  const selectedClipId = useEditor((s) => s.selectedClipId);
+  const project = useEditor((s) => s.project);
+  const rev = useEditor((s) => s.rev);
+  void rev;
+
+  const [recording, setRecording] = useState(false);
+  const [recordLeft, setRecordLeft] = useState(0);
+  const [editingDef, setEditingDef] = useState<string | null>(null);
+  const samplesRef = useRef<{ t: number; x: number; y: number }[]>([]);
+  const rafRef = useRef<number | null>(null);
+  const stopRef = useRef<(() => void) | null>(null);
+
+  const selectedClip = selectedClipId
+    ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selectedClipId)
+    : undefined;
+  const customAnims = project?.customAnims ?? [];
+  const editing = customAnims.find((a) => a.id === editingDef) ?? null;
+
+  function addPreset(pluginId: string, label: string, group: string): void {
+    const st = useEditor.getState();
+    if (!st.selectedClipId || !st.project) return;
+    const clip = st.project.tracks.flatMap((t) => t.clips).find((c) => c.id === st.selectedClipId);
+    if (!clip) return;
+    const plugin = registry.getAnimation(pluginId);
+    if (!plugin) return;
+    const duration = group === "loop" ? Math.min(1.6, Math.max(0.6, clip.duration)) : Math.min(0.7, clip.duration);
+    const start = group === "out" ? Math.max(0, clip.duration - duration) : 0;
+    st.addAnimationToClip(st.selectedClipId, {
+      id: rid("a"),
+      plugin: pluginId,
+      params: { ...plugin.defaults },
+      start,
+      duration,
+      easing: "linear",
+    });
+    void label;
+  }
+
+  function startRecording(): void {
+    const st = useEditor.getState();
+    if (!st.selectedClipId) return;
+    const center = stageCenter();
+    if (!center) return;
+    const t0 = performance.now();
+    samplesRef.current = [];
+    setRecording(true);
+    setRecordLeft(RECORD_MS / 1000);
+
+    const onMove = (e: PointerEvent): void => {
+      const elapsed = performance.now() - t0;
+      if (elapsed > RECORD_MS) return;
+      samplesRef.current.push({ t: elapsed, x: e.clientX - center.x, y: e.clientY - center.y });
+    };
+    const onTick = (): void => {
+      const left = RECORD_MS - (performance.now() - t0);
+      setRecordLeft(Math.max(0, left / 1000));
+      if (left <= 0) finish();
+      else rafRef.current = requestAnimationFrame(onTick);
+    };
+    const finish = (): void => {
+      window.removeEventListener("pointermove", onMove);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      stopRef.current = null;
+      setRecording(false);
+      buildCustomFromSamples();
+    };
+    window.addEventListener("pointermove", onMove);
+    stopRef.current = finish;
+    rafRef.current = requestAnimationFrame(onTick);
+  }
+
+  function stopRecording(): void {
+    stopRef.current?.();
+  }
+
+  function buildCustomFromSamples(): void {
+    const st = useEditor.getState();
+    const clipId = st.selectedClipId;
+    if (!clipId) return;
+    const samples = samplesRef.current;
+    if (samples.length < 4) return;
+    const total = samples[samples.length - 1]!.t;
+    if (total < 150) return;
+    const duration = Math.max(0.3, total / 1000);
+    const x0 = samples[0]!.x;
+    const y0 = samples[0]!.y;
+    const step = Math.max(1, Math.floor(samples.length / 24));
+    const picked = samples.filter((_, i) => i % step === 0);
+    picked.push(samples[samples.length - 1]!);
+    const keysFor = (axis: "x" | "y") =>
+      picked.map((s) => ({
+        t: Number((s.t / total).toFixed(3)),
+        v: Number((axis === "x" ? s.x - x0 : s.y - y0).toFixed(1)),
+      }));
+    const def: CustomAnim = {
+      id: rid("cust"),
+      name: `Mouse move ${new Date().toLocaleTimeString()}`,
+      duration,
+      curves: { x: { keys: keysFor("x") }, y: { keys: keysFor("y") } },
+    };
+    st.addCustomAnim(def);
+    st.addAnimationToClip(clipId, {
+      id: rid("a"),
+      plugin: "anim.custom",
+      params: { curves: def.curves },
+      start: 0,
+      duration,
+      easing: "linear",
+    });
+  }
+
+  function applyCustom(def: CustomAnim): void {
+    const st = useEditor.getState();
+    if (!st.selectedClipId) return;
+    st.addAnimationToClip(st.selectedClipId, {
+      id: rid("a"),
+      plugin: "anim.custom",
+      params: { curves: def.curves },
+      start: 0,
+      duration: def.duration,
+      easing: "linear",
+    });
+  }
+
+  if (!selectedClipId || !selectedClip) {
+    return (
+      <aside className="placeholder-panel">
+        <h3>Animations</h3>
+        <p>Select a clip in the timeline or preview to animate it.</p>
+      </aside>
+    );
+  }
+
+  const clipDur = selectedClip.duration;
+
+  return (
+    <aside className="anim-panel">
+      <div className="panel-head">
+        <span>Animations</span>
+        {recording && <em className="rec-dot">REC {recordLeft.toFixed(1)}s</em>}
+      </div>
+
+      <div className="anim-scroll">
+        {GROUPS.map((g) => {
+          const anims = registry.listAnimations().filter((a) => a.group === g.id);
+          return (
+            <section key={g.id} className="anim-group">
+              <header className="group-title">{g.label}</header>
+              <div className="anim-grid">
+                {anims.map((a) => (
+                  <button
+                    key={a.id}
+                    className="anim-chip"
+                    title={`Add ${a.label}`}
+                    onClick={() => addPreset(a.id, a.label, g.id)}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+
+        <section className="anim-group">
+          <header className="group-title">Custom</header>
+          <div className="anim-custom-actions">
+            {!recording ? (
+              <button onClick={startRecording}>Record mouse move (3s)</button>
+            ) : (
+              <button className="rec-active" onClick={stopRecording}>
+                Stop ({recordLeft.toFixed(1)}s)
+              </button>
+            )}
+          </div>
+          {customAnims.length === 0 ? (
+            <p className="anim-empty">
+              Record mouse movement or edit curves to create a custom animation.
+            </p>
+          ) : (
+            <ul className="custom-list">
+              {customAnims.map((def) => (
+                <li key={def.id} className="custom-item">
+                  <span className="custom-name" title={def.name}>
+                    {def.name}
+                  </span>
+                  <span className="custom-meta">{def.duration.toFixed(2)}s</span>
+                  <button title="Apply to clip" onClick={() => applyCustom(def)}>
+                    Add
+                  </button>
+                  <button title="Edit curves" onClick={() => setEditingDef(def.id === editingDef ? null : def.id)}>
+                    Graph
+                  </button>
+                  <button
+                    title="Delete"
+                    onClick={() => {
+                      useEditor.getState().removeCustomAnim(def.id);
+                    }}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {editing && (
+            <CurveEditor
+              def={editing}
+              onChange={(next: CustomAnim) => useEditor.getState().updateCustomAnim(next)}
+            />
+          )}
+        </section>
+
+        <section className="anim-group">
+          <header className="group-title">Applied to clip</header>
+          {selectedClip.animations.length === 0 ? (
+            <p className="anim-empty">No animations on this clip yet.</p>
+          ) : (
+            <ul className="custom-list">
+              {selectedClip.animations.map((a) => {
+                const plugin = registry.getAnimation(a.plugin);
+                return (
+                  <li key={a.id} className="custom-item">
+                    <span className="custom-name">{plugin?.label ?? a.plugin}</span>
+                    <span className="custom-meta">
+                      {a.start.toFixed(2)}s +{a.duration.toFixed(2)}s
+                    </span>
+                    <button
+                      title="Remove"
+                      onClick={() =>
+                        useEditor.getState().removeAnimationFromClip(selectedClipId!, a.id)
+                      }
+                    >
+                      ×
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="anim-hint">Clip length: {clipDur.toFixed(2)}s</p>
+        </section>
+      </div>
+    </aside>
+  );
+}

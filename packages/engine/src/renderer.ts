@@ -259,8 +259,10 @@ export class Renderer {
         continue;
       }
       const lt = localTime - anim.start;
-      if (lt < 0 || lt > anim.duration) continue;
-      const p01 = clamp01(lt / anim.duration);
+      if (lt < 0) continue;
+      if (!plugin.loop && lt > anim.duration) continue;
+      const raw = lt / anim.duration;
+      const p01 = plugin.loop ? raw - Math.floor(raw) : clamp01(raw);
       const eased = getEasing(anim.easing)(p01);
       const params = { ...plugin.defaults, ...anim.params };
       try {

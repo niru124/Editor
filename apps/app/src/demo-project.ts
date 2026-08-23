@@ -57,7 +57,7 @@ export function makeDemoProject(): ProjectInput {
             animations: [
               {
                 id: "a2",
-                plugin: "anim.slideIn",
+                plugin: "anim.slideInUp",
                 params: { direction: "left", distance: 160 },
                 duration: 0.7,
                 easing: "easeOutCubic",
@@ -82,7 +82,7 @@ export function makeDemoProject(): ProjectInput {
               { id: "a3", plugin: "anim.fadeIn", duration: 0.5, easing: "easeOut" },
               {
                 id: "a4",
-                plugin: "anim.slideIn",
+                plugin: "anim.slideInUp",
                 params: { direction: "up", distance: 40 },
                 duration: 0.6,
                 easing: "easeOutCubic",

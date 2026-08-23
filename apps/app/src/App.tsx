@@ -7,6 +7,7 @@ import IconRail from "./components/IconRail";
 import StageView from "./components/StageView";
 import Timeline from "./components/timeline/Timeline";
 import HomeScreen from "./components/HomeScreen";
+import AnimationsPanel from "./components/animations/AnimationsPanel";
 import { attachCanvas, resizeCanvas, startLoop } from "./lib/render";
 import { importFiles } from "./lib/media";
 import { saveProjectToStorage } from "./lib/storage";
@@ -122,6 +123,8 @@ function EditorScreen() {
         <IconRail active={panel} onSelect={(id) => useEditor.getState().setActivePanel(id)} />
         {panel === "media" ? (
           <MediaDock />
+        ) : panel === "animations" ? (
+          <AnimationsPanel />
         ) : (
           <PlaceholderPanel panel={panel} />
         )}

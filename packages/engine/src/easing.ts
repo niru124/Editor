@@ -28,6 +28,7 @@ function cubicBezier(p1x: number, p1y: number, p2x: number, p2y: number): Easing
 
 const builtins: Record<string, EasingFn> = {
   linear: (t) => t,
+  hold: () => 0,
   easeIn: cubicBezier(0.42, 0, 1, 1),
   easeOut: cubicBezier(0, 0, 0.58, 1),
   easeInOut: cubicBezier(0.42, 0, 0.58, 1),
@@ -47,6 +48,7 @@ const builtins: Record<string, EasingFn> = {
 };
 
 const registry = new Map<string, EasingFn>(Object.entries(builtins));
+const bezierCache = new Map<string, EasingFn>();
 
 export function registerEasing(name: string, fn: EasingFn): void {
   registry.set(name, fn);
@@ -54,7 +56,22 @@ export function registerEasing(name: string, fn: EasingFn): void {
 
 export function getEasing(name: string | undefined): EasingFn {
   if (!name) return builtins.linear!;
-  return registry.get(name) ?? builtins.linear!;
+  const known = registry.get(name);
+  if (known) return known;
+  if (name.startsWith("bezier(") && name.endsWith(")")) {
+    const cached = bezierCache.get(name);
+    if (cached) return cached;
+    const nums = name
+      .slice(7, -1)
+      .split(",")
+      .map((s) => Number(s.trim()));
+    if (nums.length === 4 && nums.every((n) => Number.isFinite(n))) {
+      const fn = cubicBezier(nums[0]!, nums[1]!, nums[2]!, nums[3]!);
+      bezierCache.set(name, fn);
+      return fn;
+    }
+  }
+  return builtins.linear!;
 }
 
 export function listEasings(): string[] {

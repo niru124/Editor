@@ -14,6 +14,7 @@ Playback and editing work when focus is not inside a text input.
 | Key | Action |
 | --- | --- |
 | `S` | Split selected clip at the playhead (keyframes re-timed on the right half) |
+| `C` | Toggle crop handles on the selected element |
 | `Ctrl/Cmd + D` | Duplicate selected clip right after itself and select the copy |
 | `Delete` / `Backspace` | Delete selected clip |
 

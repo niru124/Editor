@@ -51,6 +51,26 @@ export const AnimationSchema = z.object({
 });
 export type Animation = z.infer<typeof AnimationSchema>;
 
+export const CurveKeySchema = z.object({
+  t: z.number().min(0).max(1),
+  v: z.number(),
+  easing: z.string().optional(),
+});
+export type CurveKey = z.infer<typeof CurveKeySchema>;
+
+export const CurveSchema = z.object({
+  keys: z.array(CurveKeySchema).min(1),
+});
+export type Curve = z.infer<typeof CurveSchema>;
+
+export const CustomAnimSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  duration: z.number().positive(),
+  curves: z.record(z.string(), CurveSchema),
+});
+export type CustomAnim = z.infer<typeof CustomAnimSchema>;
+
 const NUMERIC_TRANSFORM_PROPS = ["x", "y", "scale", "rotation", "opacity"] as const;
 
 export const KeyframesMapSchema = z.record(
@@ -133,6 +153,7 @@ export const ProjectSchema = z.object({
     background: "#000000",
   }),
   mediaGroups: z.array(z.string()).default([]),
+  customAnims: z.array(CustomAnimSchema).default([]),
   assets: z.array(AssetSchema).default([]),
   tracks: z.array(TrackSchema).default([]),
 });

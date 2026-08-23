@@ -38,9 +38,13 @@ export interface AnimatableTarget {
   opacity: number;
 }
 
+export type AnimationGroup = "quick" | "in" | "out" | "loop" | "custom";
+
 export interface AnimationPlugin<P = any> {
   id: string;
   label: string;
+  group?: AnimationGroup;
+  loop?: boolean;
   defaults: P;
   apply(progress01: number, params: P, target: AnimatableTarget): void;
 }
