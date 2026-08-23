@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Clip, Project, Track } from "@vedit/schema";
 import { useEditor } from "../../store";
+import { importFiles } from "../../lib/media";
 
 const GUTTER = 110;
 const ROW_H = 44;
@@ -368,21 +369,42 @@ function TrackRow({
 
   function onDrop(e: React.DragEvent<HTMLDivElement>): void {
     setDropOk(false);
-    const id = e.dataTransfer.getData("application/x-vedit-asset");
-    if (!id) return;
+    const assetId =
+      e.dataTransfer.getData("application/x-vedit-asset") ||
+      e.dataTransfer.getData("text/plain");
+    const files = Array.from(e.dataTransfer.files ?? []);
+    if (!assetId && files.length === 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const st = useEditor.getState();
-    const project = st.project;
-    if (!project) return;
-    const asset = project.assets.find((a) => a.id === id);
-    if (!asset) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const t = Math.max(0, (e.clientX - rect.left) / px);
-    st.addAssetToTimeline(asset, {
-      trackId: track.id,
-      start: Math.round(t * project.meta.fps) / project.meta.fps,
-    });
+    try {
+      const st = useEditor.getState();
+      const project = st.project;
+      if (!project) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const fps = project.meta.fps;
+      const start = Math.max(0, Math.round(((e.clientX - rect.left) / px) * fps) / fps);
+
+      if (assetId) {
+        const asset = project.assets.find((a) => a.id === assetId);
+        if (!asset) return;
+        st.addAssetToTimeline(asset, { trackId: track.id, start });
+        return;
+      }
+
+      void importFiles(files).then((created) => {
+        const state = useEditor.getState();
+        let cursor = start;
+        for (const asset of created) {
+          state.addAssetToTimeline(asset, {
+            trackId: track.id,
+            start: cursor,
+          });
+          cursor += (asset.duration ?? 4) + 0.2;
+        }
+      });
+    } catch (err) {
+      alert(`Drop failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   return (
@@ -416,7 +438,10 @@ function TrackRow({
       <div
         className={`tl-lane${dropOk ? " drop-ok" : ""}`}
         onDragOver={(e) => {
-          if (e.dataTransfer.types.includes("application/x-vedit-asset")) {
+          if (
+            e.dataTransfer.types.includes("application/x-vedit-asset") ||
+            e.dataTransfer.types.includes("Files")
+          ) {
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
             setDropOk(true);

@@ -99,10 +99,11 @@ export async function ensureAllThumbs(): Promise<void> {
 export async function importFiles(
   files: File[],
   groupOf?: (file: File, index: number) => string | undefined
-): Promise<void> {
+): Promise<Asset[]> {
   const state = useEditor.getState();
   const project = state.project;
-  if (!project) return;
+  if (!project) return [];
+  const created: Asset[] = [];
   state.setImporting(true);
   try {
     for (const [index, file] of files.entries()) {
@@ -130,6 +131,7 @@ export async function importFiles(
           }
         }
         project.assets.push(asset);
+        created.push(asset);
         await renderer.assets.loadAsset(id, asset.type, src);
 
         let broken = false;
@@ -152,6 +154,7 @@ export async function importFiles(
   } finally {
     useEditor.getState().setImporting(false);
   }
+  return created;
 }
 
 export async function loadDemoProject(): Promise<void> {

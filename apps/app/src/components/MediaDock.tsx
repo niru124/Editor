@@ -127,13 +127,16 @@ export default function MediaDock() {
         key={asset.id}
         className="asset-item"
         draggable={true}
-        onDragStart={(e) => {
-          e.dataTransfer.setData("application/x-vedit-asset", asset.id);
-          e.dataTransfer.effectAllowed = "copy";
-        }}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("application/x-vedit-asset", asset.id);
+                    e.dataTransfer.setData("text/plain", asset.id);
+                    e.dataTransfer.effectAllowed = "copy";
+                  }}
       >
         <div className="asset-thumb">
-          {thumb && <img src={thumb} alt={asset.name ?? asset.id} />}
+          {thumb && (
+            <img src={thumb} alt={asset.name ?? asset.id} draggable={false} />
+          )}
           <button
             className="card-remove"
             title="Remove from project"
