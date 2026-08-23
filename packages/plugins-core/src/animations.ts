@@ -78,10 +78,12 @@ function slide(
   };
 }
 
+// Entry slides start displaced by (dx,dy) * distance and settle at 0;
+// "up" means rising from below, so its vector points down (+y).
 export const slideInLeft = slide("anim.slideInLeft", "Slide in left", "in", -1, 0, false);
 export const slideInRight = slide("anim.slideInRight", "Slide in right", "in", 1, 0, false);
-export const slideInUp = slide("anim.slideInUp", "Slide in up", "in", 0, -1, false);
-export const slideInDown = slide("anim.slideInDown", "Slide in down", "in", 0, 1, false);
+export const slideInUp = slide("anim.slideInUp", "Slide in up", "in", 0, 1, false);
+export const slideInDown = slide("anim.slideInDown", "Slide in down", "in", 0, -1, false);
 export const slideOutLeft = slide("anim.slideOutLeft", "Slide out left", "out", -1, 0, true);
 export const slideOutRight = slide("anim.slideOutRight", "Slide out right", "out", 1, 0, true);
 export const slideOutUp = slide("anim.slideOutUp", "Slide out up", "out", 0, -1, true);
