@@ -1370,3 +1370,152 @@ canvas#stage {
   font-size: 10px;
   color: var(--muted);
 }
+
+.adv-easing .adv-layout {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 10px;
+}
+
+.adv-families {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.adv-family {
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  color: var(--subtext0);
+}
+
+.adv-family:hover {
+  background: var(--surface0);
+  color: var(--text);
+}
+
+.adv-family.active {
+  background: rgba(137, 180, 250, 0.16);
+  color: var(--accent);
+}
+
+.adv-center {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.adv-svg {
+  width: 100%;
+  background: var(--base);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.adv-diamond {
+  fill: var(--text);
+}
+
+.adv-modes {
+  display: flex;
+  gap: 4px;
+  background: var(--crust);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px;
+}
+
+.seg-btn {
+  flex: 1;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 6px;
+  font-size: 11px;
+  color: var(--subtext0);
+}
+
+.seg-btn:hover {
+  color: var(--text);
+}
+
+.seg-btn.active {
+  background: var(--surface1);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.adv-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+.adv-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--subtext0);
+}
+
+.adv-slider span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.adv-slider em {
+  font-style: normal;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.adv-slider input[type="range"] {
+  accent-color: var(--accent);
+}
+
+.adv-slider select {
+  background: var(--crust);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.adv-apply {
+  align-self: flex-start;
+  padding: 5px 14px;
+}
+
+.adv-apply:disabled {
+  opacity: 0.45;
+}
+
+.adv-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: var(--muted);
+  background: var(--crust);
+  border-radius: 5px;
+  padding: 3px 7px;
+  align-self: flex-start;
+}
+
+@media (min-width: 1400px) {
+  .adv-easing .adv-layout {
+    grid-template-columns: 92px 1fr 130px;
+  }
+  .adv-sliders {
+    grid-column: auto;
+  }
+}

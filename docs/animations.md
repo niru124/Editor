@@ -43,11 +43,28 @@ ToonSquid-style value-over-time graph per track: `x`, `y`, `scale`,
 Values are deltas: `x`/`y`/`rotation` add to the transform, `scale`/`opacity`
 multiply (1 = no change).
 
+## Advanced easing
+
+ToonSquid-style easing designer at the top of the panel, applied to the
+selected clip's animation entries:
+
+- **Family list** — Linear, Sine, Quadratic, Cubic, Quartic, Quintic,
+  Exponential, Back, Elastic, Bounce.
+- **Mode** — Ease In / Ease In Out / Ease Out segmented control under the graph.
+- **Intensity** slider (10–300%) scales the family's character (exponent for
+  powers, overshoot for Back, oscillation frequency for Elastic).
+- **Step** slider (1–20) quantizes the curve into N stair steps (1 = smooth).
+- The graph previews the exact curve; diamond handles mark the endpoints.
+- **Apply easing** writes a persistent `curve:<family>:<mode>:<intensity>`
+  (`:stepN` when stepped) string to the chosen animation entry — it round-trips
+  through save/load and resolves in `getEasing` engine-side.
+
 ## Engine notes
 
 - `AnimationPlugin` supports `group` (`quick | in | out | loop | custom`) and
   `loop`.
-- Easings resolve from the registry plus inline `bezier(...)` strings
-  (`getEasing` in `@vedit/engine`), including `hold` for step interpolation.
+- Easings resolve from the registry plus inline `bezier(...)` and parametric
+  `curve:family:mode:intensity[:stepN]` strings (`getEasing` in
+  `@vedit/engine`), including `hold` for step interpolation.
 - Custom animations evaluate via `evalCurveNorm` — the same function the graph
   editor draws with, so what you see is what renders.
