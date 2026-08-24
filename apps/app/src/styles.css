@@ -1736,6 +1736,20 @@ canvas#stage {
   color: var(--subtext0);
 }
 
+.anim-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.anim-slot:last-of-type {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
 .anim-scroll {
   flex: 1;
   min-height: 0;

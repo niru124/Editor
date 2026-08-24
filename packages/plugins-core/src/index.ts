@@ -8,6 +8,13 @@ import { textPlugin } from "./text.js";
 import { videoPlugin } from "./video.js";
 
 export { textPlugin, type TextProps } from "./text.js";
+export {
+  listTextAnimPresets,
+  getTextAnimPreset,
+  type TextAnimEffect,
+  type TextAnimSlot,
+  type TextAnimOrder,
+} from "./textAnim.js";
 export { rectPlugin, type RectProps } from "./rect.js";
 export { circlePlugin, type CircleProps } from "./circle.js";
 export { imagePlugin, type ImageProps } from "./image.js";

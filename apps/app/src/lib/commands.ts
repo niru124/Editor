@@ -325,6 +325,13 @@ export function buildCommands(): Command[] {
       },
     },
     {
+      id: "text.animate",
+      title: "Animate text (Text animation in Properties)",
+      category: "Text",
+      keywords: "animate text motion typewriter wave pop cascade in out loop",
+      run: () => st().setRightDockOpen(true),
+    },
+    {
       id: "text.new-style",
       title: "Create text style from scratch",
       category: "Text",

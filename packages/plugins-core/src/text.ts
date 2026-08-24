@@ -1,4 +1,13 @@
 import type { ElementPlugin, FrameContext, Transform } from "@vedit/engine";
+import {
+  combineMotions,
+  evaluateUnitMotion,
+  getTextAnimPreset,
+  hasTextAnim,
+  type GlyphMotion,
+  type TextAnimProps,
+  type TextAnimUnit,
+} from "./textAnim";
 
 export interface TextStyleFlags {
   fontStyle?: "italic" | "normal";
@@ -30,7 +39,7 @@ export interface TextStyleFlags {
   bgRadius?: number;
 }
 
-export interface TextProps extends TextStyleFlags {
+export interface TextProps extends TextStyleFlags, TextAnimProps {
   text: string;
   fontSize: number;
   fontFamily: string;
@@ -151,8 +160,189 @@ function buildImageFillBlock(
   return off;
 }
 
-export const textPlugin: ElementPlugin<StyledProps> = {
-  id: "text.basic",
+interface AnimSpan {
+  /** Span origin on the line (local space). */
+  x: number;
+  /** Chars with offsets relative to the span origin (keeps tracking exact). */
+  chars: { ch: string; dx: number }[];
+}
+
+interface AnimLine {
+  spans: AnimSpan[];
+  y: number;
+  tracked: number;
+}
+
+/**
+ * Animated paint path: lay the text out into character/word units, evaluate
+ * each unit's in/loop/out motion channels, then paint per unit with its own
+ * alpha/offset/scale/rotation/blur. Background pills ride the line's average
+ * alpha; echo passes and per-unit image fills don't apply while animated
+ * (image-filled blocks animate as a single unit).
+ */
+function paintAnimatedText(
+  ctx: CanvasRenderingContext2D,
+  frame: FrameContext,
+  props: StyledProps,
+  opts: {
+    lines: string[];
+    lh: number;
+    totalHeight: number;
+    y0: number;
+    hasStroke: boolean;
+    imageFill: HTMLCanvasElement | null;
+    anchor: Transform["anchor"];
+    baseAlpha: number;
+  }
+): void {
+  const animIn = props.textAnimIn;
+  const animLoop = props.textAnimLoop;
+  const animOut = props.textAnimOut;
+  const unitPreset =
+    getTextAnimPreset(animIn?.preset ?? "") ??
+    getTextAnimPreset(animLoop?.preset ?? "") ??
+    getTextAnimPreset(animOut?.preset ?? "");
+  const unitType: TextAnimUnit = unitPreset?.unit ?? "character";
+
+  // Pass A — layout units with exact tracked positions.
+  const animLines: AnimLine[] = [];
+  let unitCount = 0;
+  let boxWidth = 0;
+  for (let li = 0; li < opts.lines.length; li++) {
+    const line = opts.lines[li]!;
+    const tracked =
+      ctx.measureText(line).width + props.letterSpacing * Math.max(0, line.length - 1);
+    boxWidth = Math.max(boxWidth, tracked);
+    const lineX = opts.anchor === "center" ? -tracked / 2 : 0;
+    const y = opts.y0 + li * opts.lh;
+    const spans: AnimSpan[] = [];
+    let cursorX = lineX;
+    let word: AnimSpan | null = null;
+    for (const ch of line) {
+      const w = ctx.measureText(ch).width;
+      if (unitType === "word") {
+        if (ch === " ") {
+          word = null;
+        } else {
+          if (!word) {
+            word = { x: cursorX, chars: [] };
+            spans.push(word);
+            unitCount++;
+          }
+          word.chars.push({ ch, dx: cursorX - word.x });
+        }
+      } else if (ch !== " ") {
+        spans.push({ x: cursorX, chars: [{ ch, dx: 0 }] });
+        unitCount++;
+      }
+      cursorX += w + props.letterSpacing;
+    }
+    animLines.push({ spans, y, tracked });
+  }
+
+  const box = { fontSize: props.fontSize, boxWidth };
+  const inTotal = animIn
+    ? Math.max(0.001, animIn.duration) + Math.max(0, animIn.stagger) * Math.max(0, unitCount - 1)
+    : 0;
+  const loopTime = Math.max(0, frame.localTime - inTotal);
+
+  // Pass B — per-unit combined motion.
+  const states: GlyphMotion[][] = [];
+  let gi = 0;
+  for (const line of animLines) {
+    const lineStates: GlyphMotion[] = [];
+    for (let si = 0; si < line.spans.length; si++) {
+      lineStates.push(
+        combineMotions(
+          evaluateUnitMotion(animIn, "in", frame.localTime, frame.clipDuration, unitCount, gi, box),
+          evaluateUnitMotion(animLoop, "loop", loopTime, frame.clipDuration, unitCount, gi, box),
+          evaluateUnitMotion(animOut, "out", frame.localTime, frame.clipDuration, unitCount, gi, box)
+        )
+      );
+      gi++;
+    }
+    states.push(lineStates);
+  }
+
+  // Pass C — paint.
+  const supportsFilter = "filter" in ctx;
+  for (let li = 0; li < animLines.length; li++) {
+    const line = animLines[li]!;
+    const lineStates = states[li]!;
+
+    if (props.bgColor && line.spans.length > 0) {
+      let sum = 0;
+      for (const s of lineStates) sum += s.alpha;
+      const lineAlpha = sum / lineStates.length;
+      if (lineAlpha > 0.001) {
+        const px = props.bgPaddingX ?? 0;
+        const py = props.bgPaddingY ?? 0;
+        const prevFill: string | CanvasGradient | CanvasPattern = ctx.fillStyle;
+        const prevAlpha = ctx.globalAlpha;
+        ctx.globalAlpha = opts.baseAlpha * lineAlpha;
+        ctx.fillStyle = props.bgColor;
+        const bx = opts.anchor === "center" ? -line.tracked / 2 - px : -px;
+        traceBg(
+          ctx,
+          bx,
+          line.y - props.fontSize / 2 - py,
+          line.tracked + px * 2,
+          props.fontSize + py * 2,
+          props.bgRadius ?? 0
+        );
+        ctx.fillStyle = prevFill;
+        ctx.globalAlpha = prevAlpha;
+      }
+    }
+
+    for (let si = 0; si < line.spans.length; si++) {
+      const span = line.spans[si]!;
+      const st = lineStates[si]!;
+      if (st.alpha <= 0.001 || st.scale <= 0.001) continue;
+      ctx.save();
+      ctx.globalAlpha = opts.baseAlpha * st.alpha;
+      if (st.soften > 0.3 && supportsFilter) {
+        ctx.filter = `blur(${st.soften.toFixed(2)}px)`;
+      }
+      ctx.translate(span.x + st.dx, line.y + st.dy);
+      if (st.rotation !== 0) ctx.rotate(st.rotation);
+      if (st.scale !== 1) ctx.scale(st.scale, st.scale);
+      for (const { ch, dx } of span.chars) {
+        if (opts.hasStroke) ctx.strokeText(ch, dx, 0);
+        ctx.fillText(ch, dx, 0);
+      }
+      ctx.restore();
+    }
+  }
+
+  // Image-filled blocks animate as one unit.
+  if (opts.imageFill) {
+    const st = combineMotions(
+      evaluateUnitMotion(animIn, "in", frame.localTime, frame.clipDuration, 1, 0, box),
+      evaluateUnitMotion(animLoop, "loop", loopTime, frame.clipDuration, 1, 0, box),
+      evaluateUnitMotion(animOut, "out", frame.localTime, frame.clipDuration, 1, 0, box)
+    );
+    if (st.alpha > 0.001 && st.scale > 0.001) {
+      const bw = opts.imageFill.width;
+      const bh = opts.imageFill.height;
+      ctx.save();
+      ctx.globalAlpha = opts.baseAlpha * st.alpha;
+      if (st.soften > 0.3 && supportsFilter) {
+        ctx.filter = `blur(${st.soften.toFixed(2)}px)`;
+      }
+      ctx.translate(st.dx, st.dy);
+      if (st.scale !== 1) ctx.scale(st.scale, st.scale);
+      ctx.drawImage(
+        opts.imageFill,
+        opts.anchor === "center" ? -bw / 2 : 0,
+        opts.anchor === "center" ? -bh / 2 : 0
+      );
+      ctx.restore();
+    }
+  }
+}
+
+export const textPlugin: ElementPlugin<StyledProps> = {  id: "text.basic",
   label: "Text",
   defaults: {
     text: "Hello",
@@ -279,6 +469,23 @@ export const textPlugin: ElementPlugin<StyledProps> = {
       y = -totalHeight / 2 + lh / 2;
     } else {
       y = lh / 2;
+    }
+
+    // Per-unit text motion (in/loop/out): paint each character/word with its
+    // own motion channels. Image-fill blocks animate as one unit instead.
+    if (hasTextAnim(props)) {
+      paintAnimatedText(ctx, frame, props, {
+        lines,
+        lh,
+        totalHeight,
+        y0: y,
+        hasStroke,
+        imageFill,
+        anchor: transform.anchor,
+        baseAlpha: ctx.globalAlpha,
+      });
+      ctx.restore();
+      return;
     }
 
     for (const line of lines) {

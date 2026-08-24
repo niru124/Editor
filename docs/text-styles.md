@@ -86,10 +86,11 @@ in the same shape.
 
 ## Style identity
 
-Every preset writes its id into the clip as `props.styleId`. This is the
-stable hook for the upcoming **per-text animations** layer (a right-dock
-section that will animate text on top of any style) — no data migration will
-be needed.
+Every preset writes its id into the clip as `props.styleId` — the stable
+identity for round-tripping and future style tooling. Per-text **animations**
+have since shipped as a separate layer (`props.textAnimIn/Loop/Out`,
+see `docs/text-animations.md`); they compose with any style without touching
+`styleId`.
 
 ## Layout
 

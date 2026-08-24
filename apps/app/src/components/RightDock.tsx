@@ -1,5 +1,11 @@
 import { useState, useRef } from "react";
 import type { Clip } from "@vedit/schema";
+import {
+  getTextAnimPreset,
+  listTextAnimPresets,
+  type TextAnimEffect,
+  type TextAnimSlot,
+} from "@vedit/plugins-core";
 import { useEditor } from "../store";
 import { ensureProcessedAudio, isProcessingAudio, processedAudioKey } from "../lib/noise";
 import { ColorField } from "./ColorPicker";
@@ -284,7 +290,106 @@ function ClipInspector() {
       )}
 
       <StyleSection clip={clip} />
+      {clip.plugin === "text.basic" && <TextAnimSection clip={clip} />}
     </>
+  );
+}
+
+const ANIM_SLOTS: { slot: TextAnimSlot; label: string }[] = [
+  { slot: "in", label: "In" },
+  { slot: "loop", label: "Loop" },
+  { slot: "out", label: "Out" },
+];
+
+function animPropKey(slot: TextAnimSlot): string {
+  return slot === "in" ? "textAnimIn" : slot === "loop" ? "textAnimLoop" : "textAnimOut";
+}
+
+function TextAnimSection({ clip }: { clip: Clip }) {
+  const update = (patch: Record<string, unknown>): void =>
+    useEditor.getState().updateClipProps(clip.id, patch);
+  const getEffect = (slot: TextAnimSlot): TextAnimEffect | undefined =>
+    clip.props[animPropKey(slot)] as TextAnimEffect | undefined;
+  const setPreset = (slot: TextAnimSlot, id: string): void => {
+    useEditor.getState().pushHistory();
+    const def = id ? getTextAnimPreset(id) : undefined;
+    update({ [animPropKey(slot)]: def ? { ...def.defaults, preset: def.id, seed: 0 } : undefined });
+  };
+  const patchEffect = (slot: TextAnimSlot, patch: Partial<TextAnimEffect>): void => {
+    const cur = getEffect(slot);
+    if (!cur) return;
+    update({ [animPropKey(slot)]: { ...cur, ...patch } });
+  };
+
+  return (
+    <Section title="Text animation">
+      {ANIM_SLOTS.map(({ slot, label }) => {
+        const cur = getEffect(slot);
+        return (
+          <div key={slot} className="anim-slot">
+            <label className="field">
+              <span>{label}</span>
+              <select
+                value={cur?.preset ?? ""}
+                onChange={(e) => setPreset(slot, e.target.value)}
+              >
+                <option value="">None</option>
+                {listTextAnimPresets(slot).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {cur && (
+              <div className="grid-2">
+                <NumField
+                  label="Dur (s)"
+                  value={cur.duration}
+                  step={0.05}
+                  min={0.01}
+                  onCommit={(v) => patchEffect(slot, { duration: Math.max(0.01, v) })}
+                />
+                <NumField
+                  label="Stagger (s)"
+                  value={cur.stagger}
+                  step={0.01}
+                  min={0}
+                  onCommit={(v) => patchEffect(slot, { stagger: Math.max(0, v) })}
+                />
+                <NumField
+                  label="Intensity"
+                  value={cur.intensity}
+                  step={0.1}
+                  min={0}
+                  max={2}
+                  onCommit={(v) => patchEffect(slot, { intensity: Math.max(0, Math.min(2, v)) })}
+                />
+                {slot !== "loop" && (
+                  <label className="field">
+                    <span>Order</span>
+                    <select
+                      value={cur.order}
+                      onChange={(e) => {
+                        useEditor.getState().pushHistory();
+                        patchEffect(slot, { order: e.target.value as TextAnimEffect["order"] });
+                      }}
+                    >
+                      {["forward", "backward", "random"].map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <p className="dock-hint">Per-character/word motion layered on any style.</p>
+    </Section>
   );
 }
 
