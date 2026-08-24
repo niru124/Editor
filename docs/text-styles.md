@@ -16,7 +16,9 @@ Beyond font family/weight/size/color, the renderer supports:
 - **Shadow** — `shadowColor`, `shadowBlur`, `shadowOffsetX/Y` (glows, drops,
   VHS chromatic offset, lifted)
 - **Gradients** — `gradientFrom`/`gradientTo`, two stops across the text block
-  (gold, sunset, chrome, iridescent)
+  (gold, sunset, chrome, iridescent); optional `gradientAngle` in degrees
+  through the block center (0 = left→right, 90 = top→bottom) — editable in
+  Properties and the style builder; unset keeps the legacy vertical span
 - **Background pill** — `bgColor` + padding/radius per line (caption bars,
   lower thirds, highlight)
 - **Echo** — `echoCount` + `echoDx/Dy`, repeated fading copies behind the fill

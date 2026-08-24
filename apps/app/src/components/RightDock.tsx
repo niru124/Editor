@@ -331,6 +331,33 @@ function StyleSection({ clip }: { clip: Clip }) {
         </label>
         <ColorField label="Color" value={String(clip.props.fill ?? "#ffffff")} onChange={(v) => update({ fill: v })} />
         <ImageFillField clip={clip} />
+        <ColorField
+          label="Gradient from"
+          value={String(clip.props.gradientFrom ?? "#fde047")}
+          onChange={(v) => update({ gradientFrom: v })}
+        />
+        <ColorField
+          label="Gradient to"
+          value={String(clip.props.gradientTo ?? "#f43f5e")}
+          onChange={(v) => update({ gradientTo: v })}
+        />
+        {!!(clip.props.gradientFrom || clip.props.gradientTo) && (
+          <>
+            <NumField
+              label="Gradient angle (°)"
+              value={Number(clip.props.gradientAngle ?? 90)}
+              step={5}
+              onCommit={(v) => update({ gradientAngle: v })}
+            />
+            <button
+              className="seg-btn"
+              title="Remove the gradient and return to the flat color"
+              onClick={() => update({ gradientFrom: undefined, gradientTo: undefined, gradientAngle: undefined })}
+            >
+              Clear gradient
+            </button>
+          </>
+        )}
         <div className="grid-2">
           <NumField label="Size" value={Number(clip.props.fontSize ?? 48)} min={4} onCommit={commitNum("fontSize")} />
           <label className="field">

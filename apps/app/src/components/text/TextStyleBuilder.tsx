@@ -23,6 +23,7 @@ interface Draft {
   fill: string;
   gradientFrom: string;
   gradientTo: string;
+  gradientAngle: number;
   hollow: boolean;
   strokeColor: string;
   strokeWidth: number;
@@ -50,6 +51,7 @@ const NEUTRAL: Draft = {
   fill: "#cdd6f4",
   gradientFrom: "",
   gradientTo: "",
+  gradientAngle: 90,
   hollow: false,
   strokeColor: "",
   strokeWidth: 4,
@@ -90,6 +92,7 @@ export function buildStyleProps(d: Draft): Record<string, unknown> {
   if (!d.hollow && d.gradientFrom && d.gradientTo) {
     props.gradientFrom = d.gradientFrom;
     props.gradientTo = d.gradientTo;
+    props.gradientAngle = d.gradientAngle;
   }
   if (d.strokeColor && d.strokeWidth > 0) {
     props.strokeColor = d.strokeColor;
@@ -294,12 +297,23 @@ export default function TextStyleBuilder() {
             <ColorField label="Gradient from (optional)" value={d.gradientFrom || "#ffffff"} onChange={(v) => patch({ gradientFrom: v })} />
             <ColorField label="Gradient to (optional)" value={d.gradientTo || "#11111b"} onChange={(v) => patch({ gradientTo: v })} />
             {d.gradientFrom && d.gradientTo && (
-              <div className="field">
-                <span>Gradient</span>
-                <button className="seg-btn" onClick={() => patch({ gradientFrom: "", gradientTo: "" })}>
-                  Clear gradient
-                </button>
-              </div>
+              <>
+                <label className="field">
+                  <span>Gradient angle (°)</span>
+                  <input
+                    type="number"
+                    step={5}
+                    value={d.gradientAngle}
+                    onChange={(e) => patch({ gradientAngle: Number(e.target.value) || 0 })}
+                  />
+                </label>
+                <div className="field">
+                  <span>Gradient</span>
+                  <button className="seg-btn" onClick={() => patch({ gradientFrom: "", gradientTo: "" })}>
+                    Clear gradient
+                  </button>
+                </div>
+              </>
             )}
           </div>
 

@@ -11,6 +11,12 @@ export interface TextStyleFlags {
   /** Vertical ("v" implied) two-stop gradient replacing the flat fill. */
   gradientFrom?: string;
   gradientTo?: string;
+  /**
+   * Gradient direction in degrees through the block center — 0 = left→right,
+   * 90 = top→bottom. Unset keeps the legacy vertical span shipped presets
+   * were tuned against.
+   */
+  gradientAngle?: number;
   /** Image-filled text (knockout): glyphs act as a window onto this asset. */
   fillImageAssetId?: string;
   /** Repeated fading copies stepping down-right behind the fill (Canva "Echo"). */
@@ -62,6 +68,33 @@ function traceBg(
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null;
+
+/**
+ * Gradient line for the two-stop text fill. Without an explicit angle this
+ * keeps the legacy vertical span; with one, the line runs through the block
+ * center at that angle, sized to fully cover the text block.
+ */
+function createTextGradient(
+  ctx: CanvasRenderingContext2D,
+  props: StyledProps,
+  totalHeight: number
+): CanvasGradient {
+  if (typeof props.gradientAngle !== "number") {
+    return ctx.createLinearGradient(0, -totalHeight / 2, 0, totalHeight);
+  }
+  const rad = (props.gradientAngle * Math.PI) / 180;
+  const dx = Math.cos(rad);
+  const dy = Math.sin(rad);
+  let blockW = 0;
+  for (const line of props.text.split("\n")) {
+    blockW = Math.max(
+      blockW,
+      ctx.measureText(line).width + props.letterSpacing * Math.max(0, line.length - 1)
+    );
+  }
+  const half = (Math.abs(dx) * blockW + Math.abs(dy) * totalHeight) / 2;
+  return ctx.createLinearGradient(-dx * half, -dy * half, dx * half, dy * half);
+}
 
 /** Cache for composited image-fill text blocks, keyed by render signature. */
 const fillImageCache = new Map<string, HTMLCanvasElement>();
@@ -216,7 +249,7 @@ export const textPlugin: ElementPlugin<StyledProps> = {
     // Fill style: image fill > gradient > flat color.
     if (!imageFill) {
       if (props.gradientFrom && props.gradientTo) {
-        const grad = ctx.createLinearGradient(0, -totalHeight / 2, 0, totalHeight);
+        const grad = createTextGradient(ctx, props, totalHeight);
         grad.addColorStop(0, props.gradientFrom);
         grad.addColorStop(1, props.gradientTo);
         ctx.fillStyle = grad;
