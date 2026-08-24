@@ -27,6 +27,10 @@ The rail's **Shapes** icon (or command `panel.shape`) opens the panel:
 - **Outline toggle** — *Fill + border* or *Border only* (hollow shape)
 - **Width / Height**
 
+Shapes resize exactly like images/videos: corner handles are ratio-locked
+(Shift = free distortion), edge handles stretch one axis, and the opposite
+side stays anchored (`shape.svg` is in the stage's FREE_RESIZE set).
+
 Border controls work on **every** shape: native paths stroke natively, and
 markup shapes (stock SVGs + imports) get a `<style>` override injected into
 the markup before rasterization (`stroke` / `stroke-width` / `fill: none`
