@@ -19,9 +19,19 @@ images = green, video = pink.
 
 - **Move**: drag the body. Horizontal = time, vertical = across tracks.
   The clip floats as a ghost while dragging and commits on release.
-- **Trim**: drag either edge handle. Minimum duration is 0.1s.
-- **Select**: click. The preview draws a dashed bounding box with corner handles.
-- **Split / duplicate / delete**: see [shortcuts](./keyboard-shortcuts.md).
+- **Trim**: drag either edge handle. Minimum duration is 0.1s. Trimming a
+  **video's front edge removes that portion of the source** (the in-point
+  advances — dragging the edge back restores it); trimming the end drops the
+  tail. Splitting a video continues the second half mid-source.
+- **Select**: click (Ctrl/Cmd-click for multi-select). The preview draws a
+  dashed bounding box with corner handles.
+- **Split / duplicate / delete**: toolbar scissors/copy/trash buttons or
+  [shortcuts](./keyboard-shortcuts.md) (`S`, `Ctrl/Cmd+D`, `Del`).
+
+## Toolbar
+
+Play/Pause (`▶`/`⏸` symbols), Reset, Cut at playhead, Duplicate, Delete,
+Undo/Redo, time readout, zoom `-`/`+`/`Fit`.
 
 ## Snapping
 

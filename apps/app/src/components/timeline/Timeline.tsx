@@ -43,6 +43,47 @@ function UndoRedoButtons() {
   );
 }
 
+function EditButtons() {
+  const hasSelection = useEditor((s) => s.selectedClipId !== null);
+  return (
+    <>
+      <button
+        className="tl-icon"
+        title="Cut clip at playhead (S)"
+        disabled={!hasSelection}
+        onClick={() => useEditor.getState().splitSelected()}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <circle cx="6.5" cy="7" r="2.2" />
+          <circle cx="6.5" cy="17" r="2.2" />
+          <path d="M8.3 8.3L20 17M8.3 15.7L20 7" />
+        </svg>
+      </button>
+      <button
+        className="tl-icon"
+        title="Duplicate selected clip (Ctrl/Cmd+D)"
+        disabled={!hasSelection}
+        onClick={() => useEditor.getState().duplicateSelected()}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15V6a2 2 0 012-2h9" />
+        </svg>
+      </button>
+      <button
+        className="tl-icon"
+        title="Delete selected clip (Del)"
+        disabled={!hasSelection}
+        onClick={() => useEditor.getState().deleteSelected()}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <path d="M4 7h16M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10 11v5M14 11v5" />
+        </svg>
+      </button>
+    </>
+  );
+}
+
 function Playhead({ px }: { px: number }) {
   const time = useEditor((s) => s.time);
   return (
@@ -554,8 +595,20 @@ export default function Timeline() {
   return (
     <section className="timeline">
       <div className="tl-toolbar">
-        <button className="primary" onClick={() => useEditor.getState().togglePlay()}>
-          {playing ? "Pause" : "Play"}
+        <button
+          className="primary tl-icon"
+          title={playing ? "Pause (Space)" : "Play (Space)"}
+          onClick={() => useEditor.getState().togglePlay()}
+        >
+          {playing ? (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+              <path d="M9 5v14M15 5v14" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24">
+              <path d="M8 5.5l11 6.5-11 6.5z" fill="currentColor" />
+            </svg>
+          )}
         </button>
         <button
           onClick={() => {
@@ -565,6 +618,7 @@ export default function Timeline() {
         >
           Reset
         </button>
+        <EditButtons />
         <UndoRedoButtons />
         <span className="time-label">
           {time.toFixed(2)} / {duration.toFixed(2)}s

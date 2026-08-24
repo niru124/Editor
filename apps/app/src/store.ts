@@ -298,7 +298,17 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const c = found.clip;
     if (times.start !== undefined) {
       const maxStart = c.start + c.duration - MIN_DUR;
-      c.start = Math.max(0, Math.min(times.start, maxStart));
+      const nextStart = Math.max(0, Math.min(times.start, maxStart));
+      // Trimming the head of a video removes that portion of the source:
+      // advance the in-point by whatever amount the start moved.
+      if (c.plugin === "video.basic") {
+        const delta = nextStart - c.start;
+        if (delta !== 0) {
+          const cur = typeof c.props.sourceIn === "number" ? c.props.sourceIn : 0;
+          c.props.sourceIn = Math.max(0, cur + delta);
+        }
+      }
+      c.start = nextStart;
     }
     if (times.duration !== undefined) {
       c.duration = Math.max(MIN_DUR, times.duration);
@@ -480,6 +490,11 @@ export const useEditor = create<EditorState>()((set, get) => ({
         start: Math.max(0, a.start - leftDur),
       })),
     };
+    // The right half continues mid-source for videos.
+    if (clip.plugin === "video.basic") {
+      const cur = typeof clip.props.sourceIn === "number" ? clip.props.sourceIn : 0;
+      right.props.sourceIn = cur + leftDur;
+    }
     clip.duration = leftDur;
 
     const track = p.tracks[found.trackIndex]!;
