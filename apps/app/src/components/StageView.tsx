@@ -277,8 +277,8 @@ export default function StageView({ canvasRef }: Props) {
       const thr = SNAP_PX * (project.meta.width / canvas.getBoundingClientRect().width);
       const targets = collectAlignTargets(renderer, project, st.time, clipId);
       const box = {
-        cx: dg.startT.x,
-        cy: dg.startT.y,
+        cx: dg.startT.x + dg.windowOffset.x,
+        cy: dg.startT.y + dg.windowOffset.y,
         w: dg.visual.w * dg.startT.scale,
         h: dg.visual.h * dg.startT.scale,
       };

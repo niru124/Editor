@@ -9,6 +9,9 @@ export interface GizmoState {
   transform: Transform;
   full: { w: number; h: number };
   visual: { w: number; h: number };
+  /** World-space delta from transform origin to visible-window center. */
+  windowOffset: { x: number; y: number };
+  /** Merged crop in source units. */
   crop: Crop;
 }
 
@@ -39,6 +42,8 @@ export interface Gesture {
   full: { w: number; h: number };
   /** Visible (post-crop) size at gesture start — used for alignment snapping. */
   visual: { w: number; h: number };
+  /** World offset from transform origin to the visible-window center at start. */
+  windowOffset: { x: number; y: number };
 }
 
 type Side = Extract<CropEdge, "left" | "right" | "top" | "bottom">;
@@ -92,22 +97,25 @@ export function localToStage(
 }
 
 export function handlePositions(g: GizmoState): HandlePositions {
-  const { transform: tr, visual } = g;
-  const ox = tr.anchor === "center" ? -visual.w / 2 : 0;
-  const oy = tr.anchor === "center" ? -visual.h / 2 : 0;
+  const { transform: tr, full, crop } = g;
+  // Visible window in anchor-local source coords (crop-aware).
+  const u0 = (tr.anchor === "center" ? -full.w / 2 : 0) + crop.left;
+  const v0 = (tr.anchor === "center" ? -full.h / 2 : 0) + crop.top;
+  const u1 = u0 + Math.max(1, full.w - crop.left - crop.right);
+  const v1 = v0 + Math.max(1, full.h - crop.top - crop.bottom);
   return {
     corners: [
-      localToStage(tr, ox, oy),
-      localToStage(tr, ox + visual.w, oy),
-      localToStage(tr, ox, oy + visual.h),
-      localToStage(tr, ox + visual.w, oy + visual.h),
+      localToStage(tr, u0, v0),
+      localToStage(tr, u1, v0),
+      localToStage(tr, u0, v1),
+      localToStage(tr, u1, v1),
     ],
-    rotate: localToStage(tr, ox + visual.w / 2, oy - 26),
+    rotate: localToStage(tr, (u0 + u1) / 2, v0 - 26 / Math.max(0.01, tr.scale)),
     cropEdges: [
-      { edge: "top", ...localToStage(tr, ox + visual.w / 2, oy) },
-      { edge: "bottom", ...localToStage(tr, ox + visual.w / 2, oy + visual.h) },
-      { edge: "left", ...localToStage(tr, ox, oy + visual.h / 2) },
-      { edge: "right", ...localToStage(tr, ox + visual.w, oy + visual.h / 2) },
+      { edge: "top", ...localToStage(tr, (u0 + u1) / 2, v0) },
+      { edge: "bottom", ...localToStage(tr, (u0 + u1) / 2, v1) },
+      { edge: "left", ...localToStage(tr, u0, (v0 + v1) / 2) },
+      { edge: "right", ...localToStage(tr, u1, (v0 + v1) / 2) },
     ],
   };
 }
@@ -168,6 +176,7 @@ export function createGesture(
     startDist: Math.hypot(pointer.x - g.transform.x, pointer.y - g.transform.y),
     full: g.full,
     visual: g.visual,
+    windowOffset: g.windowOffset ?? { x: 0, y: 0 },
   };
   if (mode === "corner" && corner !== undefined) {
     // Opposite corner is the fixed anchor; center-direction signs follow.
@@ -334,8 +343,10 @@ export function applyGesture(
   const rad = (-dg.startT.rotation * Math.PI) / 180;
   const dxs = pointer.x - dg.startStage.x;
   const dys = pointer.y - dg.startStage.y;
-  const dx = (dxs * Math.cos(rad) - dys * Math.sin(rad)) / dg.startT.scale;
-  const dy = (dxs * Math.sin(rad) + dys * Math.cos(rad)) / dg.startT.scale;
+  const invScale = 1 / Math.max(0.01, dg.startT.scale);
+  // Crop values live in unscaled source units — convert pointer deltas.
+  const dx = (dxs * Math.cos(rad) - dys * Math.sin(rad)) * invScale;
+  const dy = (dxs * Math.sin(rad) + dys * Math.cos(rad)) * invScale;
   const min = 4;
   const crop: Partial<Crop> = {};
   if (edge === "left") {

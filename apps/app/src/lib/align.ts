@@ -61,8 +61,9 @@ export function collectAlignTargets(
       if (!g) continue;
       const w = g.visual.w * g.transform.scale;
       const h = g.visual.h * g.transform.scale;
-      const cx = g.transform.x;
-      const cy = g.transform.y;
+      const wo = g.windowOffset ?? { x: 0, y: 0 };
+      const cx = g.transform.x + wo.x;
+      const cy = g.transform.y + wo.y;
       targets.xs.push(cx - w / 2, cx, cx + w / 2);
       targets.ys.push(cy - h / 2, cy, cy + h / 2);
       targets.sizes.push({ id: clip.id, cx, cy, w, h });

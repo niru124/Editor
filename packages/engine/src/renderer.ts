@@ -69,6 +69,10 @@ export class Renderer {
     transform: Transform;
     full: { w: number; h: number };
     visual: { w: number; h: number };
+    /** World-space delta from the transform origin to the visible-window center. */
+    windowOffset: { x: number; y: number };
+    /** Merged (defaults + clip) crop in source units. */
+    crop: { left: number; right: number; top: number; bottom: number };
   } | null {
     const active = clipsAtTime(project, t).find((a) => a.clip.id === clipId);
     if (!active) return null;
@@ -87,10 +91,21 @@ export class Renderer {
       w: Math.max(1, full.w - crop.left - crop.right),
       h: Math.max(1, full.h - crop.top - crop.bottom),
     };
+    // Window-center offset in source coords, rotated to world and scaled.
+    const tr = this.evaluateTransform(active.clip, active.localTime);
+    const lx = (crop.left - crop.right) / 2;
+    const ly = (crop.top - crop.bottom) / 2;
+    const rad = (tr.rotation * Math.PI) / 180;
+    const windowOffset = {
+      x: (lx * Math.cos(rad) - ly * Math.sin(rad)) * tr.scale,
+      y: (lx * Math.sin(rad) + ly * Math.cos(rad)) * tr.scale,
+    };
     return {
-      transform: this.evaluateTransform(active.clip, active.localTime),
+      transform: tr,
       full,
       visual,
+      windowOffset,
+      crop,
     };
   }
 
@@ -126,15 +141,23 @@ export class Renderer {
   ): void {
     const gizmo = this.getGizmoState(project, t, clipId);
     if (!gizmo) return;
-    const { transform: tr, visual: size } = gizmo;
+    const { transform: tr, full, crop } = gizmo;
+
+    // Visible window in anchor-local source coords.
+    const u0 = crop.left;
+    const u1 = Math.max(u0 + 1, full.w - crop.right);
+    const v0 = crop.top;
+    const v1 = Math.max(v0 + 1, full.h - crop.bottom);
+    const ox = (tr.anchor === "center" ? -full.w / 2 : 0) + u0;
+    const oy = (tr.anchor === "center" ? -full.h / 2 : 0) + v0;
+    const size = { w: u1 - u0, h: v1 - v0 };
 
     ctx.save();
     ctx.translate(tr.x, tr.y);
     if (tr.rotation !== 0) ctx.rotate((tr.rotation * Math.PI) / 180);
+    // Selection box ignores flips — the mirrored window occupies the same
+    // footprint for symmetric crops, and gizmo interaction stays unflipped.
     ctx.scale(tr.scale, tr.scale);
-
-    const ox = tr.anchor === "center" ? -size.w / 2 : 0;
-    const oy = tr.anchor === "center" ? -size.h / 2 : 0;
 
     ctx.strokeStyle = "#89b4fa";
     ctx.lineWidth = 2 / tr.scale;
@@ -221,7 +244,9 @@ export class Renderer {
         ctx.beginPath();
         ctx.rect(x0, y0, cw, ch);
         ctx.clip();
-        ctx.translate(-(x0 + cw / 2), -(y0 + ch / 2));
+        // Intentionally no re-centering translate: source content stays
+        // pinned in world space, so cropping one edge moves only that edge.
+        // The gizmo layer applies the same window offset for handles.
       }
     }
 
