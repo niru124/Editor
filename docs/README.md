@@ -13,6 +13,7 @@ projects are fully reproducible and portable.
 | [plugins.md](./plugins.md) | Writing element & animation plugins |
 | [timeline.md](./timeline.md) | Timeline: clips, tracks, snapping, zoom |
 | [media-library.md](./media-library.md) | Import, groups, thumbnails, removal |
+| [text-styles.md](./text-styles.md) | Text panel presets, style props, styleId hook |
 | [animations.md](./animations.md) | Preset groups, custom animations, curve editor |
 | [keyboard-shortcuts.md](./keyboard-shortcuts.md) | Every shortcut |
 

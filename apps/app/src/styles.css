@@ -1328,6 +1328,43 @@ canvas#stage {
   border-right: 1px solid var(--border);
 }
 
+.text-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+.tstyle-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.tstyle-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 10px;
+  background: var(--crust);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.tstyle-card:hover {
+  border-color: var(--accent);
+}
+
+.tstyle-preview {
+  font-size: 20px;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 .anim-scroll {
   flex: 1;
   min-height: 0;

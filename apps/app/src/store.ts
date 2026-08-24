@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { Asset, Clip, Crop, CustomAnim, Project, Transform } from "@vedit/schema";
 import { DEFAULT_CROP } from "@vedit/schema";
 import { projectDuration } from "@vedit/engine";
+import { getTextPreset } from "./lib/textStyles";
 import type { PanelId } from "./components/IconRail";
 
 const MIN_DUR = 0.1;
@@ -83,6 +84,7 @@ export interface EditorState {
   addAssetAsBackground: (asset: Asset) => void;
   toggleFlip: (clipId: string, axis: "x" | "y") => void;
   rotateClip90: (clipId: string, dir: 1 | -1) => void;
+  addStyledText: (presetId: string) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -648,6 +650,57 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const t = found.clip.transform;
     t.rotation = Math.round(t.rotation / 90) * 90 + dir * 90;
     set({ rev: get().rev + 1 });
+  },
+
+  addStyledText: (presetId) => {
+    const p = get().project;
+    const preset = getTextPreset(presetId);
+    if (!p || !preset) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const clip: Clip = {
+      id: rid("clip"),
+      name: preset.name,
+      plugin: "text.basic",
+      start,
+      duration: 4,
+      props: {
+        text: "Your text",
+        ...preset.props,
+        styleId: preset.id,
+      },
+      transform: {
+        x: p.meta.width / 2,
+        y: p.meta.height / 2,
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+        anchor: "center" as const,
+      },
+      animations: [],
+      keyframes: {},
+      crop: { ...DEFAULT_CROP },
+    };
+    // Land on the last track when it's free at [start, start+4s], else a new one.
+    const last = p.tracks[p.tracks.length - 1];
+    const overlaps = (c: Clip): boolean =>
+      c.start < start + clip.duration && c.start + c.duration > start;
+    if (last && !last.clips.some(overlaps)) {
+      last.clips.push(clip);
+      last.clips.sort((a, b) => a.start - b.start);
+    } else {
+      p.tracks.push({
+        id: rid("track"),
+        name: `Text ${p.tracks.length + 1}`,
+        clips: [clip],
+      });
+    }
+    set({
+      selectedClipId: clip.id,
+      selectedClipIds: [clip.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
   },
 
   undo: () => {

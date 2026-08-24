@@ -303,6 +303,16 @@ export function buildCommands(): Command[] {
       keywords: "directory batch group",
       run: () => void importFolderDialog(),
     },
+    {
+      id: "text.add",
+      title: "Add styled text (open Text panel)",
+      category: "Text",
+      keywords: "add text title caption preset style typography",
+      run: () => {
+        st().setActivePanel("text");
+        st().setLeftPanelOpen(true);
+      },
+    },
     ...(
       [
         ["media", "Media", "library assets"],
