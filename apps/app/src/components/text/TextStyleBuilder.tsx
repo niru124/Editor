@@ -4,6 +4,7 @@ import { registry } from "../../lib/render";
 import { useEditor } from "../../store";
 import { ColorField } from "../ColorPicker";
 import { BLACK, IMPACT, MARKER, MONO, ROUNDED, SANS, SCRIPT, SERIF } from "../../lib/textStyles";
+import { listPluginFonts } from "../../lib/userPlugins";
 
 /**
  * Style builder — compose a text style from scratch with a live preview
@@ -231,6 +232,11 @@ export default function TextStyleBuilder() {
                 {FONT_OPTIONS.map(([label, stack]) => (
                   <option key={label} value={stack}>
                     {label}
+                  </option>
+                ))}
+                {listPluginFonts().map((f) => (
+                  <option key={f.id} value={f.family}>
+                    {f.label}
                   </option>
                 ))}
               </select>

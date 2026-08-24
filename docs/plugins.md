@@ -107,6 +107,45 @@ registry.registerAnimation(shakeIn);
 
 See `packages/plugins-core/src` for reference implementations.
 
+## User scripts (fonts & text styles)
+
+End users can extend the editor **with code, no rebuild** — a small
+`vedit` API evaluated at boot (`lib/userPlugins.ts`):
+
+```js
+// A font from a CSS stack…
+vedit.registerFont({ id: "retro", label: "Retro", stack: "'Cooper Black', Verdana, sans-serif" });
+
+// …or a real webfont file (woff2/ttf, served path or data: URL, via FontFace):
+vedit.registerFont({ id: "pacifo", label: "Pacifo", family: "Pacifo", url: "/fonts/pacifo.woff2" });
+
+// A text style preset (any text.basic props; shows up under "Plugins"):
+vedit.registerTextStyle({
+  id: "retro-title",
+  name: "Retro Title",
+  props: { fontFamily: "Pacifo", fill: "#94e2d5", fontSize: 88, strokeColor: "#0f766e", strokeWidth: 2 },
+  rotation: -3,          // optional initial clip rotation
+  // preview: { ... }    // optional CSS override; synthesized from props otherwise
+});
+```
+
+- **In-app editor** — Text panel `</>` button or command `plugins.editor`:
+  edit, **Run & save** (Ctrl+Enter), inline errors, Clear. Code persists in
+  `localStorage["vedit.userPlugins"]`.
+- **Drop-in file** — `public/vedit.plugins.js` is auto-fetched at boot
+  (404-tolerant) and runs *before* stored editor code, so editor ids can
+  override file ids.
+- Registrations are deduped by id (later wins), errors are caught and
+  reported (a throwing script never crashes boot), and webfont loading
+  triggers a canvas redraw via `document.fonts.ready` → store `rev` bump.
+- `getTextPreset` falls through built-ins → plugin presets, so
+  `addStyledText` and the Text panel's **Plugins** section treat them
+  exactly like built-ins. The style builder's font select lists plugin
+  fonts too.
+
+The API object is versioned (`vedit.version === 1`) and shaped to grow
+(`registerCommand` / `registerElement` can slot in later).
+
 ## Easings
 
 Built-ins: `linear`, `easeIn`, `easeOut`, `easeInOut`, `easeOutCubic`,

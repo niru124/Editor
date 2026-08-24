@@ -23,7 +23,8 @@ export interface TextPreset {
     | "Fun"
     | "Thumbnail"
     | "Canva FX"
-    | "My Styles";
+    | "My Styles"
+    | "Plugins";
   props: Record<string, unknown>;
   /** Close HTML/CSS approximation for the panel card preview. */
   preview: CSSProperties;

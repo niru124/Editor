@@ -4,6 +4,7 @@
  * effect-preset conventions (imageFill, echo).
  */
 import type { TextPreset } from "./types";
+import { listPluginPresets } from "../userPlugins";
 import { BASIC_PRESETS } from "./presets-basic";
 import { OUTLINE_PRESETS } from "./presets-outline";
 import { GLOW_PRESETS } from "./presets-glow";
@@ -37,7 +38,10 @@ export const TEXT_PRESETS: TextPreset[] = [
 ];
 
 export function getTextPreset(id: string): TextPreset | undefined {
-  return TEXT_PRESETS.find((p) => p.id === id);
+  return (
+    TEXT_PRESETS.find((p) => p.id === id) ??
+    listPluginPresets().find((p) => p.id === id)
+  );
 }
 
 export const TEXT_CATEGORIES: TextPreset["category"][] = [

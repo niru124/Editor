@@ -346,6 +346,18 @@ export function buildCommands(): Command[] {
         if (s.project && s.selectedClipId) s.saveCustomStyle(s.selectedClipId);
       },
     },
+    {
+      id: "plugins.editor",
+      title: "Open user plugins editor",
+      category: "Plugins",
+      keywords: "plugins user code script font register extend javascript custom",
+      run: () => {
+        const s = st();
+        s.setActivePanel("text");
+        s.setLeftPanelOpen(true);
+        s.setPluginsOpen(true);
+      },
+    },
     ...(
       [
         ["media", "Media", "library assets"],

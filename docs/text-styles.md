@@ -70,6 +70,14 @@ Any text clip's look can become a preset — no code required:
 - **Storage**: `localStorage["vedit.textStyles.custom"]`, capped at 50,
   newest first; tolerant parsing on load.
 
+### Plugins (code-first)
+
+Users can also register fonts and style presets **with JavaScript** — the
+`</>` button opens the user-plugins editor (`vedit.registerFont` /
+`vedit.registerTextStyle`), and `public/vedit.plugins.js` is a drop-in file
+alternative. Plugin presets appear in a **Plugins** section and resolve
+through `getTextPreset` like built-ins; see `docs/plugins.md → User scripts`.
+
 This is the extension point for future style packs: ship more arrays in
 `apps/app/src/lib/textStyles/` (one file per family) or persist more entries
 in the same shape.

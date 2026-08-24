@@ -1,12 +1,18 @@
 import { useEditor } from "../../store";
 import { TEXT_CATEGORIES, TEXT_PRESETS, type TextPreset } from "../../lib/textStyles";
+import { listPluginPresets } from "../../lib/userPlugins";
 import TextStyleBuilder from "./TextStyleBuilder";
+import PluginsPanel from "./PluginsPanel";
 
 export default function TextPanel({ onClose }: { onClose?: () => void }) {
   const selectedClipId = useEditor((s) => s.selectedClipId);
   const project = useEditor((s) => s.project);
   const customStyles = useEditor((s) => s.customStyles);
   const builderOpen = useEditor((s) => s.textBuilderOpen);
+  const pluginsOpen = useEditor((s) => s.pluginsOpen);
+  const rev = useEditor((s) => s.rev);
+  void rev;
+  const pluginPresets = listPluginPresets();
   const selectedIsText = !!(
     selectedClipId &&
     project?.tracks
@@ -25,6 +31,15 @@ export default function TextPanel({ onClose }: { onClose?: () => void }) {
       <div className="panel-head">
         <span>Text</span>
         <span className="panel-head-actions">
+          <button
+            className="dock-collapse"
+            title="User plugins (fonts & styles from code)"
+            onClick={() => useEditor.getState().setPluginsOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" />
+            </svg>
+          </button>
           <button
             className="dock-collapse"
             title="New style from scratch"
@@ -90,6 +105,28 @@ export default function TextPanel({ onClose }: { onClose?: () => void }) {
             </div>
           </section>
         )}
+        {pluginPresets.length > 0 && (
+          <section className="anim-group">
+            <header className="group-title">Plugins</header>
+            <div className="tstyle-grid">
+              {pluginPresets.map((p) => (
+                <button
+                  key={p.id}
+                  className="tstyle-card"
+                  title={`Add "${p.name}" text (plugin)`}
+                  onClick={() => addPreset(p)}
+                >
+                  <span
+                    className="tstyle-preview"
+                    style={{ ...p.preview, fontSize: Math.min(22, (p.preview.fontSize as number) ?? 20) }}
+                  >
+                    {p.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {TEXT_CATEGORIES.map((cat) => (
           <section key={cat} className="anim-group">
             <header className="group-title">{cat}</header>
@@ -118,6 +155,7 @@ export default function TextPanel({ onClose }: { onClose?: () => void }) {
         </p>
       </div>
       {builderOpen && <TextStyleBuilder />}
+      {pluginsOpen && <PluginsPanel />}
     </aside>
   );
 }

@@ -99,6 +99,8 @@ export interface EditorState {
   deleteCustomStyle: (id: string) => void;
   textBuilderOpen: boolean;
   setTextBuilderOpen: (v: boolean) => void;
+  pluginsOpen: boolean;
+  setPluginsOpen: (v: boolean) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -209,9 +211,11 @@ export const useEditor = create<EditorState>()((set, get) => ({
   gizmoCropMode: false,
   customStyles: loadCustomStyles(),
   textBuilderOpen: false,
+  pluginsOpen: false,
 
   setActivePanel: (id) => set({ activePanel: id }),
   setTextBuilderOpen: (v) => set({ textBuilderOpen: v }),
+  setPluginsOpen: (v) => set({ pluginsOpen: v }),
   setLeftPanelOpen: (v) => set({ leftPanelOpen: v }),
   setRightDockOpen: (v) => set({ rightDockOpen: v }),
   setRightDockWidth: (v) => set({ rightDockWidth: Math.round(Math.min(520, Math.max(240, v))) }),
