@@ -429,7 +429,10 @@ function StyleSection({ clip }: { clip: Clip }) {
             </button>
           </div>
         </div>
-        <p className="dock-hint">Fill/border recolor built-in shapes; custom SVGs keep their own colors.</p>
+        <p className="dock-hint">
+          Fill recolors built-in shapes. Border color/thickness override strokes
+          on any shape — imported SVGs included (Border only hollows them).
+        </p>
         <div className="grid-2">
           <NumField label="Width" value={Number(clip.props.width ?? 0)} min={1} onCommit={commitNum("width")} />
           <NumField label="Height" value={Number(clip.props.height ?? 0)} min={1} onCommit={commitNum("height")} />

@@ -13,6 +13,7 @@ export {
   shapeSvgPlugin,
   SVG_SHAPES,
   tracePath,
+  injectSvgBorder,
   type SvgShapeProps,
   type BuiltinShape,
 } from "./shapeSvg.js";

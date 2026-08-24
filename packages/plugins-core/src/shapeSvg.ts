@@ -1,4 +1,5 @@
 import type { ElementPlugin } from "@vedit/engine";
+import { STOCK_SVGS } from "./stockSvgs.js";
 
 /**
  * Generic SVG shape element (`shape.svg`).
@@ -7,12 +8,14 @@ import type { ElementPlugin } from "@vedit/engine";
  * - `props.path` — a built-in path (viewBox 0 0 100 100, absolute M/L/Z
  *   commands) traced natively on the canvas and filled with `props.fill`:
  *   crisp at any scale, no rasterization, fully deterministic.
- * - `props.svg` — raw SVG markup (user-imported), rasterized offscreen at 2×
- *   via Blob→Image and blitted. Loading is async; the draw paints nothing for
- *   that frame and the render loop picks the raster up on the next one.
+ * - `props.svg` — raw SVG markup (stock + user-imported), rasterized
+ *   offscreen at 2× via Blob→Image and blitted. Loading is async; the draw
+ *   paints nothing for that frame and the render loop picks the raster up
+ *   on the next one. Border controls (color/thickness/border-only) apply to
+ *   markup too: an injected `<style>` overrides strokes before rasterizing.
  *
- * Custom colors for user SVGs live inside the markup — `props.fill` only
- * applies to built-in paths.
+ * `props.fill` recolors native paths; markup keeps its own colors unless a
+ * border override is active.
  */
 
 export interface SvgShapeProps {
@@ -35,7 +38,10 @@ export interface SvgShapeProps {
 export interface BuiltinShape {
   id: string;
   name: string;
-  path: string;
+  /** Native path (viewBox 0 0 100 100, absolute M/L/C/Z) — fillable. */
+  path?: string;
+  /** Raw SVG markup — renders through the raster path, border-controllable. */
+  svg?: string;
 }
 
 /**
@@ -105,7 +111,7 @@ function normalizeShapePath(d: string): string {
   return out.trim();
 }
 
-const SHAPE_DEFS: BuiltinShape[] = [
+const SHAPE_DEFS: (BuiltinShape & { path: string })[] = [
   { id: "triangle", name: "Triangle", path: "M50 5 L95 95 L5 95 Z" },
   { id: "diamond", name: "Diamond", path: "M50 3 L97 50 L50 97 L3 50 Z" },
   { id: "pentagon", name: "Pentagon", path: "M50 3 L97 38 L79 95 L21 95 L3 38 Z" },
@@ -143,10 +149,10 @@ const SHAPE_DEFS: BuiltinShape[] = [
 ];
 
 /** Built-in shape library, normalized so geometry fills the 100×100 box. */
-export const SVG_SHAPES: BuiltinShape[] = SHAPE_DEFS.map((s) => ({
-  ...s,
-  path: normalizeShapePath(s.path),
-}));
+export const SVG_SHAPES: BuiltinShape[] = [
+  ...SHAPE_DEFS.map((s) => ({ ...s, path: normalizeShapePath(s.path) })),
+  ...STOCK_SVGS,
+];
 
 function escapeAttr(value: string): string {
   return value.replace(/"/g, "&quot;");
@@ -177,6 +183,38 @@ function ensureSized(markup: string): string {
     if (!/\sheight=/i.test(next)) next += ' height="100%"';
     return `<svg${next}>`;
   });
+}
+
+export interface SvgBorderOverride {
+  color?: string;
+  width: number;
+  only: boolean;
+}
+
+const SVG_PAINTABLE = "path, rect, circle, ellipse, polygon, polyline, line";
+
+/**
+ * Force border styling onto every paintable element of an SVG via an
+ * injected <style> — presentation attributes and inline styles lose to
+ * !important, so imported artwork recolors no matter how it was authored.
+ * Only the requested properties are overridden; with nothing active the
+ * markup passes through untouched.
+ */
+export function injectSvgBorder(markup: string, border: SvgBorderOverride): string {
+  const decls: string[] = [];
+  if (border.color) decls.push(`stroke: ${border.color} !important`);
+  if (border.width > 0) {
+    decls.push(`stroke-width: ${border.width}px !important`);
+    decls.push("stroke-linejoin: round !important");
+    decls.push("stroke-linecap: round !important");
+  }
+  if (border.only) decls.push("fill: none !important");
+  if (decls.length === 0) return markup;
+  const style = `<style>${SVG_PAINTABLE}{${decls.join(";")}}</style>`;
+  if (/<svg[^>]*>/i.test(markup)) {
+    return markup.replace(/<svg[^>]*>/i, (m) => `${m}${style}`);
+  }
+  return markup;
 }
 
 /**
@@ -293,6 +331,8 @@ function ensureRaster(
   }
 }
 
+export { STOCK_SVGS } from "./stockSvgs.js";
+
 export const shapeSvgPlugin: ElementPlugin<SvgShapeProps> = {
   id: "shape.svg",
   label: "Shape",
@@ -354,12 +394,25 @@ export const shapeSvgPlugin: ElementPlugin<SvgShapeProps> = {
       return;
     }
 
-    // User SVG markup: async raster, painted once decoded.
+    // Markup shapes (stock + user imports): async raster, painted once
+    // decoded. Border controls inject a CSS override so they work on any
+    // artwork regardless of baked-in colors.
     if (props.svg) {
-      const markup = ensureSized(props.svg);
+      const border = {
+        color:
+          typeof props.strokeColor === "string" && props.strokeColor
+            ? props.strokeColor
+            : undefined,
+        width: Math.max(0, props.strokeWidth ?? 0),
+        only: !!props.strokeOnly,
+      };
+      const borderActive = border.only || border.width > 0 || border.color !== undefined;
+      const effective = ensureSized(
+        borderActive ? injectSvgBorder(props.svg, border) : props.svg
+      );
       const entry = ensureRaster(
-        `svg|${markup.length}|${hashString(markup)}|${Math.ceil(w)}x${Math.ceil(h)}`,
-        markup,
+        `svg|${effective.length}|${hashString(effective)}|${Math.ceil(w)}x${Math.ceil(h)}`,
+        effective,
         w,
         h
       );

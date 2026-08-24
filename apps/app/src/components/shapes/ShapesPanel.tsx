@@ -23,7 +23,23 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
     if (!st.project) return;
     st.addShapeClip({
       name,
-      props: { path, fill: DEFAULT_FILL, width: 320, height: 320 },
+      props: { path, fill: DEFAULT_FILL, strokeWidth: 0, strokeOnly: false, width: 320, height: 320 },
+    });
+  };
+
+  const addMarkup = (id: string, name: string, svg: string): void => {
+    const st = useEditor.getState();
+    if (!st.project) return;
+    st.addShapeClip({
+      name,
+      props: {
+        svg,
+        fill: "",
+        strokeWidth: 0,
+        strokeOnly: false,
+        width: 320,
+        height: Math.max(16, Math.round(320 / svgAspect(svg))),
+      },
     });
   };
 
@@ -87,11 +103,17 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
                 key={s.id}
                 className="shape-card"
                 title={`Add ${s.name}`}
-                onClick={() => addBuiltin(s.id, s.name, s.path)}
+                onClick={() =>
+                  s.svg ? addMarkup(s.id, s.name, s.svg) : addBuiltin(s.id, s.name, s.path!)
+                }
               >
-                <svg viewBox="0 0 100 100">
-                  <path d={s.path} fill={DEFAULT_FILL} />
-                </svg>
+                {s.svg ? (
+                  <img src={svgPreviewUrl(s.svg)} alt={s.name} draggable={false} />
+                ) : (
+                  <svg viewBox="0 0 100 100">
+                    <path d={s.path!} fill={DEFAULT_FILL} />
+                  </svg>
+                )}
               </button>
             ))}
           </div>
