@@ -11,6 +11,12 @@ export interface TextStyleFlags {
   /** Vertical ("v" implied) two-stop gradient replacing the flat fill. */
   gradientFrom?: string;
   gradientTo?: string;
+  /** Image-filled text (knockout): glyphs act as a window onto this asset. */
+  fillImageAssetId?: string;
+  /** Repeated fading copies stepping down-right behind the fill (Canva "Echo"). */
+  echoCount?: number;
+  echoDx?: number;
+  echoDy?: number;
   /** Rounded background pill behind each line. */
   bgColor?: string;
   bgPaddingX?: number;
@@ -57,6 +63,61 @@ function traceBg(
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 
+/** Cache for composited image-fill text blocks, keyed by render signature. */
+const fillImageCache = new Map<string, HTMLCanvasElement>();
+const MAX_FILL_CACHE = 8;
+
+function buildImageFillBlock(
+  props: StyledProps,
+  img: HTMLImageElement,
+  blockW: number,
+  blockH: number,
+  lines: string[],
+  lh: number,
+  sig: string
+): HTMLCanvasElement | null {
+  const cached = fillImageCache.get(sig);
+  if (cached) return cached;
+
+  const off = document.createElement("canvas");
+  off.width = Math.max(1, Math.ceil(blockW));
+  off.height = Math.max(1, Math.ceil(blockH));
+  const octx = off.getContext("2d");
+  if (!octx) return null;
+
+  const fontStyle = props.fontStyle ? `${props.fontStyle} ` : "";
+  octx.font = `${fontStyle}${props.fontWeight} ${props.fontSize}px ${props.fontFamily}`;
+  octx.textBaseline = "middle";
+  octx.textAlign = "left";
+  octx.fillStyle = "#ffffff";
+
+  let y = lh / 2;
+  for (const line of lines) {
+    const metrics = octx.measureText(line);
+    const tracked = metrics.width + props.letterSpacing * Math.max(0, line.length - 1);
+    let cursorX = (blockW - tracked) / 2;
+    for (const ch of line) {
+      octx.fillText(ch, cursorX, y);
+      cursorX += octx.measureText(ch).width + props.letterSpacing;
+    }
+    y += lh;
+  }
+
+  // Knock the glyphs out of the image (cover-fit, centered).
+  octx.globalCompositeOperation = "source-in";
+  const s = Math.max(blockW / img.naturalWidth, blockH / img.naturalHeight);
+  const dw = img.naturalWidth * s;
+  const dh = img.naturalHeight * s;
+  octx.drawImage(img, (blockW - dw) / 2, (blockH - dh) / 2, dw, dh);
+
+  fillImageCache.set(sig, off);
+  if (fillImageCache.size > MAX_FILL_CACHE) {
+    const first = fillImageCache.keys().next().value;
+    if (first) fillImageCache.delete(first);
+  }
+  return off;
+}
+
 export const textPlugin: ElementPlugin<StyledProps> = {
   id: "text.basic",
   label: "Text",
@@ -101,12 +162,16 @@ export const textPlugin: ElementPlugin<StyledProps> = {
         w = Math.max(w, textWidth);
       }
     }
-    w += (props.strokeWidth ?? 0) * 2 + (props.bgColor ? (props.bgPaddingX ?? 0) * 2 : 0);
+    const echoN = Math.max(0, Math.floor(props.echoCount ?? 0));
+    const echoW = echoN > 0 ? (props.echoDx ?? 0) * echoN : 0;
+    const echoH = echoN > 0 ? (props.echoDy ?? 0) * echoN : 0;
+    const w2 = w + (props.strokeWidth ?? 0) * 2 + (props.bgColor ? (props.bgPaddingX ?? 0) * 2 : 0) + echoW;
     const h =
       lines.length * props.fontSize * props.lineHeight +
       (props.strokeWidth ?? 0) * 2 +
-      (props.bgColor ? (props.bgPaddingY ?? 0) * 2 : 0);
-    return { w, h };
+      (props.bgColor ? (props.bgPaddingY ?? 0) * 2 : 0) +
+      echoH;
+    return { w: w2, h };
   },
   draw(frame: FrameContext, props: StyledProps, transform: Transform): void {
     const { ctx } = frame;
@@ -120,15 +185,44 @@ export const textPlugin: ElementPlugin<StyledProps> = {
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
 
-    // Fill style: flat color or two-stop gradient across the text block.
-    if (props.gradientFrom && props.gradientTo) {
-      const grad =
-        ctx.createLinearGradient(0, -totalHeight / 2, 0, totalHeight);
-      grad.addColorStop(0, props.gradientFrom);
-      grad.addColorStop(1, props.gradientTo);
-      ctx.fillStyle = grad;
-    } else {
-      ctx.fillStyle = props.fill;
+    // Image-filled text: composite glyphs × image offscreen, paint result.
+    const fillImg = props.fillImageAssetId
+      ? frame.assets.getImage(props.fillImageAssetId)
+      : undefined;
+    let imageFill: HTMLCanvasElement | null = null;
+    if (fillImg && fillImg.naturalWidth > 0) {
+      let blockW = 0;
+      for (const line of lines) {
+        const m = ctx.measureText(line);
+        blockW = Math.max(blockW, m.width + props.letterSpacing * Math.max(0, line.length - 1));
+      }
+      const blockH = lh * lines.length;
+      const sig = [
+        props.fillImageAssetId,
+        props.text,
+        props.fontSize,
+        props.fontFamily,
+        props.fontWeight,
+        props.fontStyle ?? "",
+        props.letterSpacing,
+        fillImg.naturalWidth,
+        fillImg.naturalHeight,
+        Math.ceil(blockW),
+        Math.ceil(blockH),
+      ].join("|");
+      imageFill = buildImageFillBlock(props, fillImg, blockW, blockH, lines, lh, sig);
+    }
+
+    // Fill style: image fill > gradient > flat color.
+    if (!imageFill) {
+      if (props.gradientFrom && props.gradientTo) {
+        const grad = ctx.createLinearGradient(0, -totalHeight / 2, 0, totalHeight);
+        grad.addColorStop(0, props.gradientFrom);
+        grad.addColorStop(1, props.gradientTo);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = props.fill;
+      }
     }
 
     // Glow / drop shadow behind every painted pass.
@@ -162,7 +256,7 @@ export const textPlugin: ElementPlugin<StyledProps> = {
       if (props.bgColor) {
         const px = props.bgPaddingX ?? 0;
         const py = props.bgPaddingY ?? 0;
-        const prevFill: string | CanvasGradient = ctx.fillStyle;
+        const prevFill: string | CanvasGradient | CanvasPattern = ctx.fillStyle;
         ctx.fillStyle = props.bgColor;
         const bx = transform.anchor === "center" ? -tracked / 2 - px : -px;
         traceBg(ctx, bx, y - props.fontSize / 2 - py, tracked + px * 2, props.fontSize + py * 2, props.bgRadius ?? 0);
@@ -176,11 +270,41 @@ export const textPlugin: ElementPlugin<StyledProps> = {
         startX = 0;
       }
 
+      // Echo copies first: fading fill-only passes, shadow suppressed so the
+      // glow stacks on the main paint only.
+      const echoN = Math.max(0, Math.min(16, Math.floor(props.echoCount ?? 0)));
+      if (echoN > 0 && !imageFill) {
+        const keepBlur = ctx.shadowBlur;
+        const keepOffX = ctx.shadowOffsetX;
+        const keepOffY = ctx.shadowOffsetY;
+        const keepColor = ctx.shadowColor;
+        const keepAlpha = ctx.globalAlpha;
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+        const dx = props.echoDx ?? 6;
+        const dy = props.echoDy ?? 6;
+        for (let i = echoN; i >= 1; i--) {
+          ctx.globalAlpha = keepAlpha * (1 - i / (echoN + 1));
+          let cx = startX + dx * i;
+          for (const ch of line) {
+            ctx.fillText(ch, cx, y);
+            cx += ctx.measureText(ch).width + props.letterSpacing;
+          }
+        }
+        ctx.globalAlpha = keepAlpha;
+        ctx.shadowColor = keepColor;
+        ctx.shadowBlur = keepBlur;
+        ctx.shadowOffsetX = keepOffX;
+        ctx.shadowOffsetY = keepOffY;
+      }
+
       const paintTracked = (): void => {
         let cursorX = startX;
         for (const ch of line) {
           if (hasStroke) ctx.strokeText(ch, cursorX, y);
-          ctx.fillText(ch, cursorX, y);
+          if (!imageFill) ctx.fillText(ch, cursorX, y);
           cursorX += ctx.measureText(ch).width + props.letterSpacing;
         }
       };
@@ -188,14 +312,25 @@ export const textPlugin: ElementPlugin<StyledProps> = {
       if (hasStroke && props.letterSpacing <= 0) {
         // Outline behind the fill for solid (untracked) lines.
         ctx.strokeText(line, startX, y);
-        ctx.fillText(line, startX, y);
+        if (!imageFill) ctx.fillText(line, startX, y);
       } else if (props.letterSpacing > 0) {
         paintTracked();
       } else {
-        ctx.fillText(line, startX, y);
+        if (!imageFill) ctx.fillText(line, startX, y);
       }
 
       y += lh;
+    }
+
+    // Image-filled text lands above the stroke pass, below any future overlays.
+    if (imageFill) {
+      const blockW = imageFill.width;
+      const blockH = imageFill.height;
+      ctx.drawImage(
+        imageFill,
+        transform.anchor === "center" ? -blockW / 2 : 0,
+        transform.anchor === "center" ? -blockH / 2 : 0
+      );
     }
     ctx.restore();
   },

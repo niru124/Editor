@@ -313,6 +313,27 @@ export function buildCommands(): Command[] {
         st().setLeftPanelOpen(true);
       },
     },
+    {
+      id: "text.photo-fill",
+      title: "Add photo-fill text (image knockout)",
+      category: "Text",
+      keywords: "text image fill photo knockout letters mask picture",
+      run: () => {
+        const s = st();
+        if (!s.project) return;
+        s.addStyledText("photo-fill");
+      },
+    },
+    {
+      id: "text.save-style",
+      title: "Save selected text as reusable style",
+      category: "Text",
+      keywords: "save style custom preset my styles reuse text",
+      run: () => {
+        const s = st();
+        if (s.project && s.selectedClipId) s.saveCustomStyle(s.selectedClipId);
+      },
+    },
     ...(
       [
         ["media", "Media", "library assets"],

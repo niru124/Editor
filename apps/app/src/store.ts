@@ -3,6 +3,14 @@ import type { Asset, Clip, Crop, CustomAnim, Project, Transform } from "@vedit/s
 import { DEFAULT_CROP } from "@vedit/schema";
 import { projectDuration } from "@vedit/engine";
 import { getTextPreset } from "./lib/textStyles";
+import type { TextPreset } from "./lib/textStyles";
+import {
+  loadCustomStyles,
+  makeCustomPreset,
+  persistCustomStyles,
+  stylePropsFromClip,
+  MAX_CUSTOM_STYLES,
+} from "./lib/customStyles";
 import type { PanelId } from "./components/IconRail";
 
 const MIN_DUR = 0.1;
@@ -85,6 +93,9 @@ export interface EditorState {
   toggleFlip: (clipId: string, axis: "x" | "y") => void;
   rotateClip90: (clipId: string, dir: 1 | -1) => void;
   addStyledText: (presetId: string) => void;
+  customStyles: TextPreset[];
+  saveCustomStyle: (clipId: string) => void;
+  deleteCustomStyle: (id: string) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -193,6 +204,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   screen: "home",
   storageId: null,
   gizmoCropMode: false,
+  customStyles: loadCustomStyles(),
 
   setActivePanel: (id) => set({ activePanel: id }),
   setLeftPanelOpen: (v) => set({ leftPanelOpen: v }),
@@ -658,6 +670,19 @@ export const useEditor = create<EditorState>()((set, get) => ({
     if (!p || !preset) return;
     get().pushHistory();
     const start = Math.max(0, get().time);
+    // Photo-fill presets knock the glyphs out with an image: prefer the
+    // selected image clip's asset, else the most recently imported image.
+    let fillImageAssetId: string | undefined;
+    if (preset.imageFill) {
+      const images = p.assets.filter((a) => a.type === "image");
+      const selId = get().selectedClipId;
+      const sel = selId ? findClip(p, selId) : undefined;
+      const selAssetId =
+        sel && sel.clip.plugin === "image.basic" && typeof sel.clip.props.assetId === "string"
+          ? (sel.clip.props.assetId as string)
+          : undefined;
+      fillImageAssetId = (images.find((a) => a.id === selAssetId) ?? images[images.length - 1])?.id;
+    }
     const clip: Clip = {
       id: rid("clip"),
       name: preset.name,
@@ -667,13 +692,14 @@ export const useEditor = create<EditorState>()((set, get) => ({
       props: {
         text: "Your text",
         ...preset.props,
+        ...(fillImageAssetId ? { fillImageAssetId } : {}),
         styleId: preset.id,
       },
       transform: {
         x: p.meta.width / 2,
         y: p.meta.height / 2,
         scale: 1,
-        rotation: 0,
+        rotation: preset.rotation ?? 0,
         opacity: 1,
         anchor: "center" as const,
       },
@@ -681,6 +707,14 @@ export const useEditor = create<EditorState>()((set, get) => ({
       keyframes: {},
       crop: { ...DEFAULT_CROP },
     };
+    // Custom ("My Styles") presets may reference a fill image that isn't in
+    // this project — drop the reference so the flat fill takes over.
+    if (
+      typeof clip.props.fillImageAssetId === "string" &&
+      !p.assets.some((a) => a.id === clip.props.fillImageAssetId)
+    ) {
+      delete clip.props.fillImageAssetId;
+    }
     // Land on the last track when it's free at [start, start+4s], else a new one.
     const last = p.tracks[p.tracks.length - 1];
     const overlaps = (c: Clip): boolean =>
@@ -701,6 +735,27 @@ export const useEditor = create<EditorState>()((set, get) => ({
       duration: projectDuration(p),
       rev: get().rev + 1,
     });
+  },
+
+  saveCustomStyle: (clipId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found || found.clip.plugin !== "text.basic") return;
+    const suggested =
+      found.clip.name && !/^(text|your text)/i.test(found.clip.name) ? found.clip.name : "My style";
+    const name = window.prompt("Style name", suggested)?.trim();
+    if (!name) return;
+    const preset = makeCustomPreset(name, stylePropsFromClip(found.clip.props));
+    const list = [preset, ...get().customStyles].slice(0, MAX_CUSTOM_STYLES);
+    persistCustomStyles(list);
+    set({ customStyles: list, rev: get().rev + 1 });
+  },
+
+  deleteCustomStyle: (id) => {
+    const list = get().customStyles.filter((s) => s.id !== id);
+    persistCustomStyles(list);
+    set({ customStyles: list, rev: get().rev + 1 });
   },
 
   undo: () => {

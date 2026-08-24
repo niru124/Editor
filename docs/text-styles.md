@@ -1,7 +1,8 @@
 # Text Styles
 
-The **Text panel** (left bar) ships 21 style presets across six families —
-Basic, Outline, Neon & Glow, Gradient, Caption, Fun. Clicking a card drops a
+The **Text panel** (left bar) ships 34 style presets across eight families —
+Basic, Outline, Neon & Glow, Gradient, Caption, Fun, Thumbnail, Canva FX —
+plus **My Styles**, the user-defined layer. Clicking a card drops a
 `text.basic` clip at the playhead (last track when free, otherwise a new
 "Text N" track) and selects it; edit the words, size, weight and color in the
 Properties dock.
@@ -11,14 +12,62 @@ Properties dock.
 Beyond font family/weight/size/color, the renderer supports:
 
 - **Stroke** — `strokeColor` + `strokeWidth`, painted behind the fill
-  (outline / sticker / meme looks)
+  (outline / sticker / meme looks; transparent fill `#00000000` = hollow)
 - **Shadow** — `shadowColor`, `shadowBlur`, `shadowOffsetX/Y` (glows, drops,
-  VHS chromatic offset)
+  VHS chromatic offset, lifted)
 - **Gradients** — `gradientFrom`/`gradientTo`, two stops across the text block
   (gold, sunset, chrome, iridescent)
 - **Background pill** — `bgColor` + padding/radius per line (caption bars,
-  lower thirds)
+  lower thirds, highlight)
+- **Echo** — `echoCount` + `echoDx/Dy`, repeated fading copies behind the fill
+  (Canva "Echo"; bounds grow to match so the selection box stays honest)
+- **Photo fill** — `fillImageAssetId`: glyphs are knocked out of an image
+  (offscreen composite, cover-fit, cached) and blitted as the fill
 - Letter spacing and italic variants
+- **Rotation** — presets may carry `rotation` (degrees), applied to the clip
+  on insert (Red Marker −6°, Slanted −4°)
+
+## Family notes
+
+- **Thumbnail** (`presets-thumbnail.ts`) — YouTube-thumbnail treatments from
+  the user's `text.png` reference: Red Marker, No More, Slop Serif.
+- **Canva FX** (`presets-canva.ts`) — classic Canva text effects per
+  designhub.co/canva-text-effects plus `text2.png` (Groovy Teal) and
+  `text3.png` (Photo Fill): Highlight, Hollow, Lifted, 3D Layered, Echo,
+  Photo Fill, Glitch Pop, Groovy Teal, Slanted, Spaced Caps.
+  Curved text is the one Canva effect not yet modeled (needs per-character
+  arc layout).
+
+### Photo Fill (image knockout)
+
+The **Photo Fill** preset fills letters with a picture:
+
+1. On insert, the store resolves an asset — the selected image clip's asset,
+   else the most recently imported image — into `props.fillImageAssetId`
+   (preset flag `imageFill`).
+2. Missing/unloaded images fall back to the flat fill; no crash.
+3. Switch the picture anytime via **Properties → Image fill** (lists image
+   assets; "None" returns to flat color).
+4. Command palette: *Add photo-fill text (image knockout)* (`text.photo-fill`).
+
+## My Styles (user-defined, extensible)
+
+Any text clip's look can become a preset — no code required:
+
+- **Save**: select a text clip → bookmark button in the Text panel header
+  (or command `text.save-style`) → name it. Captures every style prop
+  (stroke, shadow, gradient, pill, echo, photo-fill reference, …) except the
+  words and `styleId`.
+- **Use**: My Styles cards render at the top of the panel like built-ins;
+  photo-fill references are re-validated against the current project on
+  insert (dangling ids degrade to flat fill).
+- **Delete**: the × on a card (hover).
+- **Storage**: `localStorage["vedit.textStyles.custom"]`, capped at 50,
+  newest first; tolerant parsing on load.
+
+This is the extension point for future style packs: ship more arrays in
+`apps/app/src/lib/textStyles/` (one file per family) or persist more entries
+in the same shape.
 
 ## Style identity
 
@@ -27,5 +76,16 @@ stable hook for the upcoming **per-text animations** layer (a right-dock
 section that will animate text on top of any style) — no data migration will
 be needed.
 
-Presets live in `apps/app/src/lib/textStyles.ts`; adding one is a single
-array entry (`props` for canvas, `preview` CSS for the card).
+## Layout
+
+- `apps/app/src/lib/textStyles/` — `types.ts` (contract + font stacks), one
+  `presets-*.ts` per family, `index.ts` (registry: `TEXT_PRESETS`,
+  `TEXT_CATEGORIES`, `getTextPreset`)
+- `apps/app/src/lib/customStyles.ts` — My Styles persistence + preview
+  synthesis
+- `packages/plugins-core/src/text.ts` — the styled draw (stroke, shadow,
+  gradient, pill, echo, image-fill knockout)
+- Commands: `text.add`, `text.photo-fill`, `text.save-style`
+
+Adding a built-in preset is a single array entry in the right family file
+(`props` for canvas, `preview` CSS for the card).

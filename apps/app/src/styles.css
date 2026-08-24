@@ -1365,6 +1365,48 @@ canvas#stage {
   max-width: 100%;
 }
 
+.custom-card {
+  position: relative;
+  display: flex;
+}
+
+.custom-card .tstyle-card {
+  flex: 1;
+}
+
+.tstyle-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 6px;
+  background: var(--surface0);
+  color: var(--subtext0);
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.custom-card:hover .tstyle-del {
+  opacity: 1;
+}
+
+.tstyle-del:hover {
+  color: var(--red);
+  background: var(--surface1);
+}
+
+.dock-collapse:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .anim-scroll {
   flex: 1;
   min-height: 0;

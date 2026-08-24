@@ -1,12 +1,43 @@
 import { useEditor } from "../../store";
-import { TEXT_CATEGORIES, TEXT_PRESETS } from "../../lib/textStyles";
+import { TEXT_CATEGORIES, TEXT_PRESETS, type TextPreset } from "../../lib/textStyles";
 
 export default function TextPanel({ onClose }: { onClose?: () => void }) {
+  const selectedClipId = useEditor((s) => s.selectedClipId);
+  const project = useEditor((s) => s.project);
+  const customStyles = useEditor((s) => s.customStyles);
+  const selectedIsText = !!(
+    selectedClipId &&
+    project?.tracks
+      .flatMap((t) => t.clips)
+      .some((c) => c.id === selectedClipId && c.plugin === "text.basic")
+  );
+
+  const addPreset = (p: TextPreset): void => {
+    const st = useEditor.getState();
+    if (!st.project) return;
+    st.addStyledText(p.id);
+  };
+
   return (
     <aside className="anim-panel text-panel">
       <div className="panel-head">
         <span>Text</span>
         <span className="panel-head-actions">
+          <button
+            className="dock-collapse"
+            title={
+              selectedIsText
+                ? "Save selected text's look to My Styles"
+                : "Select a text clip to save its style"
+            }
+            disabled={!selectedIsText}
+            onClick={() => selectedClipId && useEditor.getState().saveCustomStyle(selectedClipId)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 4h12v17l-6-4-6 4z" />
+              <path d="M12 8v5M9.5 10.5h5" />
+            </svg>
+          </button>
           {onClose && (
             <button className="dock-collapse" title="Hide panel" onClick={onClose}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
@@ -18,6 +49,36 @@ export default function TextPanel({ onClose }: { onClose?: () => void }) {
       </div>
 
       <div className="text-scroll">
+        {customStyles.length > 0 && (
+          <section className="anim-group">
+            <header className="group-title">My Styles</header>
+            <div className="tstyle-grid">
+              {customStyles.map((p) => (
+                <div key={p.id} className="custom-card">
+                  <button
+                    className="tstyle-card"
+                    title={`Add "${p.name}" text`}
+                    onClick={() => addPreset(p)}
+                  >
+                    <span
+                      className="tstyle-preview"
+                      style={{ ...p.preview, fontSize: Math.min(22, (p.preview.fontSize as number) ?? 20) }}
+                    >
+                      {p.name}
+                    </span>
+                  </button>
+                  <button
+                    className="tstyle-del"
+                    title="Delete style"
+                    onClick={() => useEditor.getState().deleteCustomStyle(p.id)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         {TEXT_CATEGORIES.map((cat) => (
           <section key={cat} className="anim-group">
             <header className="group-title">{cat}</header>
@@ -27,11 +88,7 @@ export default function TextPanel({ onClose }: { onClose?: () => void }) {
                   key={p.id}
                   className="tstyle-card"
                   title={`Add "${p.name}" text`}
-                  onClick={() => {
-                    const st = useEditor.getState();
-                    if (!st.project) return;
-                    st.addStyledText(p.id);
-                  }}
+                  onClick={() => addPreset(p)}
                 >
                   <span
                     className="tstyle-preview"
@@ -46,7 +103,7 @@ export default function TextPanel({ onClose }: { onClose?: () => void }) {
         ))}
         <p className="anim-hint">
           Click a style to drop it at the playhead — edit the words in Properties.
-          Per-text animations arrive in a later iteration.
+          Bookmark a text clip's look with the button above to grow My Styles.
         </p>
       </div>
     </aside>

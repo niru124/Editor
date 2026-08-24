@@ -329,6 +329,7 @@ function StyleSection({ clip }: { clip: Clip }) {
           />
         </label>
         <ColorField label="Color" value={String(clip.props.fill ?? "#ffffff")} onChange={(v) => update({ fill: v })} />
+        <ImageFillField clip={clip} />
         <div className="grid-2">
           <NumField label="Size" value={Number(clip.props.fontSize ?? 48)} min={4} onCommit={commitNum("fontSize")} />
           <label className="field">
@@ -487,6 +488,35 @@ function StyleSection({ clip }: { clip: Clip }) {
     <div className="dock-section">
       <p className="dock-hint">No style options for “{id}”.</p>
     </div>
+  );
+}
+
+function ImageFillField({ clip }: { clip: Clip }) {
+  const project = useEditor((s) => s.project);
+  const images = project?.assets.filter((a) => a.type === "image") ?? [];
+  const value = typeof clip.props.fillImageAssetId === "string" ? clip.props.fillImageAssetId : "";
+
+  if (images.length === 0) {
+    return <p className="dock-hint">Import an image to fill the letters with it.</p>;
+  }
+  return (
+    <label className="field">
+      <span>Image fill</span>
+      <select
+        value={value}
+        onChange={(e) => {
+          useEditor.getState().pushHistory();
+          useEditor.getState().updateClipProps(clip.id, { fillImageAssetId: e.target.value || undefined });
+        }}
+      >
+        <option value="">None (flat color)</option>
+        {images.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name ?? a.id}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
