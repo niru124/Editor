@@ -48,6 +48,14 @@ One Zustand store (`apps/app/src/store.ts`):
 - `activePanel` / `leftPanelOpen` / `rightDockOpen` — which left panel is
   active and whether the left/right docks are expanded.
 
+## Conventions
+
+- **Command palette**: every user-facing feature ships with an entry in
+  `lib/commands.ts` (`buildCommands()`) — the Ctrl+K menu is the index of the
+  editor.
+- **Right-click menus** live in `components/timeline/ClipContextMenu.tsx`
+  (generic item/submenu renderer); timeline clips and media cards feed it.
+
 Per-frame updates (`time`) flow through the store but only re-render small
 subscribed leaves (playhead, time label); the canvas reads state imperatively,
 never through React props.

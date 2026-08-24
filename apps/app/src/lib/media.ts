@@ -2,6 +2,7 @@ import type { Asset } from "@vedit/schema";
 import { migrate, parseProject, type Project } from "@vedit/schema";
 import { renderer } from "./render.js";
 import { ensureFilmstrip, ensureWaveform } from "./mediaclips.js";
+import { ensureAllProcessedAudio } from "./noise.js";
 import { useEditor } from "../store.js";
 
 export function readFileAsDataURL(file: File): Promise<string> {
@@ -111,6 +112,7 @@ export async function ensureAllThumbs(): Promise<void> {
   if (!project) return;
   for (const asset of project.assets) await ensureThumb(asset);
   useEditor.getState().bump();
+  await ensureAllProcessedAudio();
 }
 
 export async function importFiles(

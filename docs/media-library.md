@@ -9,7 +9,9 @@ Select a video or audio clip → Properties (right dock):
 - **Video**: Speed slider 0.25–4× (plus direct numeric entry), Source-in
   offset, frame size.
 - **Audio**: Volume, Speed 0.25–4×, Fade-in / Fade-out as both second sliders
-  capped to the clip length and numeric fields.
+  capped to the clip length and numeric fields, and a **Noise reduction**
+  slider (0–100%, spectral gating baked off the quietest sections — steady
+  clips with no quiet parts are left unchanged by design).
 
 ## Panel show / hide
 

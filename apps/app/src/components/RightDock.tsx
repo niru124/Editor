@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import type { Clip } from "@vedit/schema";
 import { useEditor } from "../store";
+import { ensureProcessedAudio, isProcessingAudio, processedAudioKey } from "../lib/noise";
 import AdvancedEasing from "./animations/AdvancedEasing";
 
 export default function RightDock() {
@@ -153,6 +154,37 @@ function RangeField(props: {
         onChange={(e) => props.onCommit(Number(e.target.value))}
       />
     </label>
+  );
+}
+
+function AudioDenoiseField({ clip }: { clip: Clip }) {
+  const rev = useEditor((s) => s.rev);
+  void rev;
+  const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
+  const asset = useEditor((s) => s.project?.assets.find((a) => a.id === assetId));
+  const percent = Math.round(Math.max(0, Math.min(1, Number(clip.props.denoise ?? 0))) * 100);
+  const working = !!asset && isProcessingAudio(processedAudioKey(asset.id, percent));
+
+  return (
+    <div className="field range-field denoise-field">
+      <span>
+        Noise reduction <em>{percent}%</em>
+      </span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={percent}
+        onPointerDown={() => useEditor.getState().pushHistory()}
+        onChange={(e) => {
+          const pct = Number(e.target.value);
+          useEditor.getState().updateClipProps(clip.id, { denoise: pct / 100 });
+          if (asset) void ensureProcessedAudio(asset, pct);
+        }}
+      />
+      {working && <p className="dock-hint">Processing noise profile…</p>}
+    </div>
   );
 }
 
@@ -318,6 +350,7 @@ function StyleSection({ clip }: { clip: Clip }) {
           format={(v) => `${v.toFixed(2)}×`}
           onCommit={(v) => update({ speed: v })}
         />
+        <AudioDenoiseField clip={clip} />
         <div className="grid-2">
           <NumField
             label="Fade in (s)"

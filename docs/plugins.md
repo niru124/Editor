@@ -12,7 +12,14 @@ The editor UI auto-adapts: timeline colors by plugin family, properties panels
 | `shape.rect` / `shape.circle` | shape (purple) | fill + geometry |
 | `image.basic` | image (green) | natural or explicit frame size |
 | `video.basic` | video (pink) | `sourceIn` in-point + `speed` rate; head-trims and splits advance the in-point by trimmed timeline seconds × speed |
-| `audio.basic` | audio (peach) | sound-only, no `bounds()` so canvas clicks pass through; props `volume`, `speed`, `sourceIn`, `fadeIn`, `fadeOut` (linear per-frame envelope); playback mirrors video incl. drift-corrected scrubbing |
+| `audio.basic` | audio (peach) | sound-only, no `bounds()` so canvas clicks pass through; props `volume`, `speed`, `sourceIn`, `fadeIn`, `fadeOut` (linear per-frame envelope), `denoise` (0–1); playback mirrors video incl. drift-corrected scrubbing |
+
+Audio denoising (`lib/noise.ts`) bakes a processed variant per
+`${assetId}#nr${percent}` cache key: STFT 1024/256 Hann, noise profile learned
+from the quietest ~15% of frames only (clips without dynamic contrast are left
+untouched rather than damaged), Wiener-style power-domain gains with a −24dB
+floor and temporal smoothing, overlap-add back to a WAV blob in the AssetStore.
+The original asset src is never modified; strength changes re-bake from source.
 
 ## Element plugin
 

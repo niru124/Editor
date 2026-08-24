@@ -12,6 +12,8 @@ export interface AudioProps {
   fadeIn?: number;
   /** Seconds of linear fade to silence at the clip's tail. */
   fadeOut?: number;
+  /** 0–1 background-noise-reduction strength (app consumes processed variant `${assetId}#nr${pct}`). */
+  denoise?: number;
 }
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
@@ -49,7 +51,10 @@ export const audioPlugin: ElementPlugin<AudioProps> = {
   // No bounds(): the renderer's hit-test skips audio clips, so the canvas
   // stays click-through for sound-only clips.
   draw(frame: FrameContext, props: AudioProps, _transform: Transform): void {
-    const el = frame.assets.getAudio(props.assetId);
+    const pct = Math.round(Math.max(0, Math.min(1, props.denoise ?? 0)) * 100);
+    const el =
+      (pct > 0 ? frame.assets.getAudio(`${props.assetId}#nr${pct}`) : undefined) ??
+      frame.assets.getAudio(props.assetId);
     if (!el) return;
 
     const dur = Number.isFinite(el.duration) ? el.duration : 0;

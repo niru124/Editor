@@ -3,6 +3,7 @@ import type { ProjectInput } from "@vedit/schema";
 import { parseProject } from "@vedit/schema";
 import { renderer } from "../lib/render";
 import { loadDemoProject, loadProjectFile } from "../lib/media";
+import { ensureAllThumbs } from "../lib/media";
 import {
   deleteProjectFromStorage,
   formatRelative,
@@ -92,6 +93,7 @@ export default function HomeScreen() {
     }
     await renderer.prepare(project);
     useEditor.getState().loadProject(project, { storageId: id });
+    void ensureAllThumbs();
     useEditor.getState().setScreen("editor");
   }
 
