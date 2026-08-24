@@ -162,26 +162,47 @@ function AudioDenoiseField({ clip }: { clip: Clip }) {
   void rev;
   const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
   const asset = useEditor((s) => s.project?.assets.find((a) => a.id === assetId));
-  const percent = Math.round(Math.max(0, Math.min(1, Number(clip.props.denoise ?? 0))) * 100);
+  const percent = Math.round(Math.max(0, Math.min(2, Number(clip.props.denoise ?? 0))) * 100);
   const working = !!asset && isProcessingAudio(processedAudioKey(asset.id, percent));
+
+  const apply = (pct: number): void => {
+    const clamped = Math.max(0, Math.min(200, pct));
+    useEditor.getState().updateClipProps(clip.id, { denoise: clamped / 100 });
+    if (asset) void ensureProcessedAudio(asset, Math.round(clamped));
+  };
 
   return (
     <div className="field range-field denoise-field">
       <span>
         Noise reduction <em>{percent}%</em>
       </span>
+      <div className="grid-2">
+        <input
+          type="number"
+          min={0}
+          max={200}
+          step={5}
+          value={percent}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            if (Number.isFinite(v)) apply(v);
+          }}
+        />
+        <button
+          title="Reset noise reduction"
+          onClick={() => apply(0)}
+        >
+          Off
+        </button>
+      </div>
       <input
         type="range"
         min={0}
-        max={100}
+        max={200}
         step={5}
-        value={percent}
+        value={Math.min(200, percent)}
         onPointerDown={() => useEditor.getState().pushHistory()}
-        onChange={(e) => {
-          const pct = Number(e.target.value);
-          useEditor.getState().updateClipProps(clip.id, { denoise: pct / 100 });
-          if (asset) void ensureProcessedAudio(asset, pct);
-        }}
+        onChange={(e) => apply(Number(e.target.value))}
       />
       {working && <p className="dock-hint">Processing noise profile…</p>}
     </div>
@@ -203,29 +224,31 @@ function ClipInspector() {
 
   return (
     <>
-      <Section title="Transform">
-        <div className="grid-2">
-          <NumField label="X" value={tr.x} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { x: v })} />
-          <NumField label="Y" value={tr.y} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { y: v })} />
-          <NumField label="Scale" value={tr.scale} step={0.05} min={0.01} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { scale: v })} />
-          <NumField label="Rotation" value={tr.rotation} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { rotation: v })} />
-        </div>
-        <label className="field range-field">
-          <span>
-            Opacity <em>{Math.round(tr.opacity * 100)}%</em>
-          </span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(tr.opacity * 100)}
-            onPointerDown={() => useEditor.getState().pushHistory()}
-            onChange={(e) =>
-              useEditor.getState().updateTransform(clip.id, { opacity: Number(e.target.value) / 100 })
-            }
-          />
-        </label>
-      </Section>
+      {clip.plugin !== "audio.basic" && (
+        <Section title="Transform">
+          <div className="grid-2">
+            <NumField label="X" value={tr.x} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { x: v })} />
+            <NumField label="Y" value={tr.y} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { y: v })} />
+            <NumField label="Scale" value={tr.scale} step={0.05} min={0.01} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { scale: v })} />
+            <NumField label="Rotation" value={tr.rotation} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { rotation: v })} />
+          </div>
+          <label className="field range-field">
+            <span>
+              Opacity <em>{Math.round(tr.opacity * 100)}%</em>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(tr.opacity * 100)}
+              onPointerDown={() => useEditor.getState().pushHistory()}
+              onChange={(e) =>
+                useEditor.getState().updateTransform(clip.id, { opacity: Number(e.target.value) / 100 })
+              }
+            />
+          </label>
+        </Section>
+      )}
 
       <StyleSection clip={clip} />
     </>
@@ -332,11 +355,28 @@ function StyleSection({ clip }: { clip: Clip }) {
   if (id === "audio.basic") {
     return (
       <Section title="Audio">
+        <div className="grid-2">
+          <NumField
+            label="Vol %"
+            value={Number(clip.props.volume ?? 1) * 100}
+            step={5}
+            min={0}
+            max={200}
+            onCommit={(v) => update({ volume: Math.max(0, Math.min(200, v)) / 100 })}
+          />
+          <NumField
+            label="Speed %"
+            value={Number(clip.props.speed ?? 1) * 100}
+            step={5}
+            min={25}
+            onCommit={(v) => update({ speed: Math.max(0.0625, v / 100) })}
+          />
+        </div>
         <RangeField
           label="Volume"
           value={Number(clip.props.volume ?? 1)}
           min={0}
-          max={1}
+          max={2}
           step={0.01}
           format={(v) => `${Math.round(v * 100)}%`}
           onCommit={(v) => update({ volume: v })}

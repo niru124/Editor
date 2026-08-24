@@ -48,3 +48,6 @@ Loading a `.vproj` resets history.
 | Action | Result |
 | --- | --- |
 | Click an element | Selects it (topmost wins); highlights it in the timeline |
+| Drag element | Moves it with **alignment snapping**: canvas center/edges, peer centers/edges, equal-spacing between neighbours (orange ticks); red guide lines show the active snap; **Alt** disables snapping while held |
+| Corner-scale element | Width/height snap to match another element exactly (purple outline flashes on the matched peer) |
+| Rotate element | Hard angles 0°/90°/180°/270° snap within ±3°; **Shift** = fine 15° ruler |

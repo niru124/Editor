@@ -55,6 +55,9 @@ One Zustand store (`apps/app/src/store.ts`):
   editor.
 - **Right-click menus** live in `components/timeline/ClipContextMenu.tsx`
   (generic item/submenu renderer); timeline clips and media cards feed it.
+- **Canvas snapping** is pure math in `lib/align.ts` (targets, move/size snap,
+  equal-spacing) drawn by a transparent overlay canvas in StageView — the
+  engine's `renderFrame` stays free of UI concerns.
 
 Per-frame updates (`time`) flow through the store but only re-render small
 subscribed leaves (playhead, time label); the canvas reads state imperatively,

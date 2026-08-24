@@ -84,7 +84,7 @@ export function denoiseChannels(
   sampleRate: number,
   strength: number
 ): Float32Array[] {
-  const s = Math.max(0, Math.min(1, strength));
+  const s = Math.max(0, Math.min(2, strength));
   if (s <= 0.001) return channels.map((c) => c.slice());
   void sampleRate;
 
@@ -158,10 +158,12 @@ export function denoiseChannels(
       for (let b = 0; b < bins; b++) {
         const mag = Math.hypot(re[b]!, im[b]!);
         // Wiener-style power-domain gain: deep cuts near the noise floor,
-        // transparent for well-above-floor content.
+        // transparent for well-above-floor content. Past 100% the floor
+        // itself opens downward — up to full digital silence at 200%.
         const r = (prof[b] ?? 0) / Math.max(mag, 1e-9);
         const k = 1 + 9 * s;
-        const g = Math.max(GAIN_FLOOR, 1 - k * r * r);
+        const floor = s <= 1 ? GAIN_FLOOR : Math.max(0, GAIN_FLOOR * (2 - s) / 1);
+        const g = Math.max(floor, 1 - k * r * r);
         const ng = g * 0.65 + (gain[b] ?? 1) * 0.35; // temporal smoothing
         gain[b] = ng;
         re[b] = re[b]! * ng;

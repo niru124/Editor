@@ -28,6 +28,8 @@ export interface Gesture {
   startAngle: number;
   startDist: number;
   full: { w: number; h: number };
+  /** Visible (post-crop) size at gesture start — used for alignment snapping. */
+  visual: { w: number; h: number };
 }
 
 export function getGizmoState(
@@ -126,6 +128,7 @@ export function createGesture(
     startAngle: Math.atan2(pointer.y - g.transform.y, pointer.x - g.transform.x),
     startDist: Math.hypot(pointer.x - g.transform.x, pointer.y - g.transform.y),
     full: g.full,
+    visual: g.visual,
   };
 }
 
@@ -157,7 +160,12 @@ export function applyGesture(
   if (dg.mode === "rotate") {
     const ang = Math.atan2(pointer.y - dg.center.y, pointer.x - dg.center.x);
     let deg = dg.startT.rotation + ((ang - dg.startAngle) * 180) / Math.PI;
-    if (shift) {
+    // Hard angles (0/90/180/270) snap within ±3° by default;
+    // Shift switches to the fine 15° ruler instead.
+    if (!shift) {
+      const hard = Math.round(deg / 90) * 90;
+      if (Math.abs(deg - hard) < 3) deg = hard;
+    } else {
       const snap = Math.round(deg / 15) * 15;
       if (Math.abs(deg - snap) < 5) deg = snap;
     }

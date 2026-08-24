@@ -67,9 +67,40 @@ export class AssetStore {
   private videos = new Map<string, HTMLVideoElement>();
   private audios = new Map<string, HTMLAudioElement>();
   private objectUrls = new Map<string, string>();
+  private audioCtx: AudioContext | null = null;
+  private audioGains = new Map<HTMLAudioElement, GainNode>();
 
   has(assetId: string): boolean {
     return this.images.has(assetId) || this.videos.has(assetId) || this.audios.has(assetId);
+  }
+
+  /**
+   * Routes an audio element through a WebAudio gain node so volume can
+   * exceed the element's hard 0–1 cap (boost up to ~2×). Returns undefined
+   * when WebAudio is unavailable — callers fall back to el.volume.
+   */
+  audioGain(el: HTMLAudioElement): GainNode | undefined {
+    try {
+      if (!this.audioCtx) {
+        const Ctor =
+          window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctor) return undefined;
+        this.audioCtx = new Ctor();
+      }
+      let gain = this.audioGains.get(el);
+      if (!gain) {
+        const source = this.audioCtx.createMediaElementSource(el);
+        gain = this.audioCtx.createGain();
+        source.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        this.audioGains.set(el, gain);
+      }
+      if (this.audioCtx.state === "suspended") void this.audioCtx.resume();
+      return gain;
+    } catch {
+      return undefined;
+    }
   }
 
   async loadAsset(assetId: string, kind: "image" | "video" | "audio", url: string): Promise<void> {

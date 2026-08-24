@@ -12,7 +12,7 @@ The editor UI auto-adapts: timeline colors by plugin family, properties panels
 | `shape.rect` / `shape.circle` | shape (purple) | fill + geometry |
 | `image.basic` | image (green) | natural or explicit frame size |
 | `video.basic` | video (pink) | `sourceIn` in-point + `speed` rate; head-trims and splits advance the in-point by trimmed timeline seconds × speed |
-| `audio.basic` | audio (peach) | sound-only, no `bounds()` so canvas clicks pass through; props `volume`, `speed`, `sourceIn`, `fadeIn`, `fadeOut` (linear per-frame envelope), `denoise` (0–1); playback mirrors video incl. drift-corrected scrubbing |
+| `audio.basic` | audio (peach) | sound-only, no `bounds()` so canvas clicks pass through; props `volume` (0–2, WebAudio gain boost), `speed`, `sourceIn`, `fadeIn`, `fadeOut` (linear per-frame envelope), `denoise` (0–2); playback mirrors video incl. drift-corrected scrubbing |
 
 Audio denoising (`lib/noise.ts`) bakes a processed variant per
 `${assetId}#nr${percent}` cache key: STFT 1024/256 Hann, noise profile learned

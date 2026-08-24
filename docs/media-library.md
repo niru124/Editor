@@ -8,10 +8,14 @@ Select a video or audio clip → Properties (right dock):
 
 - **Video**: Speed slider 0.25–4× (plus direct numeric entry), Source-in
   offset, frame size.
-- **Audio**: Volume, Speed 0.25–4×, Fade-in / Fade-out as both second sliders
+- **Audio**: Volume up to **200%** (WebAudio boost past the browser's 100%
+  element cap), Speed 0.25–4×, Fade-in / Fade-out as both second sliders
   capped to the clip length and numeric fields, and a **Noise reduction**
-  slider (0–100%, spectral gating baked off the quietest sections — steady
-  clips with no quiet parts are left unchanged by design).
+  control (slider + direct % input, 0–200%; spectral gating baked off the
+  quietest sections — steady clips with no quiet parts are left unchanged by
+  design; above 100% the residual-noise floor itself opens toward silence).
+  Audio clips have no Transform section — position/scale/opacity don't apply
+  to sound.
 
 ## Panel show / hide
 
