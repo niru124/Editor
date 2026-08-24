@@ -181,11 +181,16 @@ export default function StageView({ canvasRef }: Props) {
         const clip = st.project.tracks
           .flatMap((t) => t.clips)
           .find((c) => c.id === st.selectedClipId);
-        const mode =
-          handle.mode === "scale" && handle.corner !== undefined && clip && FREE_RESIZE.has(clip.plugin)
-            ? "corner"
-            : handle.mode;
-        gesture.current = createGesture(mode, handle.cropEdge, g, p, handle.corner);
+        const capFree = !!clip && FREE_RESIZE.has(clip.plugin);
+        let mode: string;
+        if (handle.mode === "scale") {
+          if (handle.corner !== undefined && capFree) mode = "corner";
+          else if (handle.side && capFree) mode = "edge";
+          else mode = "scale";
+        } else {
+          mode = handle.mode;
+        }
+        gesture.current = createGesture(mode as never, handle.cropEdge, g, p, handle.corner, handle.side);
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -240,7 +245,7 @@ export default function StageView({ canvasRef }: Props) {
 
     const patch = applyGesture(dg, p, e.shiftKey);
 
-    if (dg.mode === "corner") {
+    if (dg.mode === "corner" || dg.mode === "edge") {
       const thr = SNAP_PX * (project.meta.width / canvas.getBoundingClientRect().width);
       const targets = collectAlignTargets(renderer, project, st.time, clipId);
       const raw = {

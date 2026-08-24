@@ -19,13 +19,15 @@ export interface HandlePositions {
 }
 
 export interface Gesture {
-  mode: GizmoMode | "corner";
+  mode: GizmoMode | "corner" | "edge";
   cropEdge?: CropEdge;
   /** For "corner": index of the grabbed corner (0 TL, 1 TR, 2 BL, 3 BR). */
   corner?: number;
-  /** Opposite (fixed) corner in world space. */
+  /** For "edge": which side is being dragged. */
+  edge?: CropEdge;
+  /** Opposite (fixed) edge/corner point in world space. */
   anchor?: { x: number; y: number };
-  /** Center-direction signs from the anchor per axis (+1/-1). */
+  /** Center-direction signs from the anchor per local axis (+1/-1; 0 on axes the edge doesn't move). */
   sx?: number;
   sy?: number;
   startStage: { x: number; y: number };
@@ -37,6 +39,20 @@ export interface Gesture {
   full: { w: number; h: number };
   /** Visible (post-crop) size at gesture start — used for alignment snapping. */
   visual: { w: number; h: number };
+}
+
+type Side = Extract<CropEdge, "left" | "right" | "top" | "bottom">;
+
+function sideMidpoints(g: GizmoState): Record<Side, { x: number; y: number }> {
+  const { transform: tr, visual } = g;
+  const ox = tr.anchor === "center" ? -visual.w / 2 : 0;
+  const oy = tr.anchor === "center" ? -visual.h / 2 : 0;
+  return {
+    top: localToStage(tr, ox + visual.w / 2, oy),
+    bottom: localToStage(tr, ox + visual.w / 2, oy + visual.h),
+    left: localToStage(tr, ox, oy + visual.h / 2),
+    right: localToStage(tr, ox + visual.w, oy + visual.h / 2),
+  };
 }
 
 export function getGizmoState(
@@ -101,7 +117,7 @@ export function pickHandle(
   p: { x: number; y: number },
   hitRadius: number,
   cropMode: boolean
-): { mode: GizmoMode; cropEdge?: CropEdge; corner?: number } | null {
+): { mode: GizmoMode; cropEdge?: CropEdge; corner?: number; side?: Side } | null {
   const { corners, rotate, cropEdges } = handlePositions(g);
   if (rotate && Math.hypot(p.x - rotate.x, p.y - rotate.y) <= hitRadius) {
     return { mode: "rotate" };
@@ -116,21 +132,32 @@ export function pickHandle(
         return { mode: "crop", cropEdge: ce.edge };
       }
     }
+  } else {
+    // Outside crop mode the side midpoints resize from that edge.
+    const mids = sideMidpoints(g);
+    for (const side of ["top", "bottom", "left", "right"] as const) {
+      const m = mids[side];
+      if (Math.hypot(p.x - m.x, p.y - m.y) <= hitRadius * 0.9) {
+        return { mode: "scale", side };
+      }
+    }
   }
   return null;
 }
 
 export function createGesture(
-  mode: GizmoMode | "corner",
+  mode: GizmoMode | "corner" | "edge",
   cropEdge: CropEdge | undefined,
   g: GizmoState,
   pointer: { x: number; y: number },
-  corner?: number
+  corner?: number,
+  edge?: Side
 ): Gesture {
   const gesture: Gesture = {
     mode,
     cropEdge,
     corner,
+    edge,
     startStage: pointer,
     startT: { ...g.transform },
     startCrop: { ...g.crop },
@@ -153,9 +180,25 @@ export function createGesture(
       { x: ox + g.visual.w, y: oy + g.visual.h },
     ];
     gesture.anchor = corners[opposite] ?? { x: g.transform.x, y: g.transform.y };
+    const centerXLocal = ox + g.visual.w / 2;
+    const centerYLocal = oy + g.visual.h / 2;
     const lc = localCorners[corner]!;
-    gesture.sx = lc.x > g.transform.x ? 1 : -1;
-    gesture.sy = lc.y > g.transform.y ? 1 : -1;
+    gesture.sx = lc.x > centerXLocal ? 1 : -1;
+    gesture.sy = lc.y > centerYLocal ? 1 : -1;
+  }
+  if (mode === "edge" && edge) {
+    // Fixed anchor is the opposite side's midpoint; the center moves along
+    // the grabbed axis only.
+    const mids = sideMidpoints(g);
+    const anchorMap: Record<Side, Side> = {
+      left: "right",
+      right: "left",
+      top: "bottom",
+      bottom: "top",
+    };
+    gesture.anchor = mids[anchorMap[edge]];
+    gesture.sx = edge === "right" ? 1 : edge === "left" ? -1 : 0;
+    gesture.sy = edge === "bottom" ? 1 : edge === "top" ? -1 : 0;
   }
   return gesture;
 }
@@ -166,7 +209,10 @@ export interface GesturePatch {
   props?: Record<string, unknown>;
 }
 
-/** Raw free-resize sizes from pointer position (local space of the element). */
+/**
+ * Corner resize: aspect ratio is preserved by default (the image expands
+ * exactly as intended); Shift unlocks free distortion.
+ */
 export function computeCornerResize(
   dg: Gesture,
   pointer: { x: number; y: number },
@@ -179,14 +225,39 @@ export function computeCornerResize(
   const dy = dxs * Math.sin(rad) + dys * Math.cos(rad);
   const sx = dg.sx ?? 1;
   const sy = dg.sy ?? 1;
-  let w = Math.max(16, dg.visual.w + sx * dx);
-  let h = Math.max(16, dg.visual.h + sy * dy);
+  const rawW = dg.visual.w + sx * dx;
+  const rawH = dg.visual.h + sy * dy;
   if (shift) {
-    const f = Math.max(w / dg.visual.w, h / dg.visual.h);
-    w = dg.visual.w * f;
-    h = dg.visual.h * f;
+    // Free distortion escape hatch.
+    return { w: Math.max(16, rawW), h: Math.max(16, rawH) };
   }
-  return { w, h };
+  // Ratio-locked: scale from the dominant axis so both grow together.
+  const f = Math.max(
+    Math.max(16, rawW) / dg.visual.w,
+    Math.max(16, rawH) / dg.visual.h
+  );
+  return { w: Math.max(16, dg.visual.w * f), h: Math.max(16, dg.visual.h * f) };
+}
+
+/**
+ * Edge resize: stretches only along the grabbed side's axis (the image
+ * distorts in that one dimension), anchored on the opposite side.
+ */
+export function computeEdgeResize(
+  dg: Gesture,
+  pointer: { x: number; y: number }
+): { w: number; h: number } {
+  const rad = (-dg.startT.rotation * Math.PI) / 180;
+  const dxs = pointer.x - dg.startStage.x;
+  const dys = pointer.y - dg.startStage.y;
+  const dx = dxs * Math.cos(rad) - dys * Math.sin(rad);
+  const dy = dxs * Math.sin(rad) + dys * Math.cos(rad);
+  if (dg.edge === "left" || dg.edge === "right") {
+    const sx = dg.sx ?? 1;
+    return { w: Math.max(16, dg.visual.w + sx * dx), h: dg.visual.h };
+  }
+  const sy = dg.sy ?? 1;
+  return { w: dg.visual.w, h: Math.max(16, dg.visual.h + sy * dy) };
 }
 
 /** Center position that keeps the opposite corner anchored for given sizes. */
@@ -220,6 +291,15 @@ export function applyGesture(
 
   if (dg.mode === "corner") {
     const { w, h } = computeCornerResize(dg, pointer, shift);
+    const c = cornerCenter(dg, w, h);
+    return {
+      props: { width: Math.round(w), height: Math.round(h) },
+      transform: { x: c.x, y: c.y, scale: 1 },
+    };
+  }
+
+  if (dg.mode === "edge") {
+    const { w, h } = computeEdgeResize(dg, pointer);
     const c = cornerCenter(dg, w, h);
     return {
       props: { width: Math.round(w), height: Math.round(h) },
@@ -269,10 +349,16 @@ export function applyGesture(
 }
 
 export function cursorFor(
-  handle: { mode: GizmoMode } | null,
+  handle: { mode: GizmoMode; corner?: number; side?: Side } | null,
   hoveredClip: boolean
 ): string {
-  if (handle?.mode === "scale") return "nwse-resize";
+  if (handle?.mode === "scale") {
+    if (handle.side === "left" || handle.side === "right") return "ew-resize";
+    if (handle.side === "top" || handle.side === "bottom") return "ns-resize";
+    if (handle.corner === 0 || handle.corner === 3) return "nwse-resize";
+    if (handle.corner === 1 || handle.corner === 2) return "nesw-resize";
+    return "nwse-resize";
+  }
   if (handle?.mode === "rotate") return "grab";
   if (handle?.mode === "crop") return "crosshair";
   return hoveredClip ? "move" : "default";
