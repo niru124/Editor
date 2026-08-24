@@ -57,8 +57,10 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
     // Cropped? Paint only the visible window — radius and geometry then
     // reference the cropped image, not the original full frame.
     const win = frame.cropWindow;
-    let w = win ? win.cw : props.width || (img?.naturalWidth ?? 1);
-    let h = win ? win.ch : props.height || (img?.naturalHeight ?? 1);
+    const fullW = props.width || img?.naturalWidth || 1;
+    const fullH = props.height || img?.naturalHeight || 1;
+    let w = win ? win.cw : fullW;
+    let h = win ? win.ch : fullH;
 
     const ox = transform.anchor === "center" ? -w / 2 : 0;
     const oy = transform.anchor === "center" ? -h / 2 : 0;
@@ -72,7 +74,21 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
 
     if (img && img.naturalWidth > 0) {
       if (win) {
-        ctx.drawImage(img, win.u0, win.v0, win.cw, win.ch, 0, 0, w, h);
+        // Crop values are in props-space; drawImage source rects are in
+        // natural bitmap pixels — rescale before sampling.
+        const kx = img.naturalWidth / fullW;
+        const ky = img.naturalHeight / fullH;
+        ctx.drawImage(
+          img,
+          win.u0 * kx,
+          win.v0 * ky,
+          win.cw * kx,
+          win.ch * ky,
+          0,
+          0,
+          w,
+          h
+        );
       } else {
         ctx.drawImage(img, 0, 0, w, h);
       }

@@ -65,8 +65,10 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
     // Cropped? Paint only the visible window — radius and geometry then
     // reference the cropped frame, not the original full source.
     const win = frame.cropWindow;
-    let w = win ? win.cw : props.width || video?.videoWidth || 640;
-    let h = win ? win.ch : props.height || video?.videoHeight || 360;
+    const fullW = props.width || video?.videoWidth || 640;
+    const fullH = props.height || video?.videoHeight || 360;
+    let w = win ? win.cw : fullW;
+    let h = win ? win.ch : fullH;
 
     const ox = transform.anchor === "center" ? -w / 2 : 0;
     const oy = transform.anchor === "center" ? -h / 2 : 0;
@@ -117,7 +119,24 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
         }
       }
       if (win) {
-        ctx.drawImage(video, win.u0, win.v0, win.cw, win.ch, 0, 0, w, h);
+        if (win) {
+        // Props-space crop → natural video pixels before sampling.
+        const kx = (video.videoWidth || fullW) / fullW;
+        const ky = (video.videoHeight || fullH) / fullH;
+        ctx.drawImage(
+          video,
+          win.u0 * kx,
+          win.v0 * ky,
+          win.cw * kx,
+          win.ch * ky,
+          0,
+          0,
+          w,
+          h
+        );
+      } else {
+        ctx.drawImage(video, 0, 0, w, h);
+      }
       } else {
         ctx.drawImage(video, 0, 0, w, h);
       }
