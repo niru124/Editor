@@ -22,7 +22,7 @@ import ContextMenu, { type MenuState } from "./timeline/ClipContextMenu";
 
 const SNAP_PX = 8;
 /** Plugins whose props carry explicit width/height, so corners can free-resize. */
-const FREE_RESIZE = new Set(["image.basic", "video.basic", "shape.rect"]);
+const FREE_RESIZE = new Set(["image.basic", "video.basic", "shape.rect", "shape.svg"]);
 
 interface Props {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
