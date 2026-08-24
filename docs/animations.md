@@ -22,16 +22,17 @@ Loop animations repeat their cycle for as long as the clip is active
 The top of the Animations panel (always visible, even with no clip selected)
 applies one preset to many clips in a single undoable step:
 
-- **Animation** — dropdown of all registry presets, grouped Quick / In / Out /
-  Loop (the internal `anim.custom` graph carrier is excluded).
+- **Animation** — toggle any number of registry presets (grouped chips,
+  Quick / In / Out / Loop); every picked preset is applied in one go. The
+  internal `anim.custom` graph carrier is excluded.
 - **Scope** — `Selected` (the multi-selection), `Track` (defaults to the
   selected clip's track; change it in the dropdown), `Videos & images`, or
-  `All clips`. The Apply button always shows how many clips the current scope
-  resolves to before you commit.
-- **Apply** — pushes one history entry, then sizes the preset per clip exactly
+  `All clips`. The Apply button always shows how many additions the current
+  scope × presets resolve to before you commit.
+- **Apply** — pushes one history entry, then sizes each preset per clip exactly
   like a single click would (`addPresetToClip`: loop length clamped to the
-  clip, In/Quick at start 0, Out at the clip's end). Clips that already have
-  the chosen preset are skipped; a hint confirms the count afterwards.
+  clip, In/Quick at start 0, Out at the clip's end). Clip × preset pairs that
+  already exist are skipped; a hint confirms the count afterwards.
 
 Build a multi-selection with Ctrl/Cmd-click in the timeline or the `All`
 button on a track header. The "Applied" list at the bottom shows every clip in
@@ -40,13 +41,17 @@ clip — not just on the primary selection.
 
 ## Custom animations
 
-Two ways to create one, both saved with the project (`customAnims` in the
+Three ways to create one, all saved with the project (`customAnims` in the
 `.vproj`):
 
 1. **Record mouse move (3s)** — move your pointer over the preview; the path is
-   sampled into `x`/`y` curves (relative to where you started) and applied to
-   the selected clip immediately.
+   sampled into `x`/`y` curves relative to the stage center and **rescaled
+   from screen pixels to project units**, so the clip tracks your gesture 1:1
+   regardless of how large the preview is displayed. Each custom animation has
+   a **Duration slider** (0.3–10s) in the list; entries already applied to a
+   clip can be re-timed independently with their own Length slider.
 2. **Graph editor** — press `Graph` on any custom animation.
+3. Applied entries also expose the generic Length slider in "Applied".
 
 ## Curve editor (fine tuning)
 

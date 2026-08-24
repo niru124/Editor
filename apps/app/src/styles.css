@@ -1395,6 +1395,40 @@ canvas#stage {
   gap: 8px;
 }
 
+.batch-presets {
+  max-height: 190px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.batch-preset-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.batch-preset-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.anim-chip.picked {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(137, 180, 250, 0.14);
+}
+
+.custom-item.custom-def {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
 .batch-field {
   display: flex;
   flex-direction: column;

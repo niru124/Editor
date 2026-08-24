@@ -24,11 +24,17 @@ function rid(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-function stageCenter(): { x: number; y: number } | null {
+function stageMetrics(): { cx: number; cy: number; scale: number } | null {
   const canvas = document.getElementById("stage") as HTMLCanvasElement | null;
   if (!canvas) return null;
   const r = canvas.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  const st = useEditor.getState();
+  const projectW = st.project?.meta.width ?? 1280;
+  return {
+    cx: r.left + r.width / 2,
+    cy: r.top + r.height / 2,
+    scale: projectW / Math.max(1, r.width),
+  };
 }
 
 export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
@@ -69,8 +75,8 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
   function startRecording(): void {
     const st = useEditor.getState();
     if (!st.selectedClipId) return;
-    const center = stageCenter();
-    if (!center) return;
+    const metrics = stageMetrics();
+    if (!metrics) return;
     const t0 = performance.now();
     samplesRef.current = [];
     setRecording(true);
@@ -79,7 +85,11 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
     const onMove = (e: PointerEvent): void => {
       const elapsed = performance.now() - t0;
       if (elapsed > RECORD_MS) return;
-      samplesRef.current.push({ t: elapsed, x: e.clientX - center.x, y: e.clientY - center.y });
+      samplesRef.current.push({
+        t: elapsed,
+        x: (e.clientX - metrics.cx) * metrics.scale,
+        y: (e.clientY - metrics.cy) * metrics.scale,
+      });
     };
     const onTick = (): void => {
       const left = RECORD_MS - (performance.now() - t0);
@@ -214,25 +224,42 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
           ) : (
             <ul className="custom-list">
               {customAnims.map((def) => (
-                <li key={def.id} className="custom-item">
-                  <span className="custom-name" title={def.name}>
-                    {def.name}
-                  </span>
-                  <span className="custom-meta">{def.duration.toFixed(2)}s</span>
-                  <button title="Apply to clip" onClick={() => applyCustom(def)}>
-                    Add
-                  </button>
-                  <button title="Edit curves" onClick={() => setEditingDef(def.id === editingDef ? null : def.id)}>
-                    Graph
-                  </button>
-                  <button
-                    title="Delete"
-                    onClick={() => {
-                      useEditor.getState().removeCustomAnim(def.id);
-                    }}
-                  >
-                    ×
-                  </button>
+                <li key={def.id} className="custom-item custom-def">
+                  <div className="custom-row">
+                    <span className="custom-name" title={def.name}>
+                      {def.name}
+                    </span>
+                    <button title="Apply to clip" disabled={!selectedClipId} onClick={() => applyCustom(def)}>
+                      Add
+                    </button>
+                    <button title="Edit curves" onClick={() => setEditingDef(def.id === editingDef ? null : def.id)}>
+                      Graph
+                    </button>
+                    <button
+                      title="Delete"
+                      onClick={() => {
+                        useEditor.getState().removeCustomAnim(def.id);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <label className="anim-amount">
+                    <span>
+                      Duration <em>{def.duration.toFixed(2)}s</em>
+                    </span>
+                    <input
+                      type="range"
+                      min={0.3}
+                      max={10}
+                      step={0.1}
+                      value={def.duration}
+                      onPointerDown={() => useEditor.getState().pushHistory()}
+                      onChange={(e) =>
+                        useEditor.getState().updateCustomAnim({ ...def, duration: Number(e.target.value) })
+                      }
+                    />
+                  </label>
                 </li>
               ))}
             </ul>
@@ -345,7 +372,7 @@ function BatchSection() {
   void rev;
   const selectedIds = useEditor((s) => s.selectedClipIds);
   const selectedClipId = useEditor((s) => s.selectedClipId);
-  const [pluginId, setPluginId] = useState(() => registry.listAnimations().find((a) => a.group === "quick")?.id ?? "");
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [scope, setScope] = useState<BatchScope>("selected");
   const [trackId, setTrackId] = useState<string>("");
   const [lastCount, setLastCount] = useState<number | null>(null);
@@ -356,6 +383,15 @@ function BatchSection() {
     return () => window.clearTimeout(t);
   }, [lastCount]);
 
+  function togglePicked(id: string): void {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   const tracks = project?.tracks ?? [];
   const selectedTrack = selectedClipId
     ? tracks.find((t) => t.clips.some((c) => c.id === selectedClipId))
@@ -365,28 +401,36 @@ function BatchSection() {
       ? trackId
       : (selectedTrack?.id ?? tracks[0]?.id ?? "");
 
-  function scopeTargets(source: typeof project, ids: string[]): number {
-    if (!source) return 0;
-    return resolveBatchScope(source, scope, { trackId: effectiveTrack, selectedIds: ids }).filter(
-      (c) => !c.animations.some((a) => a.plugin === pluginId)
-    ).length;
+  function countAdditions(source: typeof project, ids: string[]): number {
+    if (!source || picked.size === 0) return 0;
+    const targets = resolveBatchScope(source, scope, { trackId: effectiveTrack, selectedIds: ids });
+    let n = 0;
+    for (const clip of targets) {
+      for (const pid of picked) {
+        if (!clip.animations.some((a) => a.plugin === pid)) n++;
+      }
+    }
+    return n;
   }
 
-  const pending = scopeTargets(project, selectedIds);
+  const pending = countAdditions(project, selectedIds);
 
   function apply(): void {
     const st = useEditor.getState();
-    if (!st.project || !pluginId) return;
-    const group = registry.getAnimation(pluginId)?.group ?? "in";
+    if (!st.project || picked.size === 0) return;
     const targets = resolveBatchScope(st.project, scope, {
       trackId: effectiveTrack,
       selectedIds: st.selectedClipIds,
-    }).filter((c) => !c.animations.some((a) => a.plugin === pluginId));
+    }).filter((c) => [...picked].some((p) => !c.animations.some((a) => a.plugin === p)));
     if (targets.length === 0) return;
     st.pushHistory();
     let n = 0;
     for (const clip of targets) {
-      if (addPresetToClip(clip.id, pluginId, group)) n++;
+      for (const pid of picked) {
+        if (clip.animations.some((a) => a.plugin === pid)) continue;
+        const group = registry.getAnimation(pid)?.group ?? "in";
+        if (addPresetToClip(clip.id, pid, group)) n++;
+      }
     }
     setLastCount(n);
   }
@@ -394,24 +438,29 @@ function BatchSection() {
   return (
     <section className="anim-group batch-section">
       <header className="group-title">Batch apply</header>
-      <label className="batch-field">
-        <span>Animation</span>
-        <select value={pluginId} onChange={(e) => setPluginId(e.target.value)}>
-          {GROUPS.map((g) => {
-            const anims = registry.listAnimations().filter((a) => a.group === g.id);
-            if (anims.length === 0) return null;
-            return (
-              <optgroup key={g.id} label={g.label}>
+      <div className="batch-presets">
+        {GROUPS.map((g) => {
+          const anims = registry.listAnimations().filter((a) => a.group === g.id);
+          if (anims.length === 0) return null;
+          return (
+            <div key={g.id} className="batch-preset-group">
+              <span className="batch-preset-label">{g.label}</span>
+              <div className="anim-grid">
                 {anims.map((a) => (
-                  <option key={a.id} value={a.id}>
+                  <button
+                    key={a.id}
+                    title={picked.has(a.id) ? "Remove from batch" : "Add to batch"}
+                    className={`anim-chip${picked.has(a.id) ? " picked" : ""}`}
+                    onClick={() => togglePicked(a.id)}
+                  >
                     {a.label}
-                  </option>
+                  </button>
                 ))}
-              </optgroup>
-            );
-          })}
-        </select>
-      </label>
+              </div>
+            </div>
+          );
+        })}
+      </div>
       <div className="batch-scopes">
         {BATCH_SCOPES.map((s) => (
           <button
@@ -436,12 +485,12 @@ function BatchSection() {
         </label>
       )}
       <button className="batch-apply primary" disabled={pending === 0} onClick={apply}>
-        Apply to {pending} clip{pending === 1 ? "" : "s"}
+        Apply {pending} addition{pending === 1 ? "" : "s"}
       </button>
       {lastCount !== null && (
-        <p className="anim-hint">Added to {lastCount} clip{lastCount === 1 ? "" : "s"} (existing skipped).</p>
+        <p className="anim-hint">Added {lastCount} animation{lastCount === 1 ? "" : "s"} (existing skipped).</p>
       )}
-      <p className="anim-hint">Ctrl/Cmd-click clips to build a multi-selection.</p>
+      <p className="anim-hint">Pick several presets, then Ctrl/Cmd-click clips to build a multi-selection.</p>
     </section>
   );
 }
