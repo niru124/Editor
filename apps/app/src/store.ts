@@ -11,6 +11,7 @@ import {
   stylePropsFromClip,
   MAX_CUSTOM_STYLES,
 } from "./lib/customStyles";
+import { isApngAsset, apngTotalMs } from "@vedit/plugins-core";
 import {
   loadCustomShapes,
   makeCustomShape,
@@ -189,9 +190,10 @@ function buildClip(
   return {
     id: rid("clip"),
     name: asset.name ?? "image",
-    plugin: "image.basic",
+    plugin: isApngAsset(asset.id) ? "image.apng" : "image.basic",
     start,
-    duration: 4,
+    // Animated PNGs run for one authored loop (min 2s) by default.
+    duration: isApngAsset(asset.id) ? Math.max(2, (apngTotalMs(asset.id) ?? 2000) / 1000) : 4,
     props: { assetId: asset.id, width: Math.round(w * s), height: Math.round(h * s) },
     transform: { x: cx, y: cy, ...anchor },
     animations: [],

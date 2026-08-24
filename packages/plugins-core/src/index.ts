@@ -3,12 +3,27 @@ import { audioPlugin } from "./audio.js";
 import { allAnimations } from "./animations.js";
 import { circlePlugin } from "./circle.js";
 import { imagePlugin } from "./image.js";
+import { imageApngPlugin } from "./imageApng.js";
 import { rectPlugin } from "./rect.js";
 import { shapeSvgPlugin, SVG_SHAPES } from "./shapeSvg.js";
 import { textPlugin } from "./text.js";
 import { videoPlugin } from "./video.js";
 
 export { textPlugin, type TextProps } from "./text.js";
+export {
+  imageApngPlugin,
+  type ApngImageProps,
+} from "./imageApng.js";
+export {
+  detectApng,
+  decodeApng,
+  registerApng,
+  isApngAsset,
+  apngTotalMs,
+  getApngFrame,
+  type ApngFrames,
+  type DecodedApng,
+} from "./apng.js";
 export {
   shapeSvgPlugin,
   SVG_SHAPES,
@@ -65,6 +80,7 @@ export function registerCorePlugins(registry: Registry): void {
   registry.registerElement(circlePlugin);
   registry.registerElement(shapeSvgPlugin);
   registry.registerElement(imagePlugin);
+  registry.registerElement(imageApngPlugin);
   registry.registerElement(videoPlugin);
   registry.registerElement(audioPlugin);
 

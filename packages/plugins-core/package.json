@@ -9,6 +9,7 @@
     "@vedit/engine": "workspace:*",
     "@vedit/schema": "workspace:*",
     "svg-path-bounds": "^1.0.2",
-    "svgpath": "^2.6.0"
+    "svgpath": "^2.6.0",
+    "upng-js": "^2.1.0"
   }
 }

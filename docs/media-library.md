@@ -2,6 +2,24 @@
 
 The Media tab lives in the left sidebar (first icon in the rail).
 
+## Animated PNGs (APNG)
+
+Importing an `.png` that carries an `acTL` chunk routes it to the
+`image.apng` element automatically:
+
+- Frames are decoded once at import (`upng-js` in
+  `packages/plugins-core/src/apng.ts`) into drawable canvases and registered
+  per asset; the drawn frame is a **pure function of clip-local time**
+  (loops over the authored per-frame delays), so playback, scrubbing and
+  export stay deterministic.
+- Default clip duration is one authored loop (min 2s) — stretch it on the
+  timeline to loop more.
+- Project reload re-decodes from the stored data URL (assets persist as data
+  URLs); until frames land, the element paints a "decoding animation…"
+  placeholder.
+- Cropping is window-aware like images/videos; rounded corners work the same
+  (Properties → Animated PNG).
+
 ## Speed, fades and audio controls
 
 Select a video or audio clip → Properties (right dock):
