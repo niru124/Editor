@@ -280,7 +280,14 @@ export class Renderer {
       }
     }
 
-    return { ...DEFAULT_TRANSFORM, anchor: clip.transform.anchor, ...target };
+    // Flips are static (not animatable) — carried straight from the base transform.
+    return {
+      ...DEFAULT_TRANSFORM,
+      anchor: clip.transform.anchor,
+      ...target,
+      flipX: clip.transform.flipX,
+      flipY: clip.transform.flipY,
+    };
   }
 
   takeWarnings(): string[] {

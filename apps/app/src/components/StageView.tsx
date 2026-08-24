@@ -175,13 +175,13 @@ export default function StageView({ canvasRef }: Props) {
       : null;
 
     if (g) {
-      const handle = pickHandle(g, p, hitR, st.gizmoCropMode);
+      const clip = st.project.tracks
+        .flatMap((t) => t.clips)
+        .find((c) => c.id === st.selectedClipId);
+      const capFree = !!clip && FREE_RESIZE.has(clip.plugin);
+      const handle = pickHandle(g, p, hitR, st.gizmoCropMode, capFree);
       if (handle) {
         st.pushHistory();
-        const clip = st.project.tracks
-          .flatMap((t) => t.clips)
-          .find((c) => c.id === st.selectedClipId);
-        const capFree = !!clip && FREE_RESIZE.has(clip.plugin);
         let mode: string;
         if (handle.mode === "scale") {
           if (handle.corner !== undefined && capFree) mode = "corner";
@@ -223,7 +223,10 @@ export default function StageView({ canvasRef }: Props) {
       let hoveredClip = false;
       if (st.selectedClipId) {
         const g = getGizmoState(renderer, st.project, st.time, st.selectedClipId);
-        if (g) handle = pickHandle(g, p, hitR, st.gizmoCropMode);
+        if (g) {
+          const clip = st.project.tracks.flatMap((t) => t.clips).find((c) => c.id === st.selectedClipId);
+          handle = pickHandle(g, p, hitR, st.gizmoCropMode, !!clip && FREE_RESIZE.has(clip.plugin));
+        }
       }
       if (!handle) {
         hoveredClip = renderer.hitTest(st.project, st.time, p.x, p.y) !== null;

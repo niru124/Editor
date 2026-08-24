@@ -116,7 +116,8 @@ export function pickHandle(
   g: GizmoState,
   p: { x: number; y: number },
   hitRadius: number,
-  cropMode: boolean
+  cropMode: boolean,
+  freeResize = true
 ): { mode: GizmoMode; cropEdge?: CropEdge; corner?: number; side?: Side } | null {
   const { corners, rotate, cropEdges } = handlePositions(g);
   if (rotate && Math.hypot(p.x - rotate.x, p.y - rotate.y) <= hitRadius) {
@@ -132,8 +133,9 @@ export function pickHandle(
         return { mode: "crop", cropEdge: ce.edge };
       }
     }
-  } else {
-    // Outside crop mode the side midpoints resize from that edge.
+  } else if (freeResize) {
+    // Outside crop mode the side midpoints resize from that edge — only on
+    // plugins that actually carry width/height props.
     const mids = sideMidpoints(g);
     for (const side of ["top", "bottom", "left", "right"] as const) {
       const m = mids[side];
