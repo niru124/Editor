@@ -1,10 +1,12 @@
 import { useEditor } from "../../store";
 import { TEXT_CATEGORIES, TEXT_PRESETS, type TextPreset } from "../../lib/textStyles";
+import TextStyleBuilder from "./TextStyleBuilder";
 
 export default function TextPanel({ onClose }: { onClose?: () => void }) {
   const selectedClipId = useEditor((s) => s.selectedClipId);
   const project = useEditor((s) => s.project);
   const customStyles = useEditor((s) => s.customStyles);
+  const builderOpen = useEditor((s) => s.textBuilderOpen);
   const selectedIsText = !!(
     selectedClipId &&
     project?.tracks
@@ -23,6 +25,15 @@ export default function TextPanel({ onClose }: { onClose?: () => void }) {
       <div className="panel-head">
         <span>Text</span>
         <span className="panel-head-actions">
+          <button
+            className="dock-collapse"
+            title="New style from scratch"
+            onClick={() => useEditor.getState().setTextBuilderOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
           <button
             className="dock-collapse"
             title={
@@ -103,9 +114,10 @@ export default function TextPanel({ onClose }: { onClose?: () => void }) {
         ))}
         <p className="anim-hint">
           Click a style to drop it at the playhead — edit the words in Properties.
-          Bookmark a text clip's look with the button above to grow My Styles.
+          Compose new looks with + (from scratch) or bookmark a text clip's style.
         </p>
       </div>
+      {builderOpen && <TextStyleBuilder />}
     </aside>
   );
 }

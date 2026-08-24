@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import type { Clip } from "@vedit/schema";
 import { useEditor } from "../store";
 import { ensureProcessedAudio, isProcessingAudio, processedAudioKey } from "../lib/noise";
+import { ColorField } from "./ColorPicker";
 import AdvancedEasing from "./animations/AdvancedEasing";
 
 export default function RightDock() {
@@ -516,21 +517,6 @@ function ImageFillField({ clip }: { clip: Clip }) {
           </option>
         ))}
       </select>
-    </label>
-  );
-}
-
-function ColorField(props: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <label className="field color-field">
-      <span>{props.label}</span>
-      <input
-        type="color"
-        value={props.value}
-        onFocus={() => useEditor.getState().pushHistory()}
-        onChange={(e) => props.onChange(e.target.value)}
-      />
-      <code>{props.value}</code>
     </label>
   );
 }

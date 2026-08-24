@@ -325,6 +325,18 @@ export function buildCommands(): Command[] {
       },
     },
     {
+      id: "text.new-style",
+      title: "Create text style from scratch",
+      category: "Text",
+      keywords: "new style builder custom create design text",
+      run: () => {
+        const s = st();
+        s.setActivePanel("text");
+        s.setLeftPanelOpen(true);
+        s.setTextBuilderOpen(true);
+      },
+    },
+    {
       id: "text.save-style",
       title: "Save selected text as reusable style",
       category: "Text",

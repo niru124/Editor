@@ -14,6 +14,16 @@ import { THUMBNAIL_PRESETS } from "./presets-thumbnail";
 import { CANVA_PRESETS } from "./presets-canva";
 
 export type { TextPreset } from "./types";
+export {
+  SANS,
+  BLACK,
+  IMPACT,
+  SERIF,
+  MONO,
+  SCRIPT,
+  ROUNDED,
+  MARKER,
+} from "./types";
 
 export const TEXT_PRESETS: TextPreset[] = [
   ...BASIC_PRESETS,

@@ -95,7 +95,10 @@ export interface EditorState {
   addStyledText: (presetId: string) => void;
   customStyles: TextPreset[];
   saveCustomStyle: (clipId: string) => void;
+  addCustomStyle: (name: string, styleProps: Record<string, unknown>) => void;
   deleteCustomStyle: (id: string) => void;
+  textBuilderOpen: boolean;
+  setTextBuilderOpen: (v: boolean) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -205,8 +208,10 @@ export const useEditor = create<EditorState>()((set, get) => ({
   storageId: null,
   gizmoCropMode: false,
   customStyles: loadCustomStyles(),
+  textBuilderOpen: false,
 
   setActivePanel: (id) => set({ activePanel: id }),
+  setTextBuilderOpen: (v) => set({ textBuilderOpen: v }),
   setLeftPanelOpen: (v) => set({ leftPanelOpen: v }),
   setRightDockOpen: (v) => set({ rightDockOpen: v }),
   setRightDockWidth: (v) => set({ rightDockWidth: Math.round(Math.min(520, Math.max(240, v))) }),
@@ -747,6 +752,13 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const name = window.prompt("Style name", suggested)?.trim();
     if (!name) return;
     const preset = makeCustomPreset(name, stylePropsFromClip(found.clip.props));
+    const list = [preset, ...get().customStyles].slice(0, MAX_CUSTOM_STYLES);
+    persistCustomStyles(list);
+    set({ customStyles: list, rev: get().rev + 1 });
+  },
+
+  addCustomStyle: (name, styleProps) => {
+    const preset = makeCustomPreset(name.trim(), structuredClone(styleProps));
     const list = [preset, ...get().customStyles].slice(0, MAX_CUSTOM_STYLES);
     persistCustomStyles(list);
     set({ customStyles: list, rev: get().rev + 1 });

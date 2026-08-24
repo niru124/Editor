@@ -54,10 +54,15 @@ The **Photo Fill** preset fills letters with a picture:
 
 Any text clip's look can become a preset — no code required:
 
-- **Save**: select a text clip → bookmark button in the Text panel header
-  (or command `text.save-style`) → name it. Captures every style prop
-  (stroke, shadow, gradient, pill, echo, photo-fill reference, …) except the
-  words and `styleId`.
+- **Build from scratch**: the **+** button in the Text panel header (or
+  command `text.new-style`) opens the **style builder** — a modal with a live
+  preview drawn by the real `text.basic` renderer and the full control set
+  (font family/weight/size/italic/tracking, flat/gradient/hollow fill, stroke,
+  shadow, background pill, echo). Name it and it lands in My Styles.
+- **Save from a clip**: select a text clip → bookmark button in the Text
+  panel header (or command `text.save-style`) → name it. Captures every style
+  prop (stroke, shadow, gradient, pill, echo, photo-fill reference, …) except
+  the words and `styleId`.
 - **Use**: My Styles cards render at the top of the panel like built-ins;
   photo-fill references are re-validated against the current project on
   insert (dangling ids degrade to flat fill).
@@ -83,9 +88,24 @@ be needed.
   `TEXT_CATEGORIES`, `getTextPreset`)
 - `apps/app/src/lib/customStyles.ts` — My Styles persistence + preview
   synthesis
+- `apps/app/src/components/text/TextStyleBuilder.tsx` — from-scratch builder
+  modal (live `text.basic` preview, `buildStyleProps` gating)
+- `apps/app/src/components/ColorPicker.tsx` — canvas color field (SV square,
+  hue/alpha sliders, Catppuccin swatches, eyedropper, draft hex input) shared
+  by the builder and the Properties dock
 - `packages/plugins-core/src/text.ts` — the styled draw (stroke, shadow,
   gradient, pill, echo, image-fill knockout)
-- Commands: `text.add`, `text.photo-fill`, `text.save-style`
+- Commands: `text.add`, `text.photo-fill`, `text.new-style`, `text.save-style`
 
 Adding a built-in preset is a single array entry in the right family file
 (`props` for canvas, `preview` CSS for the card).
+
+## Color picker
+
+`ColorField` (components/ColorPicker.tsx) replaced the native
+`<input type="color">` everywhere: swatch button → popover with a
+saturation/value canvas, hue + alpha sliders (8-digit hex out, e.g. pill
+`#11111bee`), Catppuccin quick swatches, and a hex field with live
+per-keystroke updates (Enter commits, Escape reverts). An eyedropper button
+appears when the browser exposes the EyeDropper API. Patterns adopted from
+freecut's property-controls picker, dependency-free.
