@@ -160,6 +160,7 @@ function ClipBlock({ clip }: { clip: Clip }) {
   const px = useEditor((s) => s.pxPerSec);
   const fps = useEditor((s) => s.project?.meta.fps ?? 30);
   const selected = useEditor((s) => s.selectedClipId === clip.id);
+  const multiSelected = useEditor((s) => s.selectedClipIds.includes(clip.id));
   const [snapLine, setSnapLine] = useState<number | null>(null);
   const elRef = useRef<HTMLDivElement>(null);
   const drag = useRef<DragState | null>(null);
@@ -181,7 +182,8 @@ function ClipBlock({ clip }: { clip: Clip }) {
   function onDown(e: React.PointerEvent<HTMLDivElement>): void {
     e.stopPropagation();
     const st = useEditor.getState();
-    st.select(clip.id);
+    if (e.ctrlKey || e.metaKey) st.toggleClipSelect(clip.id);
+    else st.select(clip.id);
     const handle = (e.target as HTMLElement).dataset.handle;
     const mode = handle === "l" ? "trimL" : handle === "r" ? "trimR" : "move";
     const rows = e.currentTarget.closest(".tl-rows");
@@ -321,7 +323,9 @@ function ClipBlock({ clip }: { clip: Clip }) {
   return (
     <div
       ref={elRef}
-      className={`tl-clip${selected ? " selected" : ""}`}
+      className={`tl-clip${selected ? " selected" : ""}${
+        multiSelected && !selected ? " multi-selected" : ""
+      }`}
       style={{
         left: clip.start * px,
         width: Math.max(clip.duration * px, 12),
@@ -434,6 +438,15 @@ function TrackRow({
         ) : (
           track.name ?? track.id
         )}
+        <button
+          className="tl-select-all"
+          title="Select all clips in this track"
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={() => useEditor.getState().selectTrackClips(track.id)}
+        >
+          All
+        </button>
       </div>
       <div
         className={`tl-lane${dropOk ? " drop-ok" : ""}`}

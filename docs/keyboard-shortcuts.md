@@ -34,6 +34,8 @@ Loading a `.vproj` resets history.
 | Action | Result |
 | --- | --- |
 | Click clip | Select (blue ring; canvas shows dashed bounding box) |
+| Ctrl/Cmd + click clip | Toggle clip in/out of the multi-selection (dashed outline on non-primary picks) |
+| `All` button on track header | Select every clip in that track |
 | Drag clip body | Move in time; drag vertically to move across tracks |
 | Drag clip left/right edge | Trim (minimum 0.1s) |
 | Double-click track name | Rename track |

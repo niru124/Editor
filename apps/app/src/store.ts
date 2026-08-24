@@ -13,6 +13,9 @@ export interface EditorState {
   time: number;
   playing: boolean;
   selectedClipId: string | null;
+  selectedClipIds: string[];
+  toggleClipSelect: (id: string) => void;
+  selectTrackClips: (trackId: string) => void;
   pxPerSec: number;
   thumbs: Map<string, string>;
   importing: boolean;
@@ -151,6 +154,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   time: 0,
   playing: false,
   selectedClipId: null,
+  selectedClipIds: [],
   pxPerSec: 60,
   thumbs: new Map<string, string>(),
   importing: false,
@@ -242,7 +246,27 @@ export const useEditor = create<EditorState>()((set, get) => ({
   setTime: (t) => set({ time: t }),
   setPlaying: (v) => set({ playing: v }),
   togglePlay: () => set((s) => ({ playing: !s.playing })),
-  select: (id) => set({ selectedClipId: id }),
+  select: (id) => {
+    set({ selectedClipId: id, selectedClipIds: id ? [id] : [] });
+  },
+
+  toggleClipSelect: (id) => {
+    const cur = get().selectedClipIds;
+    const has = cur.includes(id);
+    const next = has ? cur.filter((c) => c !== id) : [...cur, id];
+    set({
+      selectedClipIds: next,
+      selectedClipId: has ? (next[next.length - 1] ?? null) : id,
+    });
+  },
+
+  selectTrackClips: (trackId) => {
+    const p = get().project;
+    const track = p?.tracks.find((t) => t.id === trackId);
+    if (!track) return;
+    const ids = track.clips.map((c) => c.id);
+    set({ selectedClipIds: ids, selectedClipId: ids[ids.length - 1] ?? null });
+  },
   setZoom: (px) => set({ pxPerSec: Math.min(400, Math.max(6, px)) }),
   setImporting: (v) => set({ importing: v }),
   bump: () => set((s) => ({ rev: s.rev + 1 })),
@@ -254,6 +278,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       time: 0,
       playing: false,
       selectedClipId: null,
+      selectedClipIds: [],
       past: [],
       future: [],
       storageId: opts?.storageId ?? null,
@@ -306,7 +331,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const found = findClip(p, id);
     if (!found) return;
     p.tracks[found.trackIndex]!.clips.splice(found.clipIndex, 1);
-    set({ selectedClipId: null, duration: projectDuration(p), rev: get().rev + 1 });
+    set({ selectedClipId: null, selectedClipIds: [], duration: projectDuration(p), rev: get().rev + 1 });
   },
 
   addAssetToTimeline: (asset, opts) => {
@@ -489,6 +514,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       future: [...future, structuredClone(project)].slice(-HISTORY_LIMIT),
       duration: projectDuration(previous),
       selectedClipId: null,
+      selectedClipIds: [],
       rev: rev + 1,
     });
   },
@@ -503,6 +529,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       future: future.slice(0, -1),
       duration: projectDuration(next),
       selectedClipId: null,
+      selectedClipIds: [],
       rev: rev + 1,
     });
   },

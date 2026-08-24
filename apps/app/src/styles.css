@@ -607,7 +607,7 @@ canvas#stage {
   flex-shrink: 0;
   background: var(--crust);
   border-right: 1px solid var(--border);
-  padding: 6px 10px;
+  padding: 6px 34px 6px 10px;
   font-size: 11px;
   color: var(--subtext0);
   white-space: nowrap;
@@ -616,6 +616,24 @@ canvas#stage {
   cursor: grab;
   user-select: none;
   touch-action: none;
+}
+
+.tl-select-all {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 7px;
+  font-size: 10px;
+  border-radius: 4px;
+  background: var(--surface0);
+  color: var(--subtext0);
+}
+
+.tl-select-all:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--surface1);
 }
 
 .tl-gutter:active {
@@ -694,6 +712,11 @@ canvas#stage {
 
 .tl-clip.selected {
   box-shadow: 0 0 0 2px var(--lavender), 0 0 12px rgba(137, 180, 250, 0.35);
+}
+
+.tl-clip.multi-selected {
+  outline: 1.5px dashed var(--lavender);
+  outline-offset: -3.5px;
 }
 
 .tl-clip.dragging {
@@ -1197,6 +1220,40 @@ canvas#stage {
   font-size: 12px;
   color: var(--muted);
   margin: 4px 0 8px;
+}
+
+.batch-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: var(--subtext0);
+}
+
+.batch-field select {
+  background: var(--base);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+.batch-scopes {
+  display: flex;
+  gap: 2px;
+  background: var(--crust);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px;
+  margin-bottom: 8px;
+}
+
+.batch-apply {
+  width: 100%;
+  margin-top: 2px;
 }
 
 .custom-list {

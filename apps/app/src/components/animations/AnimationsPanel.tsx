@@ -3,6 +3,7 @@ import type { CustomAnim } from "@vedit/schema";
 import type { AnimationAmount } from "@vedit/engine";
 import { registry } from "../../lib/render";
 import { useEditor } from "../../store";
+import { addPresetToClip, BATCH_SCOPES, resolveBatchScope, type BatchScope } from "../../lib/batch";
 import CurveEditor from "./CurveEditor";
 
 function fmtAmount(v: number, amt: AnimationAmount): string {
@@ -51,21 +52,13 @@ export default function AnimationsPanel() {
 
   function addPreset(pluginId: string, label: string, group: string): void {
     const st = useEditor.getState();
-    if (!st.selectedClipId || !st.project) return;
-    const clip = st.project.tracks.flatMap((t) => t.clips).find((c) => c.id === st.selectedClipId);
-    if (!clip) return;
-    const plugin = registry.getAnimation(pluginId);
-    if (!plugin) return;
-    const duration = group === "loop" ? Math.min(1.6, Math.max(0.6, clip.duration)) : Math.min(0.7, clip.duration);
-    const start = group === "out" ? Math.max(0, clip.duration - duration) : 0;
-    st.addAnimationToClip(st.selectedClipId, {
-      id: rid("a"),
-      plugin: pluginId,
-      params: { ...plugin.defaults },
-      start,
-      duration,
-      easing: "linear",
-    });
+    if (!st.project) return;
+    const targets = st.selectedClipIds.length > 1 ? st.selectedClipIds : st.selectedClipId ? [st.selectedClipId] : [];
+    if (targets.length === 0) return;
+    st.pushHistory();
+    for (const clipId of targets) {
+      addPresetToClip(clipId, pluginId, group);
+    }
     void label;
   }
 
@@ -174,6 +167,8 @@ export default function AnimationsPanel() {
       </div>
 
       <div className="anim-scroll">
+        <BatchSection />
+
         {GROUPS.map((g) => {
           const anims = registry.listAnimations().filter((a) => a.group === g.id);
           return (
@@ -320,5 +315,100 @@ export default function AnimationsPanel() {
         </section>
       </div>
     </aside>
+  );
+}
+
+function BatchSection() {
+  const project = useEditor((s) => s.project);
+  const selectedIds = useEditor((s) => s.selectedClipIds);
+  const [pluginId, setPluginId] = useState(() => registry.listAnimations().find((a) => a.group === "quick")?.id ?? "");
+  const [scope, setScope] = useState<BatchScope>("selected");
+  const [trackId, setTrackId] = useState<string>("");
+  const [lastCount, setLastCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (lastCount === null) return;
+    const t = window.setTimeout(() => setLastCount(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [lastCount]);
+
+  const tracks = project?.tracks ?? [];
+  const effectiveTrack = tracks.some((t) => t.id === trackId) ? trackId : (tracks[0]?.id ?? "");
+
+  const pending = project
+    ? resolveBatchScope(project, scope, { trackId: effectiveTrack, selectedIds }).filter(
+        (c) => !c.animations.some((a) => a.plugin === pluginId)
+      ).length
+    : 0;
+
+  function apply(): void {
+    const st = useEditor.getState();
+    if (!st.project || !pluginId) return;
+    const group = registry.getAnimation(pluginId)?.group ?? "in";
+    const targets = resolveBatchScope(st.project, scope, {
+      trackId: effectiveTrack,
+      selectedIds: st.selectedClipIds,
+    }).filter((c) => !c.animations.some((a) => a.plugin === pluginId));
+    if (targets.length === 0) return;
+    st.pushHistory();
+    let n = 0;
+    for (const clip of targets) {
+      if (addPresetToClip(clip.id, pluginId, group)) n++;
+    }
+    setLastCount(n);
+  }
+
+  return (
+    <section className="anim-group batch-section">
+      <header className="group-title">Batch apply</header>
+      <label className="batch-field">
+        <span>Animation</span>
+        <select value={pluginId} onChange={(e) => setPluginId(e.target.value)}>
+          {GROUPS.map((g) => {
+            const anims = registry.listAnimations().filter((a) => a.group === g.id);
+            if (anims.length === 0) return null;
+            return (
+              <optgroup key={g.id} label={g.label}>
+                {anims.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
+        </select>
+      </label>
+      <div className="batch-scopes">
+        {BATCH_SCOPES.map((s) => (
+          <button
+            key={s.id}
+            className={`seg-btn${scope === s.id ? " active" : ""}`}
+            onClick={() => setScope(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      {scope === "track" && (
+        <label className="batch-field">
+          <span>Track</span>
+          <select value={effectiveTrack} onChange={(e) => setTrackId(e.target.value)}>
+            {tracks.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name ?? t.id}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button className="batch-apply primary" disabled={pending === 0} onClick={apply}>
+        Apply to {pending} clip{pending === 1 ? "" : "s"}
+      </button>
+      {lastCount !== null && (
+        <p className="anim-hint">Added to {lastCount} clip{lastCount === 1 ? "" : "s"} (existing skipped).</p>
+      )}
+      <p className="anim-hint">Ctrl/Cmd-click clips to build a multi-selection.</p>
+    </section>
   );
 }

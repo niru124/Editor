@@ -16,6 +16,24 @@ Each entry has a `start` offset, `duration` and `easing`. The Animations panel
 Loop animations repeat their cycle for as long as the clip is active
 (`loop: true` on the plugin; the engine wraps progress instead of clamping).
 
+## Batch apply
+
+The top of the Animations panel applies one preset to many clips in a single
+undoable step:
+
+- **Animation** — dropdown of all registry presets, grouped Quick / In / Out /
+  Loop (the internal `anim.custom` graph carrier is excluded).
+- **Scope** — `Selected` (the multi-selection), `Track` (pick a track),
+  `Videos & images`, or `All clips`.
+- **Apply** — pushes one history entry, then sizes the preset per clip exactly
+  like a single click would (`addPresetToClip`: loop length clamped to the
+  clip, In/Quick at start 0, Out at the clip's end). Clips that already have
+  the chosen preset are skipped; the button label and the post-apply hint show
+  how many clips were affected.
+
+Build a multi-selection with Ctrl/Cmd-click in the timeline or the `All`
+button on a track header.
+
 ## Custom animations
 
 Two ways to create one, both saved with the project (`customAnims` in the
