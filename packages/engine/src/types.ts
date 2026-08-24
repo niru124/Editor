@@ -17,6 +17,7 @@ export interface FrameContext {
   stage: { width: number; height: number };
   time: number;
   localTime: number;
+  clipDuration: number;
   assets: AssetStore;
   playing: boolean;
 }
@@ -64,14 +65,16 @@ export interface AnimationPlugin<P = any> {
 export class AssetStore {
   private images = new Map<string, HTMLImageElement>();
   private videos = new Map<string, HTMLVideoElement>();
+  private audios = new Map<string, HTMLAudioElement>();
   private objectUrls = new Map<string, string>();
 
   has(assetId: string): boolean {
-    return this.images.has(assetId) || this.videos.has(assetId);
+    return this.images.has(assetId) || this.videos.has(assetId) || this.audios.has(assetId);
   }
 
-  async loadAsset(assetId: string, kind: "image" | "video", url: string): Promise<void> {
+  async loadAsset(assetId: string, kind: "image" | "video" | "audio", url: string): Promise<void> {
     if (kind === "video") return this.loadVideo(assetId, url);
+    if (kind === "audio") return this.loadAudio(assetId, url);
     return this.loadImage(assetId, url);
   }
 
@@ -138,11 +141,45 @@ export class AssetStore {
     this.videos.set(assetId, video);
   }
 
+  async loadAudio(assetId: string, url: string): Promise<void> {
+    let usable = url;
+    try {
+      usable = await this.resolveUrl(assetId, url);
+    } catch (e) {
+      console.warn(`[vedit] Failed to decode asset ${assetId}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const audio = document.createElement("audio");
+    audio.preload = "auto";
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      audio.onloadeddata = done;
+      audio.oncanplay = done;
+      audio.onerror = done;
+      window.setTimeout(done, 8000);
+      audio.src = usable;
+      audio.load();
+    });
+    if (audio.error) {
+      console.warn(`[vedit] Audio asset "${assetId}" failed to decode (${audio.error.message})`);
+    }
+    this.audios.set(assetId, audio);
+  }
+
   getImage(assetId: string): HTMLImageElement | undefined {
     return this.images.get(assetId);
   }
 
   getVideo(assetId: string): HTMLVideoElement | undefined {
     return this.videos.get(assetId);
+  }
+
+  getAudio(assetId: string): HTMLAudioElement | undefined {
+    return this.audios.get(assetId);
   }
 }

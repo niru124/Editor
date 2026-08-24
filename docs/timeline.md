@@ -15,14 +15,20 @@ tracks render on top — reordering tracks changes layering.
 ## Clips
 
 Clips are colored by plugin family: text = blue, shapes = purple,
-images = green, video = pink.
+images = green, video = pink, audio = peach.
 
 - **Move**: drag the body. Horizontal = time, vertical = across tracks.
   The clip floats as a ghost while dragging and commits on release.
 - **Trim**: drag either edge handle. Minimum duration is 0.1s. Trimming a
   **video's front edge removes that portion of the source** (the in-point
   advances — dragging the edge back restores it); trimming the end drops the
-  tail. Splitting a video continues the second half mid-source.
+  tail. Splitting a video continues the second half mid-source. Audio clips
+  behave the same, scaled by playback speed.
+- **Media previews**: images show their thumbnail; videos render a filmstrip
+  whose tile count grows/shrinks with timeline zoom (12 source frames are
+  captured once per asset, spread across its duration — trims reveal exactly
+  what content sits under each edge); audio clips draw decoded waveforms,
+  also windowed by trim/speed so you see what is being cut.
 - **Select**: click (Ctrl/Cmd-click for multi-select). The preview draws a
   dashed bounding box with corner handles.
 - **Split / duplicate / delete**: toolbar scissors/copy/trash buttons or

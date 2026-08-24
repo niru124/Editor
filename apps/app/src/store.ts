@@ -135,6 +135,20 @@ function buildClip(
   const w = asset.width ?? 400;
   const h = asset.height ?? 300;
   const s = Math.min(1, maxW / w, maxH / h);
+  if (asset.type === "audio") {
+    return {
+      id: rid("clip"),
+      name: asset.name ?? "audio",
+      plugin: "audio.basic",
+      start,
+      duration: asset.duration ?? 5,
+      props: { assetId: asset.id },
+      transform: { x: cx, y: cy, ...anchor },
+      animations: [],
+      keyframes: {},
+      crop: { ...DEFAULT_CROP },
+    };
+  }
   return {
     id: rid("clip"),
     name: asset.name ?? "image",
@@ -299,13 +313,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
     if (times.start !== undefined) {
       const maxStart = c.start + c.duration - MIN_DUR;
       const nextStart = Math.max(0, Math.min(times.start, maxStart));
-      // Trimming the head of a video removes that portion of the source:
-      // advance the in-point by whatever amount the start moved.
-      if (c.plugin === "video.basic") {
+      // Trimming the head of a video/audio clip removes that portion of the
+      // source: advance the in-point by however much source time the start
+      // moved (scaled by playback speed).
+      if (c.plugin === "video.basic" || c.plugin === "audio.basic") {
         const delta = nextStart - c.start;
         if (delta !== 0) {
           const cur = typeof c.props.sourceIn === "number" ? c.props.sourceIn : 0;
-          c.props.sourceIn = Math.max(0, cur + delta);
+          const speed = typeof c.props.speed === "number" && c.props.speed > 0 ? c.props.speed : 1;
+          c.props.sourceIn = Math.max(0, cur + delta * speed);
         }
       }
       c.start = nextStart;
@@ -490,10 +506,11 @@ export const useEditor = create<EditorState>()((set, get) => ({
         start: Math.max(0, a.start - leftDur),
       })),
     };
-    // The right half continues mid-source for videos.
-    if (clip.plugin === "video.basic") {
+    // The right half continues mid-source for video/audio clips.
+    if (clip.plugin === "video.basic" || clip.plugin === "audio.basic") {
       const cur = typeof clip.props.sourceIn === "number" ? clip.props.sourceIn : 0;
-      right.props.sourceIn = cur + leftDur;
+      const speed = typeof clip.props.speed === "number" && clip.props.speed > 0 ? clip.props.speed : 1;
+      right.props.sourceIn = cur + leftDur * speed;
     }
     clip.duration = leftDur;
 

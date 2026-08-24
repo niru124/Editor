@@ -2,6 +2,15 @@
 
 The Media tab lives in the left sidebar (first icon in the rail).
 
+## Speed, fades and audio controls
+
+Select a video or audio clip → Properties (right dock):
+
+- **Video**: Speed slider 0.25–4× (plus direct numeric entry), Source-in
+  offset, frame size.
+- **Audio**: Volume, Speed 0.25–4×, Fade-in / Fade-out as both second sliders
+  capped to the clip length and numeric fields.
+
 ## Panel show / hide
 
 All left panels (media, animations, placeholders) collapse the same way the
@@ -20,8 +29,10 @@ right Properties dock does:
 | Files | `Import` button, or drop files anywhere in the window |
 | Folder | `Dir` button → pick a folder. Every file inside is imported and the **directory path becomes its group** (subfolders become nested group names like `trip/day1`) |
 
-Supported: images (png/jpg/webp/gif — animated GIFs render their first frame)
-and videos playable by your browser (mp4/webm/mov; codec support varies).
+Supported: images (png/jpg/webp/gif — animated GIFs render their first frame),
+videos playable by your browser (mp4/webm/mov; codec support varies), and
+audio (mp3/wav/ogg/m4a — audio imports land as peach `audio.basic` clips with
+waveforms in the timeline and volume/speed/fade controls in Properties).
 
 Imported files are embedded into the project as data URLs, so a saved `.vproj`
 is fully self-contained. At runtime the engine converts them to blob URLs for

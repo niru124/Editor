@@ -128,6 +128,34 @@ function NumField(props: {
   );
 }
 
+function RangeField(props: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  format?: (v: number) => string;
+  onCommit: (v: number) => void;
+}) {
+  const fmt = props.format ?? ((v: number) => v.toFixed(2));
+  return (
+    <label className="field range-field">
+      <span>
+        {props.label} <em>{fmt(props.value)}</em>
+      </span>
+      <input
+        type="range"
+        min={props.min}
+        max={props.max}
+        step={props.step ?? 0.01}
+        value={Math.min(props.max, Math.max(props.min, props.value))}
+        onPointerDown={() => useEditor.getState().pushHistory()}
+        onChange={(e) => props.onCommit(Number(e.target.value))}
+      />
+    </label>
+  );
+}
+
 function ClipInspector() {
   const clip = useSelectedClip();
 
@@ -240,11 +268,91 @@ function StyleSection({ clip }: { clip: Clip }) {
   if (id === "image.basic" || id === "video.basic") {
     return (
       <Section title={id === "image.basic" ? "Image" : "Video"}>
+        {id === "video.basic" && (
+          <>
+            <RangeField
+              label="Speed"
+              value={Number(clip.props.speed ?? 1)}
+              min={0.25}
+              max={4}
+              step={0.05}
+              format={(v) => `${v.toFixed(2)}×`}
+              onCommit={(v) => update({ speed: v })}
+            />
+            <NumField
+              label="Source in (s)"
+              value={Number(clip.props.sourceIn ?? 0)}
+              step={0.1}
+              min={0}
+              onCommit={commitNum("sourceIn")}
+            />
+          </>
+        )}
         <p className="dock-hint">0 = natural size</p>
         <div className="grid-2">
           <NumField label="Width" value={Number(clip.props.width ?? 0)} min={0} onCommit={commitNum("width")} />
           <NumField label="Height" value={Number(clip.props.height ?? 0)} min={0} onCommit={commitNum("height")} />
         </div>
+      </Section>
+    );
+  }
+
+  if (id === "audio.basic") {
+    return (
+      <Section title="Audio">
+        <RangeField
+          label="Volume"
+          value={Number(clip.props.volume ?? 1)}
+          min={0}
+          max={1}
+          step={0.01}
+          format={(v) => `${Math.round(v * 100)}%`}
+          onCommit={(v) => update({ volume: v })}
+        />
+        <RangeField
+          label="Speed"
+          value={Number(clip.props.speed ?? 1)}
+          min={0.25}
+          max={4}
+          step={0.05}
+          format={(v) => `${v.toFixed(2)}×`}
+          onCommit={(v) => update({ speed: v })}
+        />
+        <div className="grid-2">
+          <NumField
+            label="Fade in (s)"
+            value={Number(clip.props.fadeIn ?? 0)}
+            step={0.1}
+            min={0}
+            onCommit={commitNum("fadeIn")}
+          />
+          <NumField
+            label="Fade out (s)"
+            value={Number(clip.props.fadeOut ?? 0)}
+            step={0.1}
+            min={0}
+            onCommit={commitNum("fadeOut")}
+          />
+        </div>
+        <RangeField
+          label="Fade in"
+          value={Math.min(Number(clip.props.fadeIn ?? 0), clip.duration)}
+          min={0}
+          max={clip.duration}
+          step={0.05}
+          format={(v) => `${v.toFixed(2)}s`}
+          onCommit={(v) => update({ fadeIn: v })}
+        />
+        <RangeField
+          label="Fade out"
+          value={Math.min(Number(clip.props.fadeOut ?? 0), clip.duration)}
+          min={0}
+          max={clip.duration}
+          step={0.05}
+          format={(v) => `${v.toFixed(2)}s`}
+          onCommit={(v) => update({ fadeOut: v })}
+        />
+        <p className="dock-hint">Fades cap at the clip length; edges overlap gracefully.</p>
       </Section>
     );
   }

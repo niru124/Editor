@@ -1,4 +1,5 @@
 import type { Registry } from "@vedit/engine";
+import { audioPlugin } from "./audio.js";
 import { allAnimations } from "./animations.js";
 import { circlePlugin } from "./circle.js";
 import { imagePlugin } from "./image.js";
@@ -11,6 +12,7 @@ export { rectPlugin, type RectProps } from "./rect.js";
 export { circlePlugin, type CircleProps } from "./circle.js";
 export { imagePlugin, type ImageProps } from "./image.js";
 export { videoPlugin, type VideoProps } from "./video.js";
+export { audioPlugin, type AudioProps } from "./audio.js";
 export {
   allAnimations,
   fadeIn,
@@ -44,6 +46,7 @@ export function registerCorePlugins(registry: Registry): void {
   registry.registerElement(circlePlugin);
   registry.registerElement(imagePlugin);
   registry.registerElement(videoPlugin);
+  registry.registerElement(audioPlugin);
 
   for (const anim of allAnimations) {
     registry.registerAnimation(anim);

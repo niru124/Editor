@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Clip, Project, Track } from "@vedit/schema";
 import { useEditor } from "../../store";
 import { importFiles } from "../../lib/media";
+import { filmstrips, waveforms } from "../../lib/mediaclips";
 
 const GUTTER = 110;
 const ROW_H = 44;
@@ -15,6 +16,7 @@ function clipColor(plugin: string): string {
   if (plugin.startsWith("shape")) return "#cba6f7";
   if (plugin.startsWith("image")) return "#a6e3a1";
   if (plugin.startsWith("video")) return "#f5c2e7";
+  if (plugin.startsWith("audio")) return "#fab387";
   return "#94e2d5";
 }
 
@@ -195,6 +197,93 @@ interface DragState {
   started: boolean;
   workStart: number;
   workDur: number;
+}
+
+const TILE_PX = 64;
+
+/** Media layer inside a clip block: image thumb, video filmstrip, or audio waveform. */
+function ClipMedia({ clip }: { clip: Clip }) {
+  const rev = useEditor((s) => s.rev);
+  void rev;
+  const px = useEditor((s) => s.pxPerSec);
+  const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
+  const asset = useEditor((s) => s.project?.assets.find((a) => a.id === assetId));
+  const thumbUrl = useEditor((s) => s.thumbs.get(assetId));
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const speed =
+    typeof clip.props.speed === "number" && clip.props.speed > 0 ? clip.props.speed : 1;
+  const sourceIn = typeof clip.props.sourceIn === "number" ? clip.props.sourceIn : 0;
+  const widthPx = Math.max(clip.duration * px, 12);
+
+  useEffect(() => {
+    if (!asset || asset.type !== "audio") return;
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const peaks = waveforms.get(asset.id);
+    const w = Math.max(1, Math.round(widthPx));
+    const h = ROW_H - 14;
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(250, 179, 135, 0.95)";
+    if (!peaks || peaks.length === 0) {
+      ctx.fillRect(0, h / 2 - 1, w, 2);
+      return;
+    }
+    const srcDur = asset.duration && asset.duration > 0 ? asset.duration : 5;
+    const barW = 3;
+    const bars = Math.max(2, Math.floor(w / barW));
+    for (let i = 0; i < bars; i++) {
+      const localFrac = (i + 0.5) / bars;
+      const srcT = sourceIn + localFrac * clip.duration * speed;
+      let idx = Math.floor((srcT / srcDur) * peaks.length);
+      idx = Math.max(0, Math.min(peaks.length - 1, idx));
+      const p = Number.isFinite(srcT) ? (peaks[idx] ?? 0) : 0;
+      const bh = Math.max(1.5, p * (h - 4));
+      ctx.fillRect(i * barW, (h - bh) / 2, barW - 1, bh);
+    }
+  }, [asset, widthPx, sourceIn, speed, clip.duration]);
+
+  if (!asset) return null;
+
+  if (asset.type === "image" && thumbUrl) {
+    return <div className="tl-media tl-photo" style={{ backgroundImage: `url(${thumbUrl})` }} />;
+  }
+
+  if (asset.type === "video") {
+    if (thumbUrl && !filmstrips.has(asset.id)) {
+      return <div className="tl-media tl-photo dim" style={{ backgroundImage: `url(${thumbUrl})` }} />;
+    }
+    const strip = filmstrips.get(asset.id);
+    if (!strip || strip.urls.length === 0) return null;
+    const srcDur =
+      asset.duration && asset.duration > 0 ? asset.duration : (strip.times[strip.times.length - 1] ?? 1);
+    const count = Math.max(1, Math.floor(widthPx / TILE_PX));
+    const tiles: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const localFrac = (i + 0.5) / count;
+      const srcT = sourceIn + localFrac * clip.duration * speed;
+      let idx = Math.floor((srcT / srcDur) * strip.times.length);
+      idx = Math.max(0, Math.min(strip.times.length - 1, idx));
+      tiles.push(strip.urls[idx] ?? strip.urls[0]!);
+    }
+    return (
+      <div className="tl-media tl-strip">
+        {tiles.map((url, i) => (
+          <div key={i} style={{ backgroundImage: `url(${url})` }} />
+        ))}
+      </div>
+    );
+  }
+
+  if (asset.type === "audio") {
+    return <canvas ref={canvasRef} className="tl-wave" />;
+  }
+
+  return null;
 }
 
 function ClipBlock({ clip }: { clip: Clip }) {
@@ -385,6 +474,7 @@ function ClipBlock({ clip }: { clip: Clip }) {
         if (e.ctrlKey) e.preventDefault();
       }}
     >
+      <ClipMedia clip={clip} />
       {snapLine !== null && (
         <div className="tl-snap-guide" style={{ left: snapLine * px - clip.start * px }} />
       )}

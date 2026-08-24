@@ -28,7 +28,11 @@ export class Renderer {
       project.assets
         .filter((a) => !this.assets.has(a.id))
         .map((a) =>
-          this.assets.loadAsset(a.id, a.type === "video" ? "video" : "image", resolve(a.src))
+          this.assets.loadAsset(
+            a.id,
+            a.type === "video" ? "video" : a.type === "audio" ? "audio" : "image",
+            resolve(a.src)
+          )
         )
     );
   }
@@ -223,6 +227,7 @@ export class Renderer {
       stage: { width: project.meta.width, height: project.meta.height },
       time: clip.start + localTime,
       localTime,
+      clipDuration: clip.duration,
       assets: this.assets,
       playing,
     };

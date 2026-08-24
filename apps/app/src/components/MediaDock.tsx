@@ -133,9 +133,13 @@ export default function MediaDock({ onClose }: { onClose?: () => void }) {
                   }}
       >
         <div className="asset-thumb">
-          {thumb && (
+          {thumb ? (
             <img src={thumb} alt={asset.name ?? asset.id} draggable={false} />
-          )}
+          ) : asset.type === "audio" ? (
+            <span className="asset-thumb-glyph" aria-hidden>
+              ♪
+            </span>
+          ) : null}
           <button
             className="card-remove"
             title="Remove from project"
@@ -250,7 +254,7 @@ export default function MediaDock({ onClose }: { onClose?: () => void }) {
 
         <input
           type="file"
-          accept="image/*,video/*"
+          accept="image/*,video/*,audio/*"
           multiple
           hidden
           ref={fileRef}

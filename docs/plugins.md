@@ -4,6 +4,16 @@ All visual behavior comes from plugins registered into the engine registry.
 The editor UI auto-adapts: timeline colors by plugin family, properties panels
 (from `fields`, upcoming), hit-testing and selection boxes (from `bounds`).
 
+## Built-in elements
+
+| id | family (timeline color) | notes |
+| --- | --- | --- |
+| `text.basic` | text (blue) | styled text drawing |
+| `shape.rect` / `shape.circle` | shape (purple) | fill + geometry |
+| `image.basic` | image (green) | natural or explicit frame size |
+| `video.basic` | video (pink) | `sourceIn` in-point + `speed` rate; head-trims and splits advance the in-point by trimmed timeline seconds × speed |
+| `audio.basic` | audio (peach) | sound-only, no `bounds()` so canvas clicks pass through; props `volume`, `speed`, `sourceIn`, `fadeIn`, `fadeOut` (linear per-frame envelope); playback mirrors video incl. drift-corrected scrubbing |
+
 ## Element plugin
 
 Draws a clip at time `t`. Register with `registry.registerElement(def)`.

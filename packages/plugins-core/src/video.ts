@@ -6,6 +6,8 @@ export interface VideoProps {
   height: number;
   /** Offset (seconds) into the source where playback begins — advanced when the clip head is trimmed away. */
   sourceIn?: number;
+  /** Playback rate multiplier (1 = normal). */
+  speed?: number;
 }
 
 export const videoPlugin: ElementPlugin<VideoProps> = {
@@ -16,12 +18,14 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
     width: 0,
     height: 0,
     sourceIn: 0,
+    speed: 1,
   },
   fields: [
     { key: "assetId", label: "Asset id", type: "string" },
     { key: "width", label: "Width", type: "number", min: 0 },
     { key: "height", label: "Height", type: "number", min: 0 },
     { key: "sourceIn", label: "Source in (s)", type: "number", min: 0 },
+    { key: "speed", label: "Speed", type: "number", min: 0.25, step: 0.05 },
   ],
   bounds(props: VideoProps): { w: number; h: number } {
     return { w: props.width, h: props.height };
@@ -42,9 +46,11 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
     if (video && video.readyState >= 2) {
       const dur = Number.isFinite(video.duration) ? video.duration : 0;
       const sourceIn = Math.max(0, props.sourceIn ?? 0);
-      const target = Math.min(localTime + sourceIn, Math.max(sourceIn, dur - 0.001));
+      const speed = Math.max(0.0625, props.speed ?? 1);
+      const target = Math.min(localTime * speed + sourceIn, Math.max(sourceIn, dur - 0.001));
 
       if (frame.playing) {
+        video.playbackRate = speed;
         if (video.paused) {
           try {
             video.currentTime = target;

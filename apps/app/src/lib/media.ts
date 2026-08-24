@@ -1,6 +1,7 @@
 import type { Asset } from "@vedit/schema";
 import { migrate, parseProject, type Project } from "@vedit/schema";
 import { renderer } from "./render.js";
+import { ensureFilmstrip, ensureWaveform } from "./mediaclips.js";
 import { useEditor } from "../store.js";
 
 export function readFileAsDataURL(file: File): Promise<string> {
@@ -37,6 +38,17 @@ export function probeVideo(
       });
     video.onerror = () => resolve({ width: 640, height: 360, duration: 5 });
     video.src = url;
+  });
+}
+
+export function probeAudio(url: string): Promise<{ duration: number }> {
+  return new Promise((resolve) => {
+    const audio = document.createElement("audio");
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () =>
+      resolve({ duration: Number.isFinite(audio.duration) ? audio.duration : 5 });
+    audio.onerror = () => resolve({ duration: 5 });
+    audio.src = url;
   });
 }
 
@@ -78,7 +90,12 @@ export function captureVideoThumb(el: HTMLVideoElement): Promise<string | null> 
 async function ensureThumb(asset: Asset): Promise<void> {
   const { thumbs } = useEditor.getState();
   if (thumbs.has(asset.id)) return;
+  if (asset.type === "audio") {
+    void ensureWaveform(asset);
+    return;
+  }
   if (asset.type === "video") {
+    void ensureFilmstrip(asset);
     const el = renderer.assets.getVideo(asset.id);
     if (el) {
       const t = await captureVideoThumb(el);
@@ -109,16 +126,26 @@ export async function importFiles(
     for (const [index, file] of files.entries()) {
       const isVideo = file.type.startsWith("video/");
       const isImage = file.type.startsWith("image/");
-      if (!isVideo && !isImage) {
+      const isAudio = file.type.startsWith("audio/");
+      if (!isVideo && !isImage && !isAudio) {
         alert(`Unsupported file type: ${file.name}`);
         continue;
       }
       try {
         const src = await readFileAsDataURL(file);
-        const id = `${isVideo ? "vid" : "img"}_${Math.random().toString(36).slice(2, 9)}`;
-        const asset: Asset = { id, type: isVideo ? "video" : "image", src, name: file.name };
+        const kind = isVideo ? "vid" : isAudio ? "aud" : "img";
+        const id = `${kind}_${Math.random().toString(36).slice(2, 9)}`;
+        const asset: Asset = {
+          id,
+          type: isVideo ? "video" : isAudio ? "audio" : "image",
+          src,
+          name: file.name,
+        };
         if (isVideo) {
           Object.assign(asset, await probeVideo(src));
+          asset.duration = asset.duration ?? 5;
+        } else if (isAudio) {
+          Object.assign(asset, await probeAudio(src));
           asset.duration = asset.duration ?? 5;
         } else {
           Object.assign(asset, await probeImage(src));
@@ -137,6 +164,9 @@ export async function importFiles(
         let broken = false;
         if (isVideo) {
           const el = renderer.assets.getVideo(id)!;
+          broken = Boolean(el.error) || el.readyState < 2;
+        } else if (isAudio) {
+          const el = renderer.assets.getAudio(id)!;
           broken = Boolean(el.error) || el.readyState < 2;
         } else {
           broken = (renderer.assets.getImage(id)?.naturalWidth ?? 0) === 0;

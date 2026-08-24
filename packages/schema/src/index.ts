@@ -122,7 +122,7 @@ export type TrackInput = z.input<typeof TrackSchema>;
 
 export const AssetSchema = z.object({
   id: z.string(),
-  type: z.enum(["image", "video"]),
+  type: z.enum(["image", "video", "audio"]),
   src: z.string().min(1),
   name: z.string().optional(),
   group: z.string().optional(),
