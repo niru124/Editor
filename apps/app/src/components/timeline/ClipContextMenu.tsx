@@ -40,12 +40,18 @@ export default function ContextMenu({
     };
   }, [onClose]);
 
-  // Keep the menu inside the viewport.
+  // Keep the menu inside the viewport (anchor to exactly one edge per axis).
   const style: React.CSSProperties = { left: state.x, top: state.y };
   const maxW = 240;
-  const estH = state.items.length * 30 + (state.items.some((i) => i.children) ? 90 : 0);
-  if (state.x + maxW > window.innerWidth) style.right = window.innerWidth - state.x;
-  if (state.y + estH > window.innerHeight) style.bottom = window.innerHeight - state.y;
+  const estH = state.items.length * 30 + 90;
+  if (state.x + maxW > window.innerWidth) {
+    delete style.left;
+    style.right = Math.max(4, window.innerWidth - state.x);
+  }
+  if (state.y + estH > window.innerHeight) {
+    delete style.top;
+    style.bottom = Math.max(4, window.innerHeight - state.y);
+  }
 
   return (
     <div className="ctx-menu" ref={ref} style={style} onContextMenu={(e) => e.preventDefault()}>

@@ -19,8 +19,15 @@ export interface HandlePositions {
 }
 
 export interface Gesture {
-  mode: GizmoMode;
+  mode: GizmoMode | "corner";
   cropEdge?: CropEdge;
+  /** For "corner": index of the grabbed corner (0 TL, 1 TR, 2 BL, 3 BR). */
+  corner?: number;
+  /** Opposite (fixed) corner in world space. */
+  anchor?: { x: number; y: number };
+  /** Center-direction signs from the anchor per axis (+1/-1). */
+  sx?: number;
+  sy?: number;
   startStage: { x: number; y: number };
   startT: Transform;
   startCrop: Crop;
@@ -94,13 +101,14 @@ export function pickHandle(
   p: { x: number; y: number },
   hitRadius: number,
   cropMode: boolean
-): { mode: GizmoMode; cropEdge?: CropEdge } | null {
+): { mode: GizmoMode; cropEdge?: CropEdge; corner?: number } | null {
   const { corners, rotate, cropEdges } = handlePositions(g);
   if (rotate && Math.hypot(p.x - rotate.x, p.y - rotate.y) <= hitRadius) {
     return { mode: "rotate" };
   }
-  for (const c of corners) {
-    if (Math.hypot(p.x - c.x, p.y - c.y) <= hitRadius) return { mode: "scale" };
+  for (let i = 0; i < corners.length; i++) {
+    const c = corners[i]!;
+    if (Math.hypot(p.x - c.x, p.y - c.y) <= hitRadius) return { mode: "scale", corner: i };
   }
   if (cropMode) {
     for (const ce of cropEdges) {
@@ -113,14 +121,16 @@ export function pickHandle(
 }
 
 export function createGesture(
-  mode: GizmoMode,
+  mode: GizmoMode | "corner",
   cropEdge: CropEdge | undefined,
   g: GizmoState,
-  pointer: { x: number; y: number }
+  pointer: { x: number; y: number },
+  corner?: number
 ): Gesture {
-  return {
+  const gesture: Gesture = {
     mode,
     cropEdge,
+    corner,
     startStage: pointer,
     startT: { ...g.transform },
     startCrop: { ...g.crop },
@@ -130,11 +140,68 @@ export function createGesture(
     full: g.full,
     visual: g.visual,
   };
+  if (mode === "corner" && corner !== undefined) {
+    // Opposite corner is the fixed anchor; center-direction signs follow.
+    const opposite = [3, 2, 1, 0][corner]!;
+    const { corners } = handlePositions(g);
+    const ox = g.transform.anchor === "center" ? -g.visual.w / 2 : 0;
+    const oy = g.transform.anchor === "center" ? -g.visual.h / 2 : 0;
+    const localCorners = [
+      { x: ox, y: oy },
+      { x: ox + g.visual.w, y: oy },
+      { x: ox, y: oy + g.visual.h },
+      { x: ox + g.visual.w, y: oy + g.visual.h },
+    ];
+    gesture.anchor = corners[opposite] ?? { x: g.transform.x, y: g.transform.y };
+    const lc = localCorners[corner]!;
+    gesture.sx = lc.x > g.transform.x ? 1 : -1;
+    gesture.sy = lc.y > g.transform.y ? 1 : -1;
+  }
+  return gesture;
 }
 
 export interface GesturePatch {
   transform?: Partial<Transform>;
   crop?: Partial<Crop>;
+  props?: Record<string, unknown>;
+}
+
+/** Raw free-resize sizes from pointer position (local space of the element). */
+export function computeCornerResize(
+  dg: Gesture,
+  pointer: { x: number; y: number },
+  shift: boolean
+): { w: number; h: number } {
+  const rad = (-dg.startT.rotation * Math.PI) / 180;
+  const dxs = pointer.x - dg.startStage.x;
+  const dys = pointer.y - dg.startStage.y;
+  const dx = dxs * Math.cos(rad) - dys * Math.sin(rad);
+  const dy = dxs * Math.sin(rad) + dys * Math.cos(rad);
+  const sx = dg.sx ?? 1;
+  const sy = dg.sy ?? 1;
+  let w = Math.max(16, dg.visual.w + sx * dx);
+  let h = Math.max(16, dg.visual.h + sy * dy);
+  if (shift) {
+    const f = Math.max(w / dg.visual.w, h / dg.visual.h);
+    w = dg.visual.w * f;
+    h = dg.visual.h * f;
+  }
+  return { w, h };
+}
+
+/** Center position that keeps the opposite corner anchored for given sizes. */
+export function cornerCenter(
+  dg: Gesture,
+  w: number,
+  h: number
+): { x: number; y: number } {
+  const sx = dg.sx ?? 1;
+  const sy = dg.sy ?? 1;
+  const rr = (dg.startT.rotation * Math.PI) / 180;
+  const ox = ((sx * w) / 2) * Math.cos(rr) - ((sy * h) / 2) * Math.sin(rr);
+  const oy = ((sx * w) / 2) * Math.sin(rr) + ((sy * h) / 2) * Math.cos(rr);
+  const a = dg.anchor ?? { x: dg.startT.x, y: dg.startT.y };
+  return { x: a.x + ox, y: a.y + oy };
 }
 
 export function applyGesture(
@@ -148,6 +215,15 @@ export function applyGesture(
         x: dg.startT.x + (pointer.x - dg.startStage.x),
         y: dg.startT.y + (pointer.y - dg.startStage.y),
       },
+    };
+  }
+
+  if (dg.mode === "corner") {
+    const { w, h } = computeCornerResize(dg, pointer, shift);
+    const c = cornerCenter(dg, w, h);
+    return {
+      props: { width: Math.round(w), height: Math.round(h) },
+      transform: { x: c.x, y: c.y, scale: 1 },
     };
   }
 

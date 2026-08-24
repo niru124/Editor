@@ -36,6 +36,8 @@ export interface SnapMoveResult {
   spacing: { axis: "x" | "y"; lo: number; hi: number; mid: number } | null;
   /** Peer matched during size snapping (scale gesture). */
   peerBox: { cx: number; cy: number; w: number; h: number } | null;
+  /** Diameter line shown while a rotation sits on a hard angle. */
+  rotateGuide?: { cx: number; cy: number; angleDeg: number };
 }
 
 export function collectAlignTargets(
@@ -199,4 +201,35 @@ export function snapScaleToPeer(
     }
   }
   return best ?? { scale, peer: null };
+}
+
+/** Free-resize snapping: match width and/or height to peers independently. */
+export function snapSizeToPeers(
+  w: number,
+  h: number,
+  targets: AlignTargets,
+  threshold: number,
+  enabled: boolean
+): { w: number; h: number; peer: AlignTargets["sizes"][number] | null } {
+  if (!enabled) return { w, h, peer: null };
+  let outW = w;
+  let outH = h;
+  let peer: AlignTargets["sizes"][number] | null = null;
+  let bestW = threshold;
+  let bestH = threshold;
+  for (const p of targets.sizes) {
+    const dw = Math.abs(p.w - w);
+    if (dw <= bestW) {
+      bestW = dw;
+      outW = p.w;
+      peer = p;
+    }
+    const dh = Math.abs(p.h - h);
+    if (dh <= bestH) {
+      bestH = dh;
+      outH = p.h;
+      peer = p;
+    }
+  }
+  return { w: outW, h: outH, peer };
 }

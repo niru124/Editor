@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Clip, Project, Track } from "@vedit/schema";
-import { findClip, useEditor } from "../../store";
+import { useEditor } from "../../store";
 import { importFiles } from "../../lib/media";
 import { filmstrips, waveforms } from "../../lib/mediaclips";
+import { buildClipMenuItems } from "../../lib/clipMenu";
 import ContextMenu, { type MenuState } from "./ClipContextMenu";
 
 const GUTTER = 110;
@@ -637,76 +638,8 @@ export default function Timeline() {
 
   function openClipMenu(e: React.MouseEvent, clipId: string): void {
     const st = useEditor.getState();
-    const project = st.project;
-    if (!project) return;
-    const found = findClip(project, clipId);
-    if (!found) return;
-    const clip = found.clip;
-    const visual = clip.plugin !== "audio.basic";
-    const select = () => useEditor.getState().select(clipId);
-    const items = [
-      ...(visual
-        ? [
-            {
-              label: "Set as background",
-              keywords: "fill canvas full",
-              run: () => useEditor.getState().makeBackground(clipId),
-            },
-            {
-              label: "Size to canvas",
-              children: (
-                [
-                  ["Fit (contain)", "contain"],
-                  ["Fill (cover)", "cover"],
-                  ["Stretch", "stretch"],
-                  ["Actual size", "actual"],
-                ] as const
-              ).map(([label, mode]) => ({
-                label,
-                run: () => useEditor.getState().fitClipToCanvas(clipId, mode),
-              })),
-            },
-            {
-              label: "Crop handles",
-              shortcut: "C",
-              run: () => {
-                select();
-                useEditor.getState().toggleCropMode();
-              },
-            },
-          ]
-        : []),
-      {
-        label: "Cut at playhead",
-        shortcut: "S",
-        run: () => {
-          select();
-          useEditor.getState().splitSelected();
-        },
-      },
-      {
-        label: "Duplicate",
-        shortcut: "Ctrl/Cmd+D",
-        run: () => {
-          select();
-          useEditor.getState().duplicateSelected();
-        },
-      },
-      {
-        label: "Select all clips in track",
-        run: () => useEditor.getState().selectTrackClips(project.tracks[found.trackIndex]!.id),
-      },
-      {
-        label: "Delete",
-        shortcut: "Del",
-        danger: true,
-        run: () => {
-          select();
-          useEditor.getState().deleteSelected();
-        },
-      },
-    ];
-    setMenu({ x: e.clientX, y: e.clientY, items });
+    if (!st.project) return;
+    setMenu({ x: e.clientX, y: e.clientY, items: buildClipMenuItems(st.project, clipId) });
   }
 
   function startTrackDrag(index: number, e: React.PointerEvent<HTMLDivElement>): void {

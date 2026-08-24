@@ -3,6 +3,7 @@ import { useEditor } from "../store";
 import { renderer } from "../lib/render";
 import {
   applyGesture,
+  cornerCenter,
   createGesture,
   cursorFor,
   getGizmoState,
@@ -13,10 +14,15 @@ import {
   collectAlignTargets,
   snapMove,
   snapScaleToPeer,
+  snapSizeToPeers,
   type SnapMoveResult,
 } from "../lib/align";
+import { buildClipMenuItems } from "../lib/clipMenu";
+import ContextMenu, { type MenuState } from "./timeline/ClipContextMenu";
 
 const SNAP_PX = 8;
+/** Plugins whose props carry explicit width/height, so corners can free-resize. */
+const FREE_RESIZE = new Set(["image.basic", "video.basic", "shape.rect"]);
 
 interface Props {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -29,6 +35,20 @@ export default function StageView({ canvasRef }: Props) {
   const gesture = useRef<Gesture | null>(null);
   const hoverCursor = useRef<string>("default");
   const snapRef = useRef<SnapMoveResult | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+
+  function onContextMenu(e: React.MouseEvent<HTMLCanvasElement>): void {
+    e.preventDefault();
+    const st = useEditor.getState();
+    if (!st.project) return;
+    const p = toStage(e);
+    if (!p) return;
+    const hitId =
+      renderer.hitTest(st.project, st.time, p.x, p.y) ?? st.selectedClipId;
+    if (!hitId) return;
+    st.select(hitId);
+    setMenu({ x: e.clientX, y: e.clientY, items: buildClipMenuItems(st.project, hitId) });
+  }
 
   function toStage(e: { clientX: number; clientY: number }): { x: number; y: number } | null {
     const canvas = canvasRef.current;
@@ -116,6 +136,24 @@ export default function StageView({ canvasRef }: Props) {
         p.h * k
       );
     }
+
+    // Rotation hard-angle guide: dashed diameter through the element center.
+    if (snap.rotateGuide) {
+      const g = snap.rotateGuide;
+      const rad = (g.angleDeg * Math.PI) / 180;
+      const len = (Math.max(rect.width, rect.height) / k) * 0.75;
+      const cxp = g.cx * k;
+      const cyp = g.cy * k;
+      ctx.strokeStyle = "#f38ba8";
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(cxp - Math.cos(rad) * len * k, cyp - Math.sin(rad) * len * k);
+      ctx.lineTo(cxp + Math.cos(rad) * len * k, cyp + Math.sin(rad) * len * k);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = "11px ui-monospace, monospace";
+      ctx.fillText(`${Math.round(((g.angleDeg % 360) + 360) % 360)}°`, cxp + 8, cyp - 8);
+    }
   }
 
   function clearOverlay(): void {
@@ -140,7 +178,14 @@ export default function StageView({ canvasRef }: Props) {
       const handle = pickHandle(g, p, hitR, st.gizmoCropMode);
       if (handle) {
         st.pushHistory();
-        gesture.current = createGesture(handle.mode, handle.cropEdge, g, p);
+        const clip = st.project.tracks
+          .flatMap((t) => t.clips)
+          .find((c) => c.id === st.selectedClipId);
+        const mode =
+          handle.mode === "scale" && handle.corner !== undefined && clip && FREE_RESIZE.has(clip.plugin)
+            ? "corner"
+            : handle.mode;
+        gesture.current = createGesture(mode, handle.cropEdge, g, p, handle.corner);
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -195,7 +240,32 @@ export default function StageView({ canvasRef }: Props) {
 
     const patch = applyGesture(dg, p, e.shiftKey);
 
-    if (patch.transform && dg.mode === "move") {
+    if (dg.mode === "corner") {
+      const thr = SNAP_PX * (project.meta.width / canvas.getBoundingClientRect().width);
+      const targets = collectAlignTargets(renderer, project, st.time, clipId);
+      const raw = {
+        w: Number(patch.props?.width ?? dg.visual.w),
+        h: Number(patch.props?.height ?? dg.visual.h),
+      };
+      const snapped = snapSizeToPeers(raw.w, raw.h, targets, thr, !e.altKey);
+      const c = cornerCenter(dg, snapped.w, snapped.h);
+      patch.props = { width: Math.round(snapped.w), height: Math.round(snapped.h) };
+      patch.transform = { x: c.x, y: c.y, scale: 1 };
+      if (snapped.peer) {
+        const p = snapped.peer;
+        snapRef.current = {
+          x: 0,
+          y: 0,
+          guidesX: [],
+          guidesY: [],
+          spacing: null,
+          peerBox: { cx: p.cx, cy: p.cy, w: p.w, h: p.h },
+        };
+        drawOverlay();
+      } else if (snapRef.current) {
+        clearOverlay();
+      }
+    } else if (patch.transform && dg.mode === "move") {
       const thr = SNAP_PX * (project.meta.width / canvas.getBoundingClientRect().width);
       const targets = collectAlignTargets(renderer, project, st.time, clipId);
       const box = {
@@ -233,6 +303,27 @@ export default function StageView({ canvasRef }: Props) {
 
     if (patch.transform) st.updateTransform(clipId, patch.transform);
     if (patch.crop) st.updateCrop(clipId, patch.crop);
+    if (patch.props) st.updateClipProps(clipId, patch.props);
+
+    // Rotation hard-angle guide: draw a diameter line through the center.
+    if (dg.mode === "rotate" && patch.transform?.rotation !== undefined) {
+      const rot = patch.transform.rotation;
+      const isHard = Math.abs((rot % 90) / 90) < 1e-6;
+      if (isHard) {
+        snapRef.current = {
+          x: dg.center.x,
+          y: dg.center.y,
+          guidesX: [],
+          guidesY: [],
+          spacing: null,
+          peerBox: null,
+          rotateGuide: { cx: dg.center.x, cy: dg.center.y, angleDeg: rot },
+        };
+        drawOverlay();
+      } else if (snapRef.current) {
+        clearOverlay();
+      }
+    }
   }
 
   function onPointerUp(): void {
@@ -275,9 +366,11 @@ export default function StageView({ canvasRef }: Props) {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onLostPointerCapture={onPointerUp}
+          onContextMenu={onContextMenu}
         />
         <canvas className="stage-overlay" ref={overlayRef} />
       </div>
+      {menu && <ContextMenu state={menu} onClose={() => setMenu(null)} />}
     </div>
   );
 }
