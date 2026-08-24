@@ -15,6 +15,9 @@ import { AssetStore, type AnimatableTarget, type FrameContext } from "./types.js
 const TRANSFORM_PROPS = ["x", "y", "scale", "rotation", "opacity"] as const;
 type NumericTransformProp = (typeof TRANSFORM_PROPS)[number];
 
+/** Elements whose draw() consumes frame.cropWindow and paints only the visible window. */
+export const WINDOW_AWARE_ELEMENTS = new Set(["image.basic", "video.basic"]);
+
 export class Renderer {
   readonly assets = new AssetStore();
   private warnings = new Set<string>();
@@ -234,7 +237,29 @@ export class Renderer {
     }
 
     const crop = this.mergedCrop(clip);
-    if (crop.left > 0 || crop.right > 0 || crop.top > 0 || crop.bottom > 0) {
+    const isCropped = crop.left > 0 || crop.right > 0 || crop.top > 0 || crop.bottom > 0;
+    // Elements that render in window space paint only the visible sub-rect,
+    // so radius/rounded corners and animation pivots reference the cropped
+    // image rather than the original full frame.
+    const windowAware = WINDOW_AWARE_ELEMENTS.has(clip.plugin);
+    let cropWindow: FrameContext["cropWindow"] | undefined;
+    if (isCropped && windowAware) {
+      const fullBox = element.bounds ? element.bounds(props) : null;
+      if (fullBox && fullBox.w > 0 && fullBox.h > 0) {
+        cropWindow = {
+          u0: crop.left,
+          v0: crop.top,
+          cw: Math.max(1, fullBox.w - crop.left - crop.right),
+          ch: Math.max(1, fullBox.h - crop.top - crop.bottom),
+        };
+        // Shift the pivot from the full-frame center to the visible-window
+        // center (local source units — applied inside rotate/scale space).
+        ctx.translate(
+          (crop.left - crop.right) / 2,
+          (crop.top - crop.bottom) / 2
+        );
+      }
+    } else if (isCropped) {
       const fullBox = element.bounds ? element.bounds(props) : null;
       if (fullBox && fullBox.w > 0 && fullBox.h > 0) {
         const cw = Math.max(1, fullBox.w - crop.left - crop.right);
@@ -258,6 +283,7 @@ export class Renderer {
       clipDuration: clip.duration,
       assets: this.assets,
       playing,
+      cropWindow,
     };
 
     try {
@@ -332,9 +358,20 @@ export class Renderer {
       if (!size) continue;
 
       const tr = this.evaluateTransform(clip, localTime);
+      // Window-aware cropped elements pivot on the visible-window center.
+      let cx = tr.x;
+      let cy = tr.y;
+      if (WINDOW_AWARE_ELEMENTS.has(clip.plugin)) {
+        const crop = this.mergedCrop(clip);
+        const lx = (crop.left - crop.right) / 2;
+        const ly = (crop.top - crop.bottom) / 2;
+        const rad = (tr.rotation * Math.PI) / 180;
+        cx += (lx * Math.cos(rad) - ly * Math.sin(rad)) * tr.scale;
+        cy += (lx * Math.sin(rad) + ly * Math.cos(rad)) * tr.scale;
+      }
       const rad = (-tr.rotation * Math.PI) / 180;
-      const dx = x - tr.x;
-      const dy = y - tr.y;
+      const dx = x - cx;
+      const dy = y - cy;
       const lx = (dx * Math.cos(rad) - dy * Math.sin(rad)) / tr.scale;
       const ly = (dx * Math.sin(rad) + dy * Math.cos(rad)) / tr.scale;
 

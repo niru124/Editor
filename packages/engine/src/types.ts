@@ -20,6 +20,12 @@ export interface FrameContext {
   clipDuration: number;
   assets: AssetStore;
   playing: boolean;
+  /**
+   * Set when the active clip is cropped AND the element renders in window
+   * space: paint only this sub-rectangle of the source, sized cw×ch at the
+   * element origin. Source-rect (u0,v0,cw,ch) refers to the full bitmap.
+   */
+  cropWindow?: { u0: number; v0: number; cw: number; ch: number };
 }
 
 export interface ElementPlugin<P = any> {

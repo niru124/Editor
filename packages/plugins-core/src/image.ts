@@ -54,8 +54,11 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
     const { ctx, assets } = frame;
     const img = assets.getImage(props.assetId);
 
-    let w = props.width || (img?.naturalWidth ?? 1);
-    let h = props.height || (img?.naturalHeight ?? 1);
+    // Cropped? Paint only the visible window — radius and geometry then
+    // reference the cropped image, not the original full frame.
+    const win = frame.cropWindow;
+    let w = win ? win.cw : props.width || (img?.naturalWidth ?? 1);
+    let h = win ? win.ch : props.height || (img?.naturalHeight ?? 1);
 
     const ox = transform.anchor === "center" ? -w / 2 : 0;
     const oy = transform.anchor === "center" ? -h / 2 : 0;
@@ -68,7 +71,11 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
     }
 
     if (img && img.naturalWidth > 0) {
-      ctx.drawImage(img, 0, 0, w, h);
+      if (win) {
+        ctx.drawImage(img, win.u0, win.v0, win.cw, win.ch, 0, 0, w, h);
+      } else {
+        ctx.drawImage(img, 0, 0, w, h);
+      }
     } else {
       ctx.strokeStyle = "#f38ba8";
       ctx.lineWidth = 2;

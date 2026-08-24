@@ -62,8 +62,11 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
     const { ctx, assets, localTime } = frame;
     const video = assets.getVideo(props.assetId);
 
-    let w = props.width || video?.videoWidth || 640;
-    let h = props.height || video?.videoHeight || 360;
+    // Cropped? Paint only the visible window — radius and geometry then
+    // reference the cropped frame, not the original full source.
+    const win = frame.cropWindow;
+    let w = win ? win.cw : props.width || video?.videoWidth || 640;
+    let h = win ? win.ch : props.height || video?.videoHeight || 360;
 
     const ox = transform.anchor === "center" ? -w / 2 : 0;
     const oy = transform.anchor === "center" ? -h / 2 : 0;
@@ -113,7 +116,11 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
           }
         }
       }
-      ctx.drawImage(video, 0, 0, w, h);
+      if (win) {
+        ctx.drawImage(video, win.u0, win.v0, win.cw, win.ch, 0, 0, w, h);
+      } else {
+        ctx.drawImage(video, 0, 0, w, h);
+      }
     } else {
       ctx.strokeStyle = "#f38ba8";
       ctx.lineWidth = 2;
