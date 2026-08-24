@@ -1,0 +1,377 @@
+import type { ElementPlugin } from "@vedit/engine";
+
+/**
+ * Generic SVG shape element (`shape.svg`).
+ *
+ * Two sources:
+ * - `props.path` — a built-in path (viewBox 0 0 100 100, absolute M/L/Z
+ *   commands) traced natively on the canvas and filled with `props.fill`:
+ *   crisp at any scale, no rasterization, fully deterministic.
+ * - `props.svg` — raw SVG markup (user-imported), rasterized offscreen at 2×
+ *   via Blob→Image and blitted. Loading is async; the draw paints nothing for
+ *   that frame and the render loop picks the raster up on the next one.
+ *
+ * Custom colors for user SVGs live inside the markup — `props.fill` only
+ * applies to built-in paths.
+ */
+
+export interface SvgShapeProps {
+  /** Built-in path data (absolute M/L/C/Z, viewBox 0 0 100 100). */
+  path?: string;
+  /** Raw SVG markup for user-imported shapes. */
+  svg?: string;
+  /** Fill color. */
+  fill: string;
+  /** Border color; falls back to the fill color when unset. */
+  strokeColor?: string;
+  /** Border thickness in on-screen px (0 = no border). */
+  strokeWidth: number;
+  /** Stroke the outline only, no fill. */
+  strokeOnly: boolean;
+  width: number;
+  height: number;
+}
+
+export interface BuiltinShape {
+  id: string;
+  name: string;
+  path: string;
+}
+
+/**
+ * Rescale a path so its geometry exactly fills the 0–100 × 0–100 box (the
+ * freecut shapes invariant: path bounds ≡ declared size, so selection boxes
+ * hug the visible shape). Bézier control points transform affinely, so the
+ * same linear map applies to every coordinate pair.
+ */
+function normalizeShapePath(d: string): string {
+  const tokens = d.match(/[MLCZmlcz]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
+  if (!tokens) return d;
+  interface Cmd {
+    cmd: string;
+    nums: number[];
+  }
+  const cmds: Cmd[] = [];
+  let i = 0;
+  let cmd = "";
+  while (i < tokens.length) {
+    const token = tokens[i]!;
+    if (/^[A-Za-z]$/.test(token)) {
+      cmd = token.toUpperCase();
+      i++;
+      if (cmd === "Z") {
+        cmds.push({ cmd: "Z", nums: [] });
+        continue;
+      }
+    }
+    const take = cmd === "C" ? 6 : cmd === "M" || cmd === "L" ? 2 : 0;
+    if (take === 0) return d;
+    const nums: number[] = [];
+    for (let k = 0; k < take; k++) {
+      const v = Number(tokens[i++]);
+      if (!Number.isFinite(v)) return d;
+      nums.push(v);
+    }
+    cmds.push({ cmd, nums });
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const c of cmds) {
+    for (let k = 0; k < c.nums.length; k += 2) {
+      minX = Math.min(minX, c.nums[k]!);
+      maxX = Math.max(maxX, c.nums[k]!);
+      minY = Math.min(minY, c.nums[k + 1]!);
+      maxY = Math.max(maxY, c.nums[k + 1]!);
+    }
+  }
+  if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return d;
+  const sx = 100 / (maxX - minX);
+  const sy = 100 / (maxY - minY);
+  const fx = (v: number): number => Math.round((v - minX) * sx * 100) / 100;
+  const fy = (v: number): number => Math.round((v - minY) * sy * 100) / 100;
+  let out = "";
+  for (const c of cmds) {
+    if (c.cmd === "Z") {
+      out += "Z ";
+      continue;
+    }
+    out += `${c.cmd} `;
+    for (let k = 0; k < c.nums.length; k += 2) {
+      out += `${fx(c.nums[k]!)} ${fy(c.nums[k + 1]!)} `;
+    }
+  }
+  return out.trim();
+}
+
+const SHAPE_DEFS: BuiltinShape[] = [
+  { id: "triangle", name: "Triangle", path: "M50 5 L95 95 L5 95 Z" },
+  { id: "diamond", name: "Diamond", path: "M50 3 L97 50 L50 97 L3 50 Z" },
+  { id: "pentagon", name: "Pentagon", path: "M50 3 L97 38 L79 95 L21 95 L3 38 Z" },
+  { id: "hexagon", name: "Hexagon", path: "M25 5 L75 5 L98 50 L75 95 L25 95 L2 50 Z" },
+  {
+    id: "star",
+    name: "Star",
+    path: "M50 5 L61 38 L98 38 L68 59 L79 92 L50 71 L21 92 L32 59 L2 38 L39 38 Z",
+  },
+  {
+    id: "heart",
+    name: "Heart",
+    path: "M50 88 C20 62 5 45 5 28 C5 12 18 4 30 4 C39 4 46 9 50 17 C54 9 61 4 70 4 C82 4 95 12 95 28 C95 45 80 62 50 88 Z",
+  },
+  {
+    id: "arrow-right",
+    name: "Arrow",
+    path: "M5 38 L60 38 L60 15 L95 50 L60 85 L60 62 L5 62 Z",
+  },
+  {
+    id: "speech-bubble",
+    name: "Speech Bubble",
+    path: "M10 10 L90 10 L90 70 L45 70 L25 90 L25 70 L10 70 Z",
+  },
+  {
+    id: "cross",
+    name: "Cross",
+    path: "M40 5 L60 5 L60 40 L95 40 L95 60 L60 60 L60 95 L40 95 L40 60 L5 60 L5 40 L40 40 Z",
+  },
+  {
+    id: "burst",
+    name: "Burst",
+    path: "M50 2 L58 30 L85 15 L70 42 L98 50 L70 58 L85 85 L58 70 L50 98 L42 70 L15 85 L30 58 L2 50 L30 42 L15 15 L42 30 Z",
+  },
+];
+
+/** Built-in shape library, normalized so geometry fills the 100×100 box. */
+export const SVG_SHAPES: BuiltinShape[] = SHAPE_DEFS.map((s) => ({
+  ...s,
+  path: normalizeShapePath(s.path),
+}));
+
+function escapeAttr(value: string): string {
+  return value.replace(/"/g, "&quot;");
+}
+
+function buildPathMarkup(
+  path: string,
+  fill: string,
+  border?: { color: string; width: number; only: boolean }
+): string {
+  const only = !!border?.only;
+  const width = Math.max(0, border?.width ?? 0);
+  const hasStroke = only || width > 0;
+  const strokeColor = border?.color || fill;
+  const fillAttr = only ? "none" : fill;
+  const stroke = hasStroke
+    ? ` stroke="${escapeAttr(strokeColor)}" stroke-width="${only && width <= 0 ? 2 : width}" stroke-linejoin="round"`
+    : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="${path}" fill="${escapeAttr(fillAttr)}"${stroke}/></svg>`;
+}
+
+/** Ensure a user SVG's root tag carries explicit sizing for rasterization. */
+function ensureSized(markup: string): string {
+  if (!/<svg[^>]*>/i.test(markup)) return markup;
+  return markup.replace(/<svg([^>]*)>/i, (_m, attrs: string) => {
+    let next = attrs;
+    if (!/\swidth=/i.test(next)) next += ' width="100%"';
+    if (!/\sheight=/i.test(next)) next += ' height="100%"';
+    return `<svg${next}>`;
+  });
+}
+
+/**
+ * Trace absolute M/L/C/Z path data with native canvas commands (C = cubic
+ * Bézier → bezierCurveTo). Returns false for anything it can't represent
+ * (arcs, quadratics, relative commands) so the caller can fall back to
+ * rasterization.
+ */
+export function tracePath(ctx: CanvasRenderingContext2D, d: string): boolean {
+  // Reject any command letter outside the supported set outright — the
+  // tokenizer below skips non-matching characters, so unsupported commands
+  // (A/Q/S/T/H/V and relatives) must fail before tracing starts.
+  const letters = d.match(/[A-Za-z]/g) ?? [];
+  if (!letters.every((l) => /^[MLCZmlcz]$/.test(l))) return false;
+  const tokens = d.match(/[MLCZmlcz]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
+  if (!tokens) return false;
+  let i = 0;
+  let cmd = "";
+  ctx.beginPath();
+  while (i < tokens.length) {
+    const token = tokens[i]!;
+    if (/^[MLCZmlcz]$/.test(token)) {
+      cmd = token;
+      i++;
+      if (cmd === "Z" || cmd === "z") {
+        ctx.closePath();
+        continue;
+      }
+    }
+    if (cmd === "M" || cmd === "L") {
+      const x = Number(tokens[i++]);
+      const y = Number(tokens[i++]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+      if (cmd === "M") {
+        ctx.moveTo(x, y);
+        cmd = "L";
+      } else {
+        ctx.lineTo(x, y);
+      }
+    } else if (cmd === "C") {
+      const x1 = Number(tokens[i++]);
+      const y1 = Number(tokens[i++]);
+      const x2 = Number(tokens[i++]);
+      const y2 = Number(tokens[i++]);
+      const x = Number(tokens[i++]);
+      const y = Number(tokens[i++]);
+      if (
+        ![x1, y1, x2, y2, x, y].every((n) => Number.isFinite(n))
+      ) {
+        return false;
+      }
+      ctx.bezierCurveTo(x1, y1, x2, y2, x, y);
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+interface RasterEntry {
+  canvas: HTMLCanvasElement;
+  ready: boolean;
+}
+
+const rasterCache = new Map<string, RasterEntry>();
+const MAX_RASTER = 24;
+
+function ensureRaster(
+  key: string,
+  markup: string,
+  w: number,
+  h: number
+): RasterEntry | undefined {
+  const cached = rasterCache.get(key);
+  if (cached) return cached;
+  if (typeof Blob === "undefined" || typeof Image === "undefined" || typeof document === "undefined") {
+    return undefined;
+  }
+  try {
+    const scale = 2; // supersample so zooming stays crisp
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.ceil(w * scale));
+    canvas.height = Math.max(1, Math.ceil(h * scale));
+    const entry: RasterEntry = { canvas, ready: false };
+    rasterCache.set(key, entry);
+    if (rasterCache.size > MAX_RASTER) {
+      const oldest = rasterCache.keys().next().value;
+      if (oldest !== undefined && oldest !== key) rasterCache.delete(oldest);
+    }
+    const blob = new Blob([markup], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const nw = img.naturalWidth || canvas.width;
+        const nh = img.naturalHeight || canvas.height;
+        const s = Math.max(canvas.width / nw, canvas.height / nh);
+        ctx.drawImage(img, (canvas.width - nw * s) / 2, (canvas.height - nh * s) / 2, nw * s, nh * s);
+      }
+      entry.ready = true;
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      rasterCache.delete(key);
+    };
+    img.src = url;
+    return entry;
+  } catch {
+    rasterCache.delete(key);
+    return undefined;
+  }
+}
+
+export const shapeSvgPlugin: ElementPlugin<SvgShapeProps> = {
+  id: "shape.svg",
+  label: "Shape",
+  defaults: {
+    fill: "#cba6f7",
+    strokeWidth: 0,
+    strokeOnly: false,
+    width: 320,
+    height: 320,
+  },
+  bounds(props: SvgShapeProps): { w: number; h: number } {
+    return { w: Math.max(1, props.width), h: Math.max(1, props.height) };
+  },
+  draw(frame, props: SvgShapeProps, transform): void {
+    const { ctx } = frame;
+    const w = props.width;
+    const h = props.height;
+    if (!(w > 0 && h > 0)) return;
+    const x = transform.anchor === "center" ? -w / 2 : 0;
+    const y = transform.anchor === "center" ? -h / 2 : 0;
+
+    // Built-ins: native path trace, crisp and synchronous. Path space is
+    // 0–100 (normalized to fill the box) — scale to the props size so the
+    // geometry exactly spans width×height and selection boxes hug the shape.
+    if (props.path) {
+      if (tracePath(ctx, props.path)) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(w / 100, h / 100);
+        const sw = Math.max(0, props.strokeWidth ?? 0);
+        if (!props.strokeOnly) {
+          ctx.fillStyle = props.fill;
+          ctx.fill();
+        }
+        if (props.strokeOnly || sw > 0) {
+          // Thickness is authored in on-screen px at scale 1 — undo the
+          // viewBox→size scale via the geometric mean of the axes.
+          ctx.lineWidth = (sw > 0 ? sw : 2) * (100 / Math.sqrt(w * h));
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = props.strokeColor || props.fill;
+          ctx.stroke();
+        }
+        ctx.restore();
+        return;
+      }
+      // Unparseable path data — rasterize the markup instead.
+      const border = {
+        color: props.strokeColor || "",
+        width: props.strokeWidth ?? 0,
+        only: !!props.strokeOnly,
+      };
+      const entry = ensureRaster(
+        `path|${props.path}|${props.fill}|${border.color}|${border.width}|${border.only}|${Math.ceil(w)}x${Math.ceil(h)}`,
+        buildPathMarkup(props.path, props.fill, border),
+        w,
+        h
+      );
+      if (entry?.ready) ctx.drawImage(entry.canvas, x, y, w, h);
+      return;
+    }
+
+    // User SVG markup: async raster, painted once decoded.
+    if (props.svg) {
+      const markup = ensureSized(props.svg);
+      const entry = ensureRaster(
+        `svg|${markup.length}|${hashString(markup)}|${Math.ceil(w)}x${Math.ceil(h)}`,
+        markup,
+        w,
+        h
+      );
+      if (entry?.ready) ctx.drawImage(entry.canvas, x, y, w, h);
+    }
+  },
+};
+
+function hashString(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  }
+  return h;
+}

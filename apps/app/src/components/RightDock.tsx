@@ -398,6 +398,46 @@ function StyleSection({ clip }: { clip: Clip }) {
   const commitNum = (key: string) => (v: number) => update({ [key]: v });
   const id = clip.plugin;
 
+  if (id === "shape.svg") {
+    return (
+      <Section title="Shape">
+        <ColorField label="Fill" value={String(clip.props.fill ?? "#cba6f7")} onChange={(v) => update({ fill: v })} />
+        <ColorField
+          label="Border color"
+          value={String(clip.props.strokeColor ?? clip.props.fill ?? "#11111b")}
+          onChange={(v) => update({ strokeColor: v })}
+        />
+        <div className="grid-2">
+          <NumField
+            label="Border (px)"
+            value={Number(clip.props.strokeWidth ?? 0)}
+            min={0}
+            step={1}
+            onCommit={commitNum("strokeWidth")}
+          />
+          <div className="field">
+            <span>Outline</span>
+            <button
+              className={`seg-btn${clip.props.strokeOnly ? " active" : ""}`}
+              title="Stroke the outline only, no fill"
+              onClick={() => {
+                useEditor.getState().pushHistory();
+                update({ strokeOnly: !clip.props.strokeOnly });
+              }}
+            >
+              {clip.props.strokeOnly ? "Border only" : "Fill + border"}
+            </button>
+          </div>
+        </div>
+        <p className="dock-hint">Fill/border recolor built-in shapes; custom SVGs keep their own colors.</p>
+        <div className="grid-2">
+          <NumField label="Width" value={Number(clip.props.width ?? 0)} min={1} onCommit={commitNum("width")} />
+          <NumField label="Height" value={Number(clip.props.height ?? 0)} min={1} onCommit={commitNum("height")} />
+        </div>
+      </Section>
+    );
+  }
+
   if (id === "shape.rect") {
     return (
       <Section title="Rectangle">

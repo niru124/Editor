@@ -4,10 +4,18 @@ import { allAnimations } from "./animations.js";
 import { circlePlugin } from "./circle.js";
 import { imagePlugin } from "./image.js";
 import { rectPlugin } from "./rect.js";
+import { shapeSvgPlugin, SVG_SHAPES } from "./shapeSvg.js";
 import { textPlugin } from "./text.js";
 import { videoPlugin } from "./video.js";
 
 export { textPlugin, type TextProps } from "./text.js";
+export {
+  shapeSvgPlugin,
+  SVG_SHAPES,
+  tracePath,
+  type SvgShapeProps,
+  type BuiltinShape,
+} from "./shapeSvg.js";
 export {
   listTextAnimPresets,
   getTextAnimPreset,
@@ -51,6 +59,7 @@ export function registerCorePlugins(registry: Registry): void {
   registry.registerElement(textPlugin);
   registry.registerElement(rectPlugin);
   registry.registerElement(circlePlugin);
+  registry.registerElement(shapeSvgPlugin);
   registry.registerElement(imagePlugin);
   registry.registerElement(videoPlugin);
   registry.registerElement(audioPlugin);

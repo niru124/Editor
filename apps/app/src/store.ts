@@ -11,6 +11,13 @@ import {
   stylePropsFromClip,
   MAX_CUSTOM_STYLES,
 } from "./lib/customStyles";
+import {
+  loadCustomShapes,
+  makeCustomShape,
+  persistCustomShapes,
+  svgAspect,
+  type CustomShape,
+} from "./lib/customShapes";
 import type { PanelId } from "./components/IconRail";
 
 const MIN_DUR = 0.1;
@@ -101,6 +108,10 @@ export interface EditorState {
   setTextBuilderOpen: (v: boolean) => void;
   pluginsOpen: boolean;
   setPluginsOpen: (v: boolean) => void;
+  customShapes: CustomShape[];
+  addCustomShape: (name: string, svg: string) => boolean;
+  deleteCustomShape: (id: string) => void;
+  addShapeClip: (input: { name: string; props: Record<string, unknown> }) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -210,6 +221,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   storageId: null,
   gizmoCropMode: false,
   customStyles: loadCustomStyles(),
+  customShapes: loadCustomShapes(),
   textBuilderOpen: false,
   pluginsOpen: false,
 
@@ -772,6 +784,67 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const list = get().customStyles.filter((s) => s.id !== id);
     persistCustomStyles(list);
     set({ customStyles: list, rev: get().rev + 1 });
+  },
+
+  addCustomShape: (name, svg) => {
+    const shape = makeCustomShape(name, svg);
+    if (!shape) return false;
+    const list = [shape, ...get().customShapes].slice(0, 40);
+    persistCustomShapes(list);
+    set({ customShapes: list, rev: get().rev + 1 });
+    return true;
+  },
+
+  deleteCustomShape: (id) => {
+    const list = get().customShapes.filter((s) => s.id !== id);
+    persistCustomShapes(list);
+    set({ customShapes: list, rev: get().rev + 1 });
+  },
+
+  addShapeClip: (input) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const clip: Clip = {
+      id: rid("clip"),
+      name: input.name,
+      plugin: "shape.svg",
+      start,
+      duration: 4,
+      props: { ...input.props },
+      transform: {
+        x: p.meta.width / 2,
+        y: p.meta.height / 2,
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+        anchor: "center" as const,
+      },
+      animations: [],
+      keyframes: {},
+      crop: { ...DEFAULT_CROP },
+    };
+    // Same placement rule as styled text: last track when free, else a new one.
+    const last = p.tracks[p.tracks.length - 1];
+    const overlaps = (c: Clip): boolean =>
+      c.start < start + clip.duration && c.start + c.duration > start;
+    if (last && !last.clips.some(overlaps)) {
+      last.clips.push(clip);
+      last.clips.sort((a, b) => a.start - b.start);
+    } else {
+      p.tracks.push({
+        id: rid("track"),
+        name: `Shapes ${p.tracks.length + 1}`,
+        clips: [clip],
+      });
+    }
+    set({
+      selectedClipId: clip.id,
+      selectedClipIds: [clip.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
   },
 
   undo: () => {

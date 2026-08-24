@@ -10,6 +10,7 @@ import Timeline from "./components/timeline/Timeline";
 import HomeScreen from "./components/HomeScreen";
 import AnimationsPanel from "./components/animations/AnimationsPanel";
 import TextPanel from "./components/text/TextPanel";
+import ShapesPanel from "./components/shapes/ShapesPanel";
 import { attachCanvas, captureStageThumbnail, resizeCanvas, startLoop } from "./lib/render";
 import { importFiles } from "./lib/media";
 import { saveProjectToStorage } from "./lib/storage";
@@ -156,6 +157,7 @@ function LeftDock({ panel }: { panel: PanelId }) {
   if (panel === "media") return <MediaDock onClose={close} />;
   if (panel === "animations") return <AnimationsPanel onClose={close} />;
   if (panel === "text") return <TextPanel onClose={close} />;
+  if (panel === "shape") return <ShapesPanel onClose={close} />;
   return <PlaceholderPanel panel={panel} onClose={close} />;
 }
 
