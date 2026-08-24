@@ -10,9 +10,22 @@ const DESCRIPTIONS: Record<Exclude<PanelId, "media">, string> = {
   lottie: "Import .json/.lottie animations as timeline elements.",
 };
 
-export default function PlaceholderPanel({ panel }: { panel: Exclude<PanelId, "media"> }) {
+export default function PlaceholderPanel({
+  panel,
+  onClose,
+}: {
+  panel: Exclude<PanelId, "media">;
+  onClose?: () => void;
+}) {
   return (
     <aside className="placeholder-panel">
+      {onClose && (
+        <button className="dock-collapse ph-collapse" title="Hide panel" onClick={onClose}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d="M15 6l-6 6 6 6" />
+          </svg>
+        </button>
+      )}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" className="ph-icon">
         {panel === "lottie" ? (
           <path d="M13 3L5 13h5l-1 8 8-10h-5l1-8z" strokeLinejoin="round" />

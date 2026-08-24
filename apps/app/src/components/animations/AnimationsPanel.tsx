@@ -31,7 +31,7 @@ function stageCenter(): { x: number; y: number } | null {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
-export default function AnimationsPanel() {
+export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
   const selectedClipId = useEditor((s) => s.selectedClipId);
   const project = useEditor((s) => s.project);
   const rev = useEditor((s) => s.rev);
@@ -151,6 +151,13 @@ export default function AnimationsPanel() {
   if (!selectedClipId || !selectedClip) {
     return (
       <aside className="placeholder-panel">
+        {onClose && (
+          <button className="dock-collapse ph-collapse" title="Hide panel" onClick={onClose}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+          </button>
+        )}
         <h3>Animations</h3>
         <p>Select a clip in the timeline or preview to animate it.</p>
       </aside>
@@ -163,7 +170,16 @@ export default function AnimationsPanel() {
     <aside className="anim-panel">
       <div className="panel-head">
         <span>Animations</span>
-        {recording && <em className="rec-dot">REC {recordLeft.toFixed(1)}s</em>}
+        <span className="panel-head-actions">
+          {recording && <em className="rec-dot">REC {recordLeft.toFixed(1)}s</em>}
+          {onClose && (
+            <button className="dock-collapse" title="Hide panel" onClick={onClose}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                <path d="M15 6l-6 6 6 6" />
+              </svg>
+            </button>
+          )}
+        </span>
       </div>
 
       <div className="anim-scroll">

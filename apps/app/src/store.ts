@@ -23,6 +23,8 @@ export interface EditorState {
   future: Project[];
   activePanel: PanelId;
   setActivePanel: (id: PanelId) => void;
+  leftPanelOpen: boolean;
+  setLeftPanelOpen: (v: boolean) => void;
   rightDockOpen: boolean;
   setRightDockOpen: (v: boolean) => void;
   rightDockWidth: number;
@@ -161,6 +163,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   past: [],
   future: [],
   activePanel: "media",
+  leftPanelOpen: true,
   rightDockOpen: true,
   rightDockWidth: 320,
   screen: "home",
@@ -168,6 +171,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   gizmoCropMode: false,
 
   setActivePanel: (id) => set({ activePanel: id }),
+  setLeftPanelOpen: (v) => set({ leftPanelOpen: v }),
   setRightDockOpen: (v) => set({ rightDockOpen: v }),
   setRightDockWidth: (v) => set({ rightDockWidth: Math.round(Math.min(520, Math.max(240, v))) }),
   setScreen: (s) => set({ screen: s, playing: false }),

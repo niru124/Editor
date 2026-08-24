@@ -16,7 +16,7 @@ function dirGroupOf(file: FileWithPath): string | undefined {
   return parts.slice(0, -1).join("/");
 }
 
-export default function MediaDock() {
+export default function MediaDock({ onClose }: { onClose?: () => void }) {
   const project = useEditor((s) => s.project);
   const assets = useEditor((s) => s.project?.assets ?? NO_ASSETS);
   const thumbs = useEditor((s) => s.thumbs);
@@ -28,7 +28,6 @@ export default function MediaDock() {
   const removeGroup = useEditor((s) => s.removeGroup);
 
   const [width, setWidth] = useState(280);
-  const [collapsed, setCollapsed] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [query, setQuery] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
@@ -164,10 +163,7 @@ export default function MediaDock() {
 
   return (
     <>
-      <aside
-        className={`assets-panel${collapsed ? " collapsed" : ""}`}
-        style={{ width }}
-      >
+      <aside className="assets-panel" style={{ width }}>
         <div className="panel-head">
           <span>
             Media <em className="asset-count">{assets.length > 0 ? `(${assets.length})` : ""}</em>
@@ -182,9 +178,13 @@ export default function MediaDock() {
             <button title="New group" onClick={onNewGroup}>
               +
             </button>
-            <button title="Hide media panel" onClick={() => setCollapsed(true)}>
-              {"<"}
-            </button>
+            {onClose && (
+              <button className="dock-collapse" title="Hide panel" onClick={onClose}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                  <path d="M15 6l-6 6 6 6" />
+                </svg>
+              </button>
+            )}
           </span>
         </div>
 
@@ -274,12 +274,7 @@ export default function MediaDock() {
         />
       </aside>
 
-      {!collapsed && <div className="panel-resizer" onPointerDown={startResize} />}
-      {collapsed && (
-        <button id="btn-expand-panel" title="Show media panel" onClick={() => setCollapsed(false)}>
-          {">"}
-        </button>
-      )}
+      <div className="panel-resizer" onPointerDown={startResize} />
     </>
   );
 }

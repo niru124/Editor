@@ -2,6 +2,17 @@
 
 The Media tab lives in the left sidebar (first icon in the rail).
 
+## Panel show / hide
+
+All left panels (media, animations, placeholders) collapse the same way the
+right Properties dock does:
+
+- `‹` chevron in a panel's header hides it.
+- While hidden, a slim vertical strip next to the icon rail shows the current
+  panel's name; click it to bring the panel back.
+- The collapsed/expanded choice is shared across panels and survives switching
+  tabs in the rail.
+
 ## Importing
 
 | Method | How |

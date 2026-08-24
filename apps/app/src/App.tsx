@@ -3,7 +3,7 @@ import Topbar from "./components/Topbar";
 import MediaDock from "./components/MediaDock";
 import PlaceholderPanel from "./components/PlaceholderPanel";
 import CommandPalette from "./components/CommandPalette";
-import IconRail from "./components/IconRail";
+import IconRail, { LABELS, type PanelId } from "./components/IconRail";
 import StageView from "./components/StageView";
 import RightDock from "./components/RightDock";
 import Timeline from "./components/timeline/Timeline";
@@ -122,13 +122,7 @@ function EditorScreen() {
       <Topbar onOpenPalette={() => setPaletteOpen(true)} />
       <div className="middle">
         <IconRail active={panel} onSelect={(id) => useEditor.getState().setActivePanel(id)} />
-        {panel === "media" ? (
-          <MediaDock />
-        ) : panel === "animations" ? (
-          <AnimationsPanel />
-        ) : (
-          <PlaceholderPanel panel={panel} />
-        )}
+        <LeftDock panel={panel} />
         <StageView canvasRef={canvasRef} />
         <RightDock />
       </div>
@@ -139,6 +133,27 @@ function EditorScreen() {
 }
 
 let autosaveTimer: number | undefined;
+
+function LeftDock({ panel }: { panel: PanelId }) {
+  const open = useEditor((s) => s.leftPanelOpen);
+  const close = () => useEditor.getState().setLeftPanelOpen(false);
+  const openFn = () => useEditor.getState().setLeftPanelOpen(true);
+
+  if (!open) {
+    return (
+      <button className="dock-strip left-strip" title={`Show ${LABELS[panel]} panel`} onClick={openFn}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+        <span>{LABELS[panel]}</span>
+      </button>
+    );
+  }
+
+  if (panel === "media") return <MediaDock onClose={close} />;
+  if (panel === "animations") return <AnimationsPanel onClose={close} />;
+  return <PlaceholderPanel panel={panel} onClose={close} />;
+}
 
 export async function saveCurrent(): Promise<void> {
   const st = useEditor.getState();

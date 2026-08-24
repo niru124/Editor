@@ -43,6 +43,10 @@ One Zustand store (`apps/app/src/store.ts`):
 - `past` / `future` — undo/redo stacks of `structuredClone(project)` snapshots
   (max 40). Actions call `pushHistory()` before mutating.
 - `time`, `playing`, `selectedClipId`, `pxPerSec` — playback/UI state.
+- `selectedClipIds` — multi-selection (Ctrl/Cmd-click in the timeline, or the
+  `All` button on a track header); single-select collapses to one entry.
+- `activePanel` / `leftPanelOpen` / `rightDockOpen` — which left panel is
+  active and whether the left/right docks are expanded.
 
 Per-frame updates (`time`) flow through the store but only re-render small
 subscribed leaves (playhead, time label); the canvas reads state imperatively,

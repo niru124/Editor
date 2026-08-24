@@ -181,6 +181,7 @@ button:disabled {
 }
 
 .placeholder-panel {
+  position: relative;
   width: 260px;
   flex-shrink: 0;
   background: var(--mantle);
@@ -192,6 +193,12 @@ button:disabled {
   gap: 10px;
   padding: 24px;
   text-align: center;
+}
+
+.ph-collapse {
+  position: absolute;
+  top: 8px;
+  right: 8px;
 }
 
 .placeholder-panel .ph-icon {
@@ -232,10 +239,6 @@ button:disabled {
   border-right: 1px solid var(--border);
 }
 
-.assets-panel.collapsed {
-  display: none;
-}
-
 .panel-resizer {
   width: 6px;
   flex-shrink: 0;
@@ -246,14 +249,6 @@ button:disabled {
 
 .panel-resizer:hover {
   background: var(--accent);
-}
-
-#btn-expand-panel {
-  position: absolute;
-  left: 54px;
-  top: 60px;
-  z-index: 5;
-  padding: 4px 9px;
 }
 
 .panel-head {
@@ -274,6 +269,10 @@ button:disabled {
 .panel-head-actions button {
   padding: 3px 10px;
   font-size: 12px;
+}
+
+.panel-head-actions .dock-collapse {
+  padding: 2px;
 }
 
 .asset-count {
@@ -1678,6 +1677,11 @@ canvas#stage {
 .dock-strip:hover {
   color: var(--text);
   background: var(--surface0);
+}
+
+.dock-strip.left-strip {
+  border-left: none;
+  border-right: 1px solid var(--border);
 }
 
 .dock-scroll {
