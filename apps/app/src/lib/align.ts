@@ -21,6 +21,8 @@ export interface AlignTargets {
   ys: number[];
   /** Peer boxes for size matching. */
   sizes: { id: string; cx: number; cy: number; w: number; h: number }[];
+  /** Canvas bounds for gap-center fallbacks. */
+  bounds: { w: number; h: number };
 }
 
 export interface SnapMoveResult {
@@ -48,6 +50,7 @@ export function collectAlignTargets(
     xs: [0, W / 2, W],
     ys: [0, H / 2, H],
     sizes: [],
+    bounds: { w: W, h: H },
   };
   for (const { clip } of clipsAtTime(project, time)) {
     if (clip.id === excludeClipId || clip.plugin === "audio.basic") continue;
@@ -79,21 +82,27 @@ function nearest(values: number[], anchors: number[]): { delta: number; line: nu
   return best;
 }
 
-/** Equal-gap candidate between the two neighbouring peers on one axis. */
+/**
+ * Gap-center candidate on one axis: the point where the dragged element's
+ * center lands exactly in the middle of the leftover space between its two
+ * neighbouring peers. A missing neighbour falls back to the canvas edge, so
+ * a single element next to one peer still offers the gap's midpoint.
+ */
 function spacingCandidate(
   peers: AlignTargets["sizes"],
   box: Box,
-  axis: "x" | "y"
+  axis: "x" | "y",
+  boundLo: number,
+  boundHi: number
 ): { delta: number; lo: number; hi: number; mid: number } | null {
-  if (peers.length < 2) return null;
-  const pos = axis === "x" ? "cx" : "cy";
-  const half = axis === "x" ? box.w / 2 : box.h / 2;
+  if (peers.length < 1) return null;
   const c = axis === "x" ? box.cx : box.cy;
+  const half = axis === "x" ? box.w / 2 : box.h / 2;
 
   let lo: { v: number } | null = null; // nearest peer edge below
   let hi: { v: number } | null = null; // nearest peer edge above
   for (const p of peers) {
-    const pv = p[axis === "x" ? "cx" : "cy"];
+    const pv = axis === "x" ? p.cx : p.cy;
     const ph = axis === "x" ? p.w / 2 : p.h / 2;
     if (pv < c) {
       const edge = pv + ph;
@@ -103,7 +112,10 @@ function spacingCandidate(
       if (!hi || edge < hi.v) hi = { v: edge };
     }
   }
-  if (!lo || !hi) return null;
+  if (!lo && !hi) return null;
+  // Missing side falls back to the canvas bound (leftover-space centering).
+  lo ??= { v: boundLo };
+  hi ??= { v: boundHi };
   const gapL = c - half - lo.v;
   const gapR = hi.v - (c + half);
   if (gapL <= 0 || gapR <= 0) return null;
@@ -131,9 +143,9 @@ export function snapMove(
   const anchorsX = [box.cx - box.w / 2, box.cx, box.cx + box.w / 2];
   const anchorsY = [box.cy - box.h / 2, box.cy, box.cy + box.h / 2];
 
-  // Equal-spacing candidates compete with line snaps by distance.
-  const spacingX = spacingCandidate(targets.sizes, { ...box, cx: proposed.x }, "x");
-  const spacingY = spacingCandidate(targets.sizes, { ...box, cy: proposed.y }, "y");
+  // Gap-center candidates compete with line snaps by distance.
+  const spacingX = spacingCandidate(targets.sizes, { ...box, cx: proposed.x }, "x", 0, targets.bounds.w);
+  const spacingY = spacingCandidate(targets.sizes, { ...box, cy: proposed.y }, "y", 0, targets.bounds.h);
 
   const nx = nearest(targets.xs, anchorsX.map((a) => proposed.x + a - box.cx));
   const ny = nearest(targets.ys, anchorsY.map((a) => proposed.y + a - box.cy));
@@ -141,7 +153,7 @@ export function snapMove(
   if (spacingX && (!nx || Math.abs(spacingX.delta) < Math.abs(nx.delta))) {
     if (Math.abs(spacingX.delta) <= threshold * 1.5) {
       result.x = proposed.x + spacingX.delta;
-      result.guidesX = [spacingX.lo, spacingX.hi];
+      result.guidesX = [spacingX.lo, spacingX.mid, spacingX.hi];
       result.spacing = { axis: "x", lo: spacingX.lo, hi: spacingX.hi, mid: spacingX.mid };
     }
   } else if (nx && Math.abs(nx.delta) <= threshold) {
@@ -152,7 +164,7 @@ export function snapMove(
   if (spacingY && (!ny || Math.abs(spacingY.delta) < Math.abs(ny.delta))) {
     if (Math.abs(spacingY.delta) <= threshold * 1.5) {
       result.y = proposed.y + spacingY.delta;
-      result.guidesY = [spacingY.lo, spacingY.hi];
+      result.guidesY = [spacingY.lo, spacingY.mid, spacingY.hi];
       result.spacing = { axis: "y", lo: spacingY.lo, hi: spacingY.hi, mid: spacingY.mid };
     }
   } else if (ny && Math.abs(ny.delta) <= threshold) {
