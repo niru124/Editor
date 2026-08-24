@@ -1,8 +1,9 @@
 # Animations
 
-Animations attach to clips and stack in order (see the "Applied to clip" list).
+Animations attach to clips and stack in order (see the "Applied" list).
 Each entry has a `start` offset, `duration` and `easing`. The Animations panel
-(zap icon in the left rail) manages everything for the selected clip.
+(zap icon in the left rail) is always visible; with no clip selected the
+preset chips and batch apply still work for track / media / all scopes.
 
 ## Groups
 
@@ -18,21 +19,24 @@ Loop animations repeat their cycle for as long as the clip is active
 
 ## Batch apply
 
-The top of the Animations panel applies one preset to many clips in a single
-undoable step:
+The top of the Animations panel (always visible, even with no clip selected)
+applies one preset to many clips in a single undoable step:
 
 - **Animation** — dropdown of all registry presets, grouped Quick / In / Out /
   Loop (the internal `anim.custom` graph carrier is excluded).
-- **Scope** — `Selected` (the multi-selection), `Track` (pick a track),
-  `Videos & images`, or `All clips`.
+- **Scope** — `Selected` (the multi-selection), `Track` (defaults to the
+  selected clip's track; change it in the dropdown), `Videos & images`, or
+  `All clips`. The Apply button always shows how many clips the current scope
+  resolves to before you commit.
 - **Apply** — pushes one history entry, then sizes the preset per clip exactly
   like a single click would (`addPresetToClip`: loop length clamped to the
   clip, In/Quick at start 0, Out at the clip's end). Clips that already have
-  the chosen preset are skipped; the button label and the post-apply hint show
-  how many clips were affected.
+  the chosen preset are skipped; a hint confirms the count afterwards.
 
 Build a multi-selection with Ctrl/Cmd-click in the timeline or the `All`
-button on a track header.
+button on a track header. The "Applied" list at the bottom shows every clip in
+a multi-selection (name-labelled groups), so batch results are visible per
+clip — not just on the primary selection.
 
 ## Custom animations
 

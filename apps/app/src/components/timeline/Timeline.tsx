@@ -182,8 +182,12 @@ function ClipBlock({ clip }: { clip: Clip }) {
   function onDown(e: React.PointerEvent<HTMLDivElement>): void {
     e.stopPropagation();
     const st = useEditor.getState();
-    if (e.ctrlKey || e.metaKey) st.toggleClipSelect(clip.id);
-    else st.select(clip.id);
+    if (e.ctrlKey || e.metaKey) {
+      st.toggleClipSelect(clip.id);
+      return;
+    }
+    if (e.button !== 0) return;
+    st.select(clip.id);
     const handle = (e.target as HTMLElement).dataset.handle;
     const mode = handle === "l" ? "trimL" : handle === "r" ? "trimR" : "move";
     const rows = e.currentTarget.closest(".tl-rows");
@@ -336,6 +340,9 @@ function ClipBlock({ clip }: { clip: Clip }) {
       onPointerMove={onMove}
       onPointerUp={finish}
       onLostPointerCapture={finish}
+      onContextMenu={(e) => {
+        if (e.ctrlKey) e.preventDefault();
+      }}
     >
       {snapLine !== null && (
         <div className="tl-snap-guide" style={{ left: snapLine * px - clip.start * px }} />

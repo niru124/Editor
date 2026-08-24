@@ -33,6 +33,7 @@ function stageCenter(): { x: number; y: number } | null {
 
 export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
   const selectedClipId = useEditor((s) => s.selectedClipId);
+  const selectedIds = useEditor((s) => s.selectedClipIds);
   const project = useEditor((s) => s.project);
   const rev = useEditor((s) => s.rev);
   void rev;
@@ -44,9 +45,12 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
   const rafRef = useRef<number | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
 
+  const allClips = project?.tracks.flatMap((t) => t.clips) ?? [];
   const selectedClip = selectedClipId
-    ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selectedClipId)
+    ? allClips.find((c) => c.id === selectedClipId)
     : undefined;
+  const listedClips =
+    selectedIds.length > 1 ? allClips.filter((c) => selectedIds.includes(c.id)) : selectedClip ? [selectedClip] : [];
   const customAnims = project?.customAnims ?? [];
   const editing = customAnims.find((a) => a.id === editingDef) ?? null;
 
@@ -148,23 +152,7 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
     });
   }
 
-  if (!selectedClipId || !selectedClip) {
-    return (
-      <aside className="placeholder-panel">
-        {onClose && (
-          <button className="dock-collapse ph-collapse" title="Hide panel" onClick={onClose}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-              <path d="M15 6l-6 6 6 6" />
-            </svg>
-          </button>
-        )}
-        <h3>Animations</h3>
-        <p>Select a clip in the timeline or preview to animate it.</p>
-      </aside>
-    );
-  }
-
-  const clipDur = selectedClip.duration;
+  const clipDur = selectedClip?.duration ?? 0;
 
   return (
     <aside className="anim-panel">
@@ -210,7 +198,9 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
           <header className="group-title">Custom</header>
           <div className="anim-custom-actions">
             {!recording ? (
-              <button onClick={startRecording}>Record mouse move (3s)</button>
+              <button disabled={!selectedClipId} onClick={startRecording}>
+                Record mouse move (3s)
+              </button>
             ) : (
               <button className="rec-active" onClick={stopRecording}>
                 Stop ({recordLeft.toFixed(1)}s)
@@ -256,78 +246,93 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
         </section>
 
         <section className="anim-group">
-          <header className="group-title">Applied to clip</header>
-          {selectedClip.animations.length === 0 ? (
-            <p className="anim-empty">No animations on this clip yet.</p>
+          <header className="group-title">
+            {listedClips.length > 1 ? `Applied — ${listedClips.length} clips` : "Applied to clip"}
+          </header>
+          {listedClips.length === 0 ? (
+            <p className="anim-empty">Select a clip to see and edit its animations.</p>
           ) : (
-            <ul className="custom-list">
-              {selectedClip.animations.map((a) => {
-                const plugin = registry.getAnimation(a.plugin);
-                const amt = plugin?.amount;
-                const cur = Number(a.params?.[amt?.key ?? ""]);
-                const val = Number.isFinite(cur) ? cur : (plugin?.defaults as Record<string, number> | undefined)?.[amt?.key ?? ""];
-                return (
-                  <li key={a.id} className="custom-item anim-applied">
-                    <div className="custom-row">
-                      <span className="custom-name">{plugin?.label ?? a.plugin}</span>
-                      <span className="custom-meta">
-                        {a.start.toFixed(2)}s +{a.duration.toFixed(2)}s
-                      </span>
-                      <button
-                        title="Remove"
-                        onClick={() =>
-                          useEditor.getState().removeAnimationFromClip(selectedClipId!, a.id)
-                        }
-                      >
-                        ×
-                      </button>
-                    </div>
-                    {amt && (
-                      <label className="anim-amount">
-                        <span>
-                          {amt.label} <em>{fmtAmount(val ?? 0, amt)}</em>
-                        </span>
-                        <input
-                          type="range"
-                          min={amt.min}
-                          max={amt.max}
-                          step={amt.step}
-                          value={val ?? amt.min}
-                          onPointerDown={() => useEditor.getState().pushHistory()}
-                          onChange={(e) =>
-                            useEditor
-                              .getState()
-                              .updateClipAnimParam(selectedClipId!, a.id, amt.key, Number(e.target.value))
-                          }
-                        />
-                      </label>
-                    )}
-                    {!plugin?.loop && (
-                      <label className="anim-amount">
-                        <span>
-                          Length <em>{a.duration.toFixed(2)}s</em>
-                        </span>
-                        <input
-                          type="range"
-                          min={0.1}
-                          max={5}
-                          step={0.05}
-                          value={a.duration}
-                          onPointerDown={() => useEditor.getState().pushHistory()}
-                          onChange={(e) =>
-                            useEditor
-                              .getState()
-                              .updateClipAnimDuration(selectedClipId!, a.id, Number(e.target.value))
-                          }
-                        />
-                      </label>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            listedClips.map((clip) => (
+              <div key={clip.id} className="applied-clip">
+                {listedClips.length > 1 && (
+                  <p className="applied-clip-name">{clip.name ?? clip.plugin}</p>
+                )}
+                {clip.animations.length === 0 ? (
+                  <p className="anim-empty">No animations on this clip yet.</p>
+                ) : (
+                  <ul className="custom-list">
+                    {clip.animations.map((a) => {
+                      const plugin = registry.getAnimation(a.plugin);
+                      const amt = plugin?.amount;
+                      const cur = Number(a.params?.[amt?.key ?? ""]);
+                      const val = Number.isFinite(cur)
+                        ? cur
+                        : (plugin?.defaults as Record<string, number> | undefined)?.[amt?.key ?? ""];
+                      return (
+                        <li key={a.id} className="custom-item anim-applied">
+                          <div className="custom-row">
+                            <span className="custom-name">{plugin?.label ?? a.plugin}</span>
+                            <span className="custom-meta">
+                              {a.start.toFixed(2)}s +{a.duration.toFixed(2)}s
+                            </span>
+                            <button
+                              title="Remove"
+                              onClick={() =>
+                                useEditor.getState().removeAnimationFromClip(clip.id, a.id)
+                              }
+                            >
+                              ×
+                            </button>
+                          </div>
+                          {amt && (
+                            <label className="anim-amount">
+                              <span>
+                                {amt.label} <em>{fmtAmount(val ?? 0, amt)}</em>
+                              </span>
+                              <input
+                                type="range"
+                                min={amt.min}
+                                max={amt.max}
+                                step={amt.step}
+                                value={val ?? amt.min}
+                                onPointerDown={() => useEditor.getState().pushHistory()}
+                                onChange={(e) =>
+                                  useEditor
+                                    .getState()
+                                    .updateClipAnimParam(clip.id, a.id, amt.key, Number(e.target.value))
+                                }
+                              />
+                            </label>
+                          )}
+                          {!plugin?.loop && (
+                            <label className="anim-amount">
+                              <span>
+                                Length <em>{a.duration.toFixed(2)}s</em>
+                              </span>
+                              <input
+                                type="range"
+                                min={0.1}
+                                max={5}
+                                step={0.05}
+                                value={a.duration}
+                                onPointerDown={() => useEditor.getState().pushHistory()}
+                                onChange={(e) =>
+                                  useEditor
+                                    .getState()
+                                    .updateClipAnimDuration(clip.id, a.id, Number(e.target.value))
+                                }
+                              />
+                            </label>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            ))
           )}
-          <p className="anim-hint">Clip length: {clipDur.toFixed(2)}s</p>
+          {selectedClip && <p className="anim-hint">Clip length: {clipDur.toFixed(2)}s</p>}
         </section>
       </div>
     </aside>
@@ -336,7 +341,10 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
 
 function BatchSection() {
   const project = useEditor((s) => s.project);
+  const rev = useEditor((s) => s.rev);
+  void rev;
   const selectedIds = useEditor((s) => s.selectedClipIds);
+  const selectedClipId = useEditor((s) => s.selectedClipId);
   const [pluginId, setPluginId] = useState(() => registry.listAnimations().find((a) => a.group === "quick")?.id ?? "");
   const [scope, setScope] = useState<BatchScope>("selected");
   const [trackId, setTrackId] = useState<string>("");
@@ -349,13 +357,22 @@ function BatchSection() {
   }, [lastCount]);
 
   const tracks = project?.tracks ?? [];
-  const effectiveTrack = tracks.some((t) => t.id === trackId) ? trackId : (tracks[0]?.id ?? "");
+  const selectedTrack = selectedClipId
+    ? tracks.find((t) => t.clips.some((c) => c.id === selectedClipId))
+    : undefined;
+  const effectiveTrack =
+    trackId && tracks.some((t) => t.id === trackId)
+      ? trackId
+      : (selectedTrack?.id ?? tracks[0]?.id ?? "");
 
-  const pending = project
-    ? resolveBatchScope(project, scope, { trackId: effectiveTrack, selectedIds }).filter(
-        (c) => !c.animations.some((a) => a.plugin === pluginId)
-      ).length
-    : 0;
+  function scopeTargets(source: typeof project, ids: string[]): number {
+    if (!source) return 0;
+    return resolveBatchScope(source, scope, { trackId: effectiveTrack, selectedIds: ids }).filter(
+      (c) => !c.animations.some((a) => a.plugin === pluginId)
+    ).length;
+  }
+
+  const pending = scopeTargets(project, selectedIds);
 
   function apply(): void {
     const st = useEditor.getState();
