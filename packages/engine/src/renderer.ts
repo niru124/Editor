@@ -16,7 +16,7 @@ const TRANSFORM_PROPS = ["x", "y", "scale", "rotation", "opacity"] as const;
 type NumericTransformProp = (typeof TRANSFORM_PROPS)[number];
 
 /** Elements whose draw() consumes frame.cropWindow and paints only the visible window. */
-export const WINDOW_AWARE_ELEMENTS = new Set(["image.basic", "video.basic"]);
+export const WINDOW_AWARE_ELEMENTS = new Set(["image.basic", "video.basic", "shape.svg"]);
 
 export class Renderer {
   readonly assets = new AssetStore();

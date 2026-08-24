@@ -31,6 +31,11 @@ Shapes resize exactly like images/videos: corner handles are ratio-locked
 (Shift = free distortion), edge handles stretch one axis, and the opposite
 side stays anchored (`shape.svg` is in the stage's FREE_RESIZE set).
 
+Cropping is window-aware like images/videos too (`shape.svg` is in
+`WINDOW_AWARE_ELEMENTS`): the visible window repaints at the element origin,
+the pivot moves to the window center, and crop handles travel with the
+content — borders and geometry reference the cropped frame.
+
 Border controls work on **every** shape: native paths stroke natively, and
 markup shapes (stock SVGs + imports) get a `<style>` override injected into
 the markup before rasterization (`stroke` / `stroke-width` / `fill: none`

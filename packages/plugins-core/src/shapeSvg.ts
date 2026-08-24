@@ -1,4 +1,4 @@
-import type { ElementPlugin } from "@vedit/engine";
+import type { ElementPlugin, FrameContext } from "@vedit/engine";
 import { STOCK_SVGS } from "./stockSvgs.js";
 
 /**
@@ -279,6 +279,28 @@ interface RasterEntry {
   ready: boolean;
 }
 
+/** Blit a full-shape raster, honoring the visible crop window (props space). */
+function blitRaster(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  fullW: number,
+  fullH: number,
+  win: FrameContext["cropWindow"],
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): void {
+  if (win) {
+    // Raster pixels are 2× props size — rescale the source rect.
+    const kx = canvas.width / fullW;
+    const ky = canvas.height / fullH;
+    ctx.drawImage(canvas, win.u0 * kx, win.v0 * ky, win.cw * kx, win.ch * ky, x, y, w, h);
+  } else {
+    ctx.drawImage(canvas, x, y, w, h);
+  }
+}
+
 const rasterCache = new Map<string, RasterEntry>();
 const MAX_RASTER = 24;
 
@@ -348,9 +370,16 @@ export const shapeSvgPlugin: ElementPlugin<SvgShapeProps> = {
   },
   draw(frame, props: SvgShapeProps, transform): void {
     const { ctx } = frame;
-    const w = props.width;
-    const h = props.height;
-    if (!(w > 0 && h > 0)) return;
+    const fullW = props.width;
+    const fullH = props.height;
+    if (!(fullW > 0 && fullH > 0)) return;
+
+    // Cropped? Paint only the visible window at element origin (image.ts
+    // convention): geometry, borders and pivots then reference the cropped
+    // frame, and crop handles move together with the content.
+    const win = frame.cropWindow;
+    const w = win ? win.cw : fullW;
+    const h = win ? win.ch : fullH;
     const x = transform.anchor === "center" ? -w / 2 : 0;
     const y = transform.anchor === "center" ? -h / 2 : 0;
 
@@ -361,7 +390,13 @@ export const shapeSvgPlugin: ElementPlugin<SvgShapeProps> = {
       if (tracePath(ctx, props.path)) {
         ctx.save();
         ctx.translate(x, y);
-        ctx.scale(w / 100, h / 100);
+        if (win) {
+          ctx.beginPath();
+          ctx.rect(0, 0, w, h);
+          ctx.clip();
+          ctx.translate(-win.u0, -win.v0);
+        }
+        ctx.scale(fullW / 100, fullH / 100);
         const sw = Math.max(0, props.strokeWidth ?? 0);
         if (!props.strokeOnly) {
           ctx.fillStyle = props.fill;
@@ -370,7 +405,7 @@ export const shapeSvgPlugin: ElementPlugin<SvgShapeProps> = {
         if (props.strokeOnly || sw > 0) {
           // Thickness is authored in on-screen px at scale 1 — undo the
           // viewBox→size scale via the geometric mean of the axes.
-          ctx.lineWidth = (sw > 0 ? sw : 2) * (100 / Math.sqrt(w * h));
+          ctx.lineWidth = (sw > 0 ? sw : 2) * (100 / Math.sqrt(fullW * fullH));
           ctx.lineJoin = "round";
           ctx.strokeStyle = props.strokeColor || props.fill;
           ctx.stroke();
@@ -385,12 +420,12 @@ export const shapeSvgPlugin: ElementPlugin<SvgShapeProps> = {
         only: !!props.strokeOnly,
       };
       const entry = ensureRaster(
-        `path|${props.path}|${props.fill}|${border.color}|${border.width}|${border.only}|${Math.ceil(w)}x${Math.ceil(h)}`,
+        `path|${props.path}|${props.fill}|${border.color}|${border.width}|${border.only}|${Math.ceil(fullW)}x${Math.ceil(fullH)}`,
         buildPathMarkup(props.path, props.fill, border),
-        w,
-        h
+        fullW,
+        fullH
       );
-      if (entry?.ready) ctx.drawImage(entry.canvas, x, y, w, h);
+      if (entry?.ready) blitRaster(ctx, entry.canvas, fullW, fullH, win, x, y, w, h);
       return;
     }
 
@@ -411,12 +446,12 @@ export const shapeSvgPlugin: ElementPlugin<SvgShapeProps> = {
         borderActive ? injectSvgBorder(props.svg, border) : props.svg
       );
       const entry = ensureRaster(
-        `svg|${effective.length}|${hashString(effective)}|${Math.ceil(w)}x${Math.ceil(h)}`,
+        `svg|${effective.length}|${hashString(effective)}|${Math.ceil(fullW)}x${Math.ceil(fullH)}`,
         effective,
-        w,
-        h
+        fullW,
+        fullH
       );
-      if (entry?.ready) ctx.drawImage(entry.canvas, x, y, w, h);
+      if (entry?.ready) blitRaster(ctx, entry.canvas, fullW, fullH, win, x, y, w, h);
     }
   },
 };
