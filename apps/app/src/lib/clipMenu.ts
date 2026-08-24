@@ -47,6 +47,20 @@ export function buildClipMenuItems(project: Project, clipId: string): MenuItem[]
               st().toggleCropMode();
             },
           },
+          {
+            label: "Flip horizontal",
+            run: (): void => {
+              select();
+              st().toggleFlip(clipId, "x");
+            },
+          },
+          {
+            label: "Flip vertical",
+            run: (): void => {
+              select();
+              st().toggleFlip(clipId, "y");
+            },
+          },
         ]
       : []),
     {

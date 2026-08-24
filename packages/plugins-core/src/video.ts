@@ -8,6 +8,32 @@ export interface VideoProps {
   sourceIn?: number;
   /** Playback rate multiplier (1 = normal). */
   speed?: number;
+  /** Corner radius in px for rounded-corner clipping. */
+  radius?: number;
+}
+
+function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const rr = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+  if (rr <= 0) {
+    ctx.rect(0, 0, w, h);
+    return;
+  }
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(0, 0, w, h, rr);
+  } else {
+    ctx.moveTo(rr, 0);
+    ctx.arcTo(w, 0, w, h, rr);
+    ctx.arcTo(w, h, 0, h, rr);
+    ctx.arcTo(0, h, 0, 0, rr);
+    ctx.arcTo(0, 0, w, 0, rr);
+    ctx.closePath();
+  }
 }
 
 export const videoPlugin: ElementPlugin<VideoProps> = {
@@ -19,6 +45,7 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
     height: 0,
     sourceIn: 0,
     speed: 1,
+    radius: 0,
   },
   fields: [
     { key: "assetId", label: "Asset id", type: "string" },
@@ -26,6 +53,7 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
     { key: "height", label: "Height", type: "number", min: 0 },
     { key: "sourceIn", label: "Source in (s)", type: "number", min: 0 },
     { key: "speed", label: "Speed", type: "number", min: 0.25, step: 0.05 },
+    { key: "radius", label: "Radius", type: "number", min: 0 },
   ],
   bounds(props: VideoProps): { w: number; h: number } {
     return { w: props.width, h: props.height };
@@ -42,6 +70,10 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
 
     ctx.save();
     ctx.translate(ox, oy);
+    if ((props.radius ?? 0) > 0) {
+      traceRoundedRect(ctx, w, h, props.radius ?? 0);
+      ctx.clip();
+    }
 
     if (video && video.readyState >= 2) {
       const dur = Number.isFinite(video.duration) ? video.duration : 0;

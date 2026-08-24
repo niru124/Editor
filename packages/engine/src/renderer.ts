@@ -203,8 +203,11 @@ export class Renderer {
     if (transform.rotation !== 0) {
       ctx.rotate((transform.rotation * Math.PI) / 180);
     }
-    if (transform.scale !== 1) {
-      ctx.scale(transform.scale, transform.scale);
+    if (transform.scale !== 1 || transform.flipX || transform.flipY) {
+      ctx.scale(
+        transform.scale * (transform.flipX ? -1 : 1),
+        transform.scale * (transform.flipY ? -1 : 1)
+      );
     }
 
     const crop = this.mergedCrop(clip);

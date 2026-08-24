@@ -4,6 +4,32 @@ export interface ImageProps {
   assetId: string;
   width: number;
   height: number;
+  /** Corner radius in px for rounded-corner clipping. */
+  radius?: number;
+}
+
+function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const rr = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+  if (rr <= 0) {
+    ctx.rect(0, 0, w, h);
+    return;
+  }
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(0, 0, w, h, rr);
+  } else {
+    ctx.moveTo(rr, 0);
+    ctx.arcTo(w, 0, w, h, rr);
+    ctx.arcTo(w, h, 0, h, rr);
+    ctx.arcTo(0, h, 0, 0, rr);
+    ctx.arcTo(0, 0, w, 0, rr);
+    ctx.closePath();
+  }
 }
 
 export const imagePlugin: ElementPlugin<ImageProps> = {
@@ -13,11 +39,13 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
     assetId: "",
     width: 400,
     height: 300,
+    radius: 0,
   },
   fields: [
     { key: "assetId", label: "Asset id", type: "string" },
     { key: "width", label: "Width", type: "number", min: 1 },
     { key: "height", label: "Height", type: "number", min: 1 },
+    { key: "radius", label: "Radius", type: "number", min: 0 },
   ],
   bounds(props: ImageProps): { w: number; h: number } {
     return { w: props.width, h: props.height };
@@ -34,6 +62,10 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
 
     ctx.save();
     ctx.translate(ox, oy);
+    if ((props.radius ?? 0) > 0) {
+      traceRoundedRect(ctx, w, h, props.radius ?? 0);
+      ctx.clip();
+    }
 
     if (img && img.naturalWidth > 0) {
       ctx.drawImage(img, 0, 0, w, h);

@@ -12,6 +12,8 @@ export const TransformSchema = z.object({
   rotation: z.number().default(0),
   opacity: z.number().min(0).max(1).default(1),
   anchor: AnchorSchema.default("center"),
+  flipX: z.boolean().optional(),
+  flipY: z.boolean().optional(),
 });
 
 export const DEFAULT_TRANSFORM: Transform = {

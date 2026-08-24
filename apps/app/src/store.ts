@@ -81,6 +81,8 @@ export interface EditorState {
   ) => void;
   makeBackground: (clipId: string) => void;
   addAssetAsBackground: (asset: Asset) => void;
+  toggleFlip: (clipId: string, axis: "x" | "y") => void;
+  rotateClip90: (clipId: string, dir: 1 | -1) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -624,6 +626,28 @@ export const useEditor = create<EditorState>()((set, get) => ({
       duration: projectDuration(p),
       rev: get().rev + 1,
     });
+  },
+
+  toggleFlip: (clipId, axis) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    const key = axis === "x" ? "flipX" : "flipY";
+    found.clip.transform[key] = !found.clip.transform[key];
+    set({ rev: get().rev + 1 });
+  },
+
+  rotateClip90: (clipId, dir) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    const t = found.clip.transform;
+    t.rotation = Math.round(t.rotation / 90) * 90 + dir * 90;
+    set({ rev: get().rev + 1 });
   },
 
   undo: () => {

@@ -247,6 +247,38 @@ function ClipInspector() {
               }
             />
           </label>
+          <div className="grid-2">
+            <button
+              className={`seg-btn${tr.flipX ? " active" : ""}`}
+              title="Flip horizontally"
+              onClick={() => useEditor.getState().toggleFlip(clip.id, "x")}
+            >
+              Flip H
+            </button>
+            <button
+              className={`seg-btn${tr.flipY ? " active" : ""}`}
+              title="Flip vertically"
+              onClick={() => useEditor.getState().toggleFlip(clip.id, "y")}
+            >
+              Flip V
+            </button>
+          </div>
+          <div className="grid-2">
+            <button
+              className="seg-btn"
+              title="Rotate 90° counter-clockwise"
+              onClick={() => useEditor.getState().rotateClip90(clip.id, -1)}
+            >
+              ↺ 90°
+            </button>
+            <button
+              className="seg-btn"
+              title="Rotate 90° clockwise"
+              onClick={() => useEditor.getState().rotateClip90(clip.id, 1)}
+            >
+              ↻ 90°
+            </button>
+          </div>
         </Section>
       )}
 
@@ -321,8 +353,29 @@ function StyleSection({ clip }: { clip: Clip }) {
   }
 
   if (id === "image.basic" || id === "video.basic") {
+    const w = Number(clip.props.width ?? 0);
+    const h = Number(clip.props.height ?? 0);
+    const radiusMax = Math.max(8, Math.floor(Math.min(w, h) / 2));
     return (
       <Section title={id === "image.basic" ? "Image" : "Video"}>
+        <RangeField
+          label="Radius"
+          value={Number(clip.props.radius ?? 0)}
+          min={0}
+          max={radiusMax}
+          step={1}
+          format={(v) => `${Math.round(v)}px`}
+          onCommit={(v) => update({ radius: v })}
+        />
+        <div className="grid-2">
+          <NumField
+            label="Radius px"
+            value={Number(clip.props.radius ?? 0)}
+            min={0}
+            step={2}
+            onCommit={(v) => update({ radius: Math.max(0, v) })}
+          />
+        </div>
         {id === "video.basic" && (
           <>
             <RangeField
