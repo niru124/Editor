@@ -375,13 +375,26 @@ function BatchSection() {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [scope, setScope] = useState<BatchScope>("selected");
   const [trackId, setTrackId] = useState<string>("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [lastCount, setLastCount] = useState<number | null>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (lastCount === null) return;
     const t = window.setTimeout(() => setLastCount(null), 2600);
     return () => window.clearTimeout(t);
   }, [lastCount]);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onDown = (e: PointerEvent): void => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [pickerOpen]);
 
   function togglePicked(id: string): void {
     setPicked((prev) => {
@@ -433,33 +446,58 @@ function BatchSection() {
       }
     }
     setLastCount(n);
+    setPicked(new Set());
   }
+
+  const pickedLabels = registry
+    .listAnimations()
+    .filter((a) => picked.has(a.id))
+    .map((a) => a.label);
 
   return (
     <section className="anim-group batch-section">
       <header className="group-title">Batch apply</header>
-      <div className="batch-presets">
-        {GROUPS.map((g) => {
-          const anims = registry.listAnimations().filter((a) => a.group === g.id);
-          if (anims.length === 0) return null;
-          return (
-            <div key={g.id} className="batch-preset-group">
-              <span className="batch-preset-label">{g.label}</span>
-              <div className="anim-grid">
-                {anims.map((a) => (
-                  <button
-                    key={a.id}
-                    title={picked.has(a.id) ? "Remove from batch" : "Add to batch"}
-                    className={`anim-chip${picked.has(a.id) ? " picked" : ""}`}
-                    onClick={() => togglePicked(a.id)}
-                  >
-                    {a.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+      <div className="batch-dropdown" ref={pickerRef}>
+        <button
+          className={`batch-dropdown-btn${picked.size > 0 ? " active" : ""}`}
+          onClick={() => setPickerOpen((v) => !v)}
+        >
+          <span>
+            {picked.size === 0
+              ? "Pick animations…"
+              : picked.size <= 2
+                ? pickedLabels.join(", ")
+                : `${picked.size} presets picked`}
+          </span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d={pickerOpen ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} />
+          </svg>
+        </button>
+        {pickerOpen && (
+          <div className="batch-popover">
+            {GROUPS.map((g) => {
+              const anims = registry.listAnimations().filter((a) => a.group === g.id);
+              if (anims.length === 0) return null;
+              return (
+                <div key={g.id} className="batch-preset-group">
+                  <span className="batch-preset-label">{g.label}</span>
+                  <div className="anim-grid">
+                    {anims.map((a) => (
+                      <button
+                        key={a.id}
+                        title={picked.has(a.id) ? "Remove from batch" : "Add to batch"}
+                        className={`anim-chip${picked.has(a.id) ? " picked" : ""}`}
+                        onClick={() => togglePicked(a.id)}
+                      >
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
       <div className="batch-scopes">
         {BATCH_SCOPES.map((s) => (

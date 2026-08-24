@@ -49,3 +49,29 @@ function loop(ts: number): void {
 export function startLoop(): void {
   requestAnimationFrame(loop);
 }
+
+/** Grabs a downscaled JPEG snapshot of the stage for the recent-projects list. */
+export function captureStageThumbnail(maxW = 480): Promise<Blob | undefined> {
+  return new Promise((resolve) => {
+    const src = document.getElementById("stage") as HTMLCanvasElement | null;
+    if (!src || src.width === 0 || src.height === 0) {
+      resolve(undefined);
+      return;
+    }
+    const scale = Math.min(1, maxW / src.width);
+    const out = document.createElement("canvas");
+    out.width = Math.max(1, Math.round(src.width * scale));
+    out.height = Math.max(1, Math.round(src.height * scale));
+    const ctx = out.getContext("2d");
+    if (!ctx) {
+      resolve(undefined);
+      return;
+    }
+    ctx.drawImage(src, 0, 0, out.width, out.height);
+    out.toBlob(
+      (blob) => resolve(blob ?? undefined),
+      "image/jpeg",
+      0.7
+    );
+  });
+}

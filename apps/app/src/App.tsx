@@ -9,7 +9,7 @@ import RightDock from "./components/RightDock";
 import Timeline from "./components/timeline/Timeline";
 import HomeScreen from "./components/HomeScreen";
 import AnimationsPanel from "./components/animations/AnimationsPanel";
-import { attachCanvas, resizeCanvas, startLoop } from "./lib/render";
+import { attachCanvas, captureStageThumbnail, resizeCanvas, startLoop } from "./lib/render";
 import { importFiles } from "./lib/media";
 import { saveProjectToStorage } from "./lib/storage";
 import { useEditor } from "./store";
@@ -53,7 +53,9 @@ function EditorScreen() {
       autosaveTimer = window.setTimeout(() => {
         const cur = useEditor.getState();
         if (cur.project && cur.storageId === id) {
-          saveProjectToStorage(cur.project, id);
+          void captureStageThumbnail().then((thumb) =>
+            saveProjectToStorage(cur.project!, id, thumb)
+          );
         }
       }, 800);
     });
@@ -159,7 +161,8 @@ export async function saveCurrent(): Promise<void> {
   const st = useEditor.getState();
   if (!st.project) return;
   const id = st.storageId ?? `proj_${Math.random().toString(36).slice(2, 9)}`;
-  if (saveProjectToStorage(st.project, id)) {
+  const thumb = await captureStageThumbnail();
+  if (await saveProjectToStorage(st.project, id, thumb)) {
     st.markStored(id);
   }
   const { saveProjectFile } = await import("./lib/dialogs");

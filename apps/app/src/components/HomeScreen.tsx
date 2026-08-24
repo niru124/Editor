@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ProjectInput } from "@vedit/schema";
 import { parseProject } from "@vedit/schema";
 import { renderer } from "../lib/render";
@@ -6,6 +6,7 @@ import { loadDemoProject, loadProjectFile } from "../lib/media";
 import {
   deleteProjectFromStorage,
   formatRelative,
+  getProjectThumbnail,
   listProjects,
   loadProjectFromStorage,
   type StoredProjectMeta,
@@ -30,10 +31,34 @@ export default function HomeScreen() {
   const [name, setName] = useState("untitled");
   const [presetIdx, setPresetIdx] = useState(0);
   const [fps, setFps] = useState(30);
-  const [recents, setRecents] = useState<StoredProjectMeta[]>(() => listProjects());
+  const [recents, setRecents] = useState<StoredProjectMeta[]>([]);
+  const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void listProjects().then(async (metas) => {
+      if (cancelled) return;
+      setRecents(metas);
+      const urls: Record<string, string> = {};
+      for (const meta of metas) {
+        const blob = await getProjectThumbnail(meta.id);
+        if (blob && !cancelled) urls[meta.id] = URL.createObjectURL(blob);
+      }
+      if (!cancelled) setThumbUrls(urls);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function refreshRecents(): void {
-    setRecents(listProjects());
+    void listProjects().then((metas) => {
+      setRecents(metas);
+      setThumbUrls((prev) => {
+        for (const url of Object.values(prev)) URL.revokeObjectURL(url);
+        return {};
+      });
+    });
   }
 
   async function create(): Promise<void> {
@@ -58,7 +83,7 @@ export default function HomeScreen() {
   }
 
   async function openRecent(id: string): Promise<void> {
-    const project = loadProjectFromStorage(id);
+    const project = await loadProjectFromStorage(id);
     if (!project) {
       alert("Could not open this project (missing or corrupted).");
       deleteProjectFromStorage(id);
@@ -172,9 +197,13 @@ export default function HomeScreen() {
             {recents.map((r) => (
               <div key={r.id} className="recent-card" onClick={() => void openRecent(r.id)}>
                 <div className="recent-thumb">
-                  <span>
-                    {r.width}×{r.height}
-                  </span>
+                  {thumbUrls[r.id] ? (
+                    <img src={thumbUrls[r.id]} alt="" draggable={false} />
+                  ) : (
+                    <span>
+                      {r.width}×{r.height}
+                    </span>
+                  )}
                 </div>
                 <div className="recent-info">
                   <span className="recent-name">{r.name}</span>

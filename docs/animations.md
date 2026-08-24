@@ -22,9 +22,9 @@ Loop animations repeat their cycle for as long as the clip is active
 The top of the Animations panel (always visible, even with no clip selected)
 applies one preset to many clips in a single undoable step:
 
-- **Animation** — toggle any number of registry presets (grouped chips,
-  Quick / In / Out / Loop); every picked preset is applied in one go. The
-  internal `anim.custom` graph carrier is excluded.
+- **Animation** — a compact dropdown opens grouped preset chips (Quick /
+  In / Out / Loop); toggle any number of presets and every picked one is
+  applied in one go. The internal `anim.custom` graph carrier is excluded.
 - **Scope** — `Selected` (the multi-selection), `Track` (defaults to the
   selected clip's track; change it in the dropdown), `Videos & images`, or
   `All clips`. The Apply button always shows how many additions the current

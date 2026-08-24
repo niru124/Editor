@@ -52,6 +52,17 @@ Per-frame updates (`time`) flow through the store but only re-render small
 subscribed leaves (playhead, time label); the canvas reads state imperatively,
 never through React props.
 
+## Recent-projects persistence
+
+freecut-style: recent projects live in **IndexedDB** (`vedit-db`, one atomic
+record per project in the `projects` store), not localStorage — embedded
+videos blow past localStorage's ~5MB quota. Each record holds the project
+JSON plus meta (`name`, dimensions, `savedAt`) and an optional JPEG thumbnail
+Blob captured from the stage canvas on save/autosave; the Home list reads
+metas from that single store and sorts by `savedAt` (no second index to
+drift). Legacy `localStorage` entries are migrated once, then removed.
+`.vproj` file export is unchanged.
+
 ## Timeline drag pattern (from FreeCut)
 
 Pointer capture on the clip block; during drag the store is **not** touched —
