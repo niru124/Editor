@@ -1,4 +1,6 @@
 import type { ElementPlugin, FrameContext } from "@vedit/engine";
+import svgpath from "svgpath";
+import svgBounds from "svg-path-bounds";
 import { STOCK_SVGS } from "./stockSvgs.js";
 
 /**
@@ -47,68 +49,87 @@ export interface BuiltinShape {
 /**
  * Rescale a path so its geometry exactly fills the 0–100 × 0–100 box (the
  * freecut shapes invariant: path bounds ≡ declared size, so selection boxes
- * hug the visible shape). Bézier control points transform affinely, so the
- * same linear map applies to every coordinate pair.
+ * hug the visible shape).
+ *
+ * Built on svgpath + svg-path-bounds so ANY path syntax normalizes — arcs,
+ * relative commands, shorthand letters — and the bbox is the true curve
+ * bounds (Béziers sampled, not control-point approximated). Output is
+ * canonical absolute M/L/C/Z, which the native canvas tracer handles.
  */
-function normalizeShapePath(d: string): string {
-  const tokens = d.match(/[MLCZmlcz]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
-  if (!tokens) return d;
-  interface Cmd {
-    cmd: string;
-    nums: number[];
+export function normalizeShapePath(d: string): string {
+  try {
+    const [minX, minY, maxX, maxY] = svgBounds(d);
+    if (![minX, minY, maxX, maxY].every(Number.isFinite) || maxX <= minX || maxY <= minY) {
+      return d;
+    }
+    const transformed = svgpath(d)
+      .translate(-minX, -minY)
+      .scale(100 / (maxX - minX), 100 / (maxY - minY))
+      .abs()
+      .unshort()
+      .unarc()
+      .toString();
+    return toMLCZ(transformed).trim();
+  } catch {
+    return d;
   }
-  const cmds: Cmd[] = [];
+}
+
+/** Rewrite remaining H/V commands as L (svgpath leaves them after abs()). */
+function toMLCZ(d: string): string {
+  const tokens = d.match(/[A-Za-z]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? [];
+  const out: string[] = [];
   let i = 0;
   let cmd = "";
+  let cx = 0;
+  let cy = 0;
   while (i < tokens.length) {
     const token = tokens[i]!;
     if (/^[A-Za-z]$/.test(token)) {
       cmd = token.toUpperCase();
       i++;
       if (cmd === "Z") {
-        cmds.push({ cmd: "Z", nums: [] });
+        out.push("Z");
         continue;
       }
     }
-    const take = cmd === "C" ? 6 : cmd === "M" || cmd === "L" ? 2 : 0;
-    if (take === 0) return d;
+    const take = cmd === "C" ? 6 : cmd === "Q" ? 4 : cmd === "H" || cmd === "V" ? 1 : 2;
     const nums: number[] = [];
     for (let k = 0; k < take; k++) {
-      const v = Number(tokens[i++]);
-      if (!Number.isFinite(v)) return d;
-      nums.push(v);
+      nums.push(Number(tokens[i++]));
     }
-    cmds.push({ cmd, nums });
+    if (cmd === "H") {
+      cx = nums[0]!;
+      out.push("L", String(cx), String(cy));
+    } else if (cmd === "V") {
+      cy = nums[0]!;
+      out.push("L", String(cx), String(cy));
+    } else if (cmd === "Q") {
+      // Quadratic → cubic: C1 = P0 + ⅔(P1−P0), C2 = P2 + ⅔(P1−P2).
+      const x1 = cx + (2 / 3) * (nums[0]! - cx);
+      const y1 = cy + (2 / 3) * (nums[1]! - cy);
+      const x2 = nums[2]! + (2 / 3) * (nums[0]! - nums[2]!);
+      const y2 = nums[3]! + (2 / 3) * (nums[1]! - nums[3]!);
+      cx = nums[2]!;
+      cy = nums[3]!;
+      out.push("C", String(Math.round(x1 * 100) / 100), String(Math.round(y1 * 100) / 100), String(Math.round(x2 * 100) / 100), String(Math.round(y2 * 100) / 100), String(cx), String(cy));
+    } else if (cmd === "M") {
+      out.push("M", ...nums.map((n) => String(Math.round(n * 100) / 100)));
+      cx = nums[0]!;
+      cy = nums[1]!;
+      cmd = "L";
+    } else {
+      if (cmd === "C") {
+        cx = nums[4]!;
+        cy = nums[5]!;
+      } else if (cmd === "L") {
+        cx = nums[0]!;
+        cy = nums[1]!;
+      }
+      out.push(cmd, ...nums.map((n) => String(Math.round(n * 100) / 100)));
+    }
   }
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const c of cmds) {
-    for (let k = 0; k < c.nums.length; k += 2) {
-      minX = Math.min(minX, c.nums[k]!);
-      maxX = Math.max(maxX, c.nums[k]!);
-      minY = Math.min(minY, c.nums[k + 1]!);
-      maxY = Math.max(maxY, c.nums[k + 1]!);
-    }
-  }
-  if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return d;
-  const sx = 100 / (maxX - minX);
-  const sy = 100 / (maxY - minY);
-  const fx = (v: number): number => Math.round((v - minX) * sx * 100) / 100;
-  const fy = (v: number): number => Math.round((v - minY) * sy * 100) / 100;
-  let out = "";
-  for (const c of cmds) {
-    if (c.cmd === "Z") {
-      out += "Z ";
-      continue;
-    }
-    out += `${c.cmd} `;
-    for (let k = 0; k < c.nums.length; k += 2) {
-      out += `${fx(c.nums[k]!)} ${fy(c.nums[k + 1]!)} `;
-    }
-  }
-  return out.trim();
+  return out.join(" ");
 }
 
 const SHAPE_DEFS: (BuiltinShape & { path: string })[] = [
@@ -279,6 +300,25 @@ interface RasterEntry {
   ready: boolean;
 }
 
+/**
+ * Optional external rasterizer (e.g. resvg-wasm registered by the app): when
+ * it returns true the canvas is filled synchronously — no blank first frame
+ * and no decode variance. Until registered/ready, ensureRaster falls back to
+ * the browser Blob→Image decode path.
+ */
+export type SvgRasterizer = (
+  markup: string,
+  w: number,
+  h: number,
+  canvas: HTMLCanvasElement
+) => boolean;
+
+let externalRasterizer: SvgRasterizer | null = null;
+
+export function setSvgRasterizer(fn: SvgRasterizer | null): void {
+  externalRasterizer = fn;
+}
+
 /** Blit a full-shape raster, honoring the visible crop window (props space). */
 function blitRaster(
   ctx: CanvasRenderingContext2D,
@@ -325,6 +365,10 @@ function ensureRaster(
     if (rasterCache.size > MAX_RASTER) {
       const oldest = rasterCache.keys().next().value;
       if (oldest !== undefined && oldest !== key) rasterCache.delete(oldest);
+    }
+    if (externalRasterizer && externalRasterizer(markup, w, h, canvas)) {
+      entry.ready = true;
+      return entry;
     }
     const blob = new Blob([markup], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);

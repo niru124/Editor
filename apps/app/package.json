@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2",
     "@vedit/engine": "workspace:*",
     "@vedit/plugins-core": "workspace:*",
     "@vedit/schema": "workspace:*",

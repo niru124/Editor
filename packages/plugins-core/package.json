@@ -7,6 +7,8 @@
   "types": "./src/index.ts",
   "dependencies": {
     "@vedit/engine": "workspace:*",
-    "@vedit/schema": "workspace:*"
+    "@vedit/schema": "workspace:*",
+    "svg-path-bounds": "^1.0.2",
+    "svgpath": "^2.6.0"
   }
 }

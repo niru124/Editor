@@ -3,8 +3,15 @@ import App from "./App";
 import "./styles.css";
 import { useEditor } from "./store";
 import { initUserPlugins } from "./lib/userPlugins";
+import { setSvgRasterizer } from "@vedit/plugins-core";
+import { initSvgRaster, rasterizeSync } from "./lib/svgRaster";
 
 createRoot(document.getElementById("root")!).render(<App />);
+
+// resvg-wasm renders markup shapes synchronously once initialized; until
+// then the plugin's browser-decode fallback covers it.
+setSvgRasterizer(rasterizeSync);
+void initSvgRaster();
 
 // User plugin code (vedit.plugins.js + in-app editor) registers fonts and
 // text styles before first use; once webfonts finish loading, redraw so

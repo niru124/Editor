@@ -52,7 +52,13 @@ longer block recoloring. With no border set, markup renders verbatim.
   parser, `tracePath`) — crisp at any scale, fully deterministic, no
   rasterization. Paths with unsupported commands (arcs, quadratics,
   relatives) fall back to SVG rasterization.
-- Markup shapes (stock + custom) rasterize offscreen at 2× (Blob → Image,
-  LRU cache of 24, keyed by the effective markup so border changes re-raster
-  correctly); loading is async and the render loop paints the raster on the
-  next frame. Nothing is painted until decode completes.
+- Markup shapes (stock + custom) rasterize at 2× into an LRU cache of 24.
+  The app registers a **resvg-wasm** rasterizer at boot
+  (`lib/svgRaster.ts`, `@vedit/resvg-wasm` via the plugin's
+  `setSvgRasterizer` hook): once the WASM is ready, markup renders
+  synchronously — no blank first frame, deterministic across browsers.
+  Until then (or on failure) the browser Blob→Image decode path covers it.
+- Path normalization is **svgpath + svg-path-bounds**–based: any path syntax
+  (arcs, relatives, shorthand H/V/S/T, quadratics) is canonicalized to
+  absolute M/L/C/Z filling the 0–100 viewBox, so most imported paths trace
+  natively instead of rasterizing; bounds are true curve bounds.

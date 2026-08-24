@@ -14,8 +14,11 @@ export {
   SVG_SHAPES,
   tracePath,
   injectSvgBorder,
+  normalizeShapePath,
+  setSvgRasterizer,
   type SvgShapeProps,
   type BuiltinShape,
+  type SvgRasterizer,
 } from "./shapeSvg.js";
 export {
   listTextAnimPresets,
