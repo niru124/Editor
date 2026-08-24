@@ -40,6 +40,8 @@ export function filterCommands(commands: Command[], query: string): Command[] {
 export function buildCommands(): Command[] {
   const st = () => useEditor.getState();
   const playing = () => useEditor.getState().playing;
+  const leftOpen = () => useEditor.getState().leftPanelOpen;
+  const rightOpen = () => useEditor.getState().rightDockOpen;
 
   return [
     {
@@ -59,6 +61,13 @@ export function buildCommands(): Command[] {
         st().setPlaying(false);
         st().setTime(0);
       },
+    },
+    {
+      id: "playback.end",
+      title: "Jump to end of timeline",
+      category: "Playback",
+      keywords: "end last finish tail",
+      run: () => st().setTime(st().duration),
     },
     {
       id: "history.undo",
@@ -104,6 +113,58 @@ export function buildCommands(): Command[] {
       category: "Edit",
       keywords: "clear none",
       run: () => st().select(null),
+    },
+    {
+      id: "selection.track",
+      title: "Select all clips in selected clip's track",
+      category: "Edit",
+      keywords: "select track row all multi batch",
+      run: () => {
+        const s = st();
+        if (!s.selectedClipId || !s.project) return;
+        const track = s.project.tracks.find((t) => t.clips.some((c) => c.id === s.selectedClipId));
+        if (track) s.selectTrackClips(track.id);
+      },
+    },
+    {
+      id: "selection.background",
+      title: "Set selected clip as background (fill canvas)",
+      category: "Edit",
+      keywords: "background cover full canvas behind bottom layer",
+      run: () => {
+        const id = st().selectedClipId;
+        if (id) st().makeBackground(id);
+      },
+    },
+    {
+      id: "selection.fit-contain",
+      title: "Fit selection to canvas (contain)",
+      category: "Edit",
+      keywords: "fit contain size canvas scale",
+      run: () => {
+        const id = st().selectedClipId;
+        if (id) st().fitClipToCanvas(id, "contain");
+      },
+    },
+    {
+      id: "selection.fit-cover",
+      title: "Fill canvas with selection (cover)",
+      category: "Edit",
+      keywords: "fill cover crop background size",
+      run: () => {
+        const id = st().selectedClipId;
+        if (id) st().fitClipToCanvas(id, "cover");
+      },
+    },
+    {
+      id: "selection.stretch",
+      title: "Stretch selection to canvas",
+      category: "Edit",
+      keywords: "stretch distort full size",
+      run: () => {
+        const id = st().selectedClipId;
+        if (id) st().fitClipToCanvas(id, "stretch");
+      },
     },
     {
       id: "gizmo.crop-toggle",
@@ -176,6 +237,37 @@ export function buildCommands(): Command[] {
       run: () => st().setZoom(st().pxPerSec / 1.25),
     },
     {
+      id: "view.zoom.fit",
+      title: "Fit timeline to project length",
+      category: "View",
+      keywords: "fit zoom whole overview",
+      run: () => {
+        const el = document.querySelector(".tl-body");
+        const dur = st().duration;
+        if (el && dur > 0) st().setZoom((el.clientWidth - 170) / dur);
+      },
+    },
+    {
+      id: "view.left-panel",
+      title: leftOpen() ? "Hide left panel" : "Show left panel",
+      category: "View",
+      keywords: "left panel collapse expand dock media animations",
+      run: () => {
+        const s = useEditor.getState();
+        s.setLeftPanelOpen(!s.leftPanelOpen);
+      },
+    },
+    {
+      id: "view.right-dock",
+      title: rightOpen() ? "Hide properties dock" : "Show properties dock",
+      category: "View",
+      keywords: "properties right dock collapse expand inspector",
+      run: () => {
+        const s = useEditor.getState();
+        s.setRightDockOpen(!s.rightDockOpen);
+      },
+    },
+    {
       id: "project.save",
       title: "Save project (download .vproj + autosave)",
       category: "Project",
@@ -201,7 +293,7 @@ export function buildCommands(): Command[] {
       id: "media.import",
       title: "Import media files…",
       category: "Media",
-      keywords: "add image video upload",
+      keywords: "add image video audio music sound upload",
       run: () => void importMediaDialog(),
     },
     {
@@ -214,6 +306,7 @@ export function buildCommands(): Command[] {
     ...(
       [
         ["media", "Media", "library assets"],
+        ["animations", "Animations", "presets motion batch curve"],
         ["text", "Text", "titles typography captions"],
         ["shape", "Shapes", "rect circle vector"],
         ["effects", "Effects", "filters blur color gpu"],

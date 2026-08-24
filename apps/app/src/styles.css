@@ -548,6 +548,94 @@ canvas#stage {
   opacity: 0.45;
 }
 
+.ctx-menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 200px;
+  background: var(--mantle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(17, 17, 27, 0.65);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ctx-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 12px;
+  padding: 6px 9px;
+}
+
+.ctx-entry em {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.ctx-entry:hover:not(:disabled) {
+  background: var(--surface0);
+}
+
+.ctx-entry.danger {
+  color: var(--red);
+}
+
+.ctx-entry:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ctx-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text);
+  padding: 6px 9px;
+  border-radius: 5px;
+  cursor: default;
+}
+
+.ctx-item:hover {
+  background: var(--surface0);
+}
+
+.ctx-arrow {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.ctx-submenu {
+  display: none;
+  position: absolute;
+  left: calc(100% - 2px);
+  top: -5px;
+  min-width: 160px;
+  background: var(--mantle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(17, 17, 27, 0.65);
+  padding: 4px;
+  flex-direction: column;
+}
+
+.ctx-item:hover .ctx-submenu {
+  display: flex;
+}
+
 .tl-toolbar button:disabled {
   opacity: 0.45;
   cursor: default;

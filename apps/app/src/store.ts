@@ -75,6 +75,12 @@ export interface EditorState {
   removeAnimationFromClip: (clipId: string, animId: string) => void;
   splitSelected: () => void;
   duplicateSelected: () => void;
+  fitClipToCanvas: (
+    clipId: string,
+    mode: "contain" | "cover" | "stretch" | "actual"
+  ) => void;
+  makeBackground: (clipId: string) => void;
+  addAssetAsBackground: (asset: Asset) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -536,6 +542,86 @@ export const useEditor = create<EditorState>()((set, get) => ({
       selectedClipId: copy.id,
       duration: projectDuration(p),
       time: copy.start,
+      rev: get().rev + 1,
+    });
+  },
+
+  fitClipToCanvas: (clipId, mode) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const clip = found.clip;
+    const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
+    const asset = p.assets.find((a) => a.id === assetId);
+    const natW = Number(clip.props.width) || asset?.width || 640;
+    const natH = Number(clip.props.height) || asset?.height || 360;
+    const W = p.meta.width;
+    const H = p.meta.height;
+    get().pushHistory();
+    if (mode === "stretch") {
+      clip.props.width = W;
+      clip.props.height = H;
+    } else {
+      const scale =
+        mode === "actual" ? 1 : mode === "cover" ? Math.max(W / natW, H / natH) : Math.min(W / natW, H / natH);
+      clip.props.width = Math.round(natW * scale);
+      clip.props.height = Math.round(natH * scale);
+    }
+    clip.transform.x = W / 2;
+    clip.transform.y = H / 2;
+    set({ rev: get().rev + 1 });
+  },
+
+  makeBackground: (clipId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    // Move the hosting track to the bottom of the layer stack, then fill the frame.
+    if (found.trackIndex !== 0) {
+      const [track] = p.tracks.splice(found.trackIndex, 1);
+      if (track) p.tracks.unshift(track);
+    }
+    const clip = found.clip;
+    const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
+    const asset = p.assets.find((a) => a.id === assetId);
+    const natW = Number(clip.props.width) || asset?.width || 640;
+    const natH = Number(clip.props.height) || asset?.height || 360;
+    const W = p.meta.width;
+    const H = p.meta.height;
+    const cover = Math.max(W / natW, H / natH);
+    clip.props.width = Math.round(natW * cover);
+    clip.props.height = Math.round(natH * cover);
+    clip.transform.x = W / 2;
+    clip.transform.y = H / 2;
+    set({ rev: get().rev + 1 });
+  },
+
+  addAssetAsBackground: (asset) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const clip = buildClip(p, asset, start);
+    const natW = asset.width || Number(clip.props.width) || 640;
+    const natH = asset.height || Number(clip.props.height) || 360;
+    const cover = Math.max(p.meta.width / natW, p.meta.height / natH);
+    clip.props.width = Math.round(natW * cover);
+    clip.props.height = Math.round(natH * cover);
+    clip.name = `${asset.name ?? "background"} (bg)`;
+    const bottom = p.tracks[0];
+    if (bottom) {
+      bottom.clips.push(clip);
+      bottom.clips.sort((a, b) => a.start - b.start);
+    } else {
+      p.tracks.push({ id: rid("track"), name: "Track 1", clips: [clip] });
+    }
+    set({
+      selectedClipId: clip.id,
+      selectedClipIds: [clip.id],
+      duration: projectDuration(p),
       rev: get().rev + 1,
     });
   },

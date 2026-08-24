@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Clip, Project, Track } from "@vedit/schema";
-import { useEditor } from "../../store";
+import { findClip, useEditor } from "../../store";
 import { importFiles } from "../../lib/media";
 import { filmstrips, waveforms } from "../../lib/mediaclips";
+import ContextMenu, { type MenuState } from "./ClipContextMenu";
 
 const GUTTER = 110;
 const ROW_H = 44;
@@ -286,7 +287,13 @@ function ClipMedia({ clip }: { clip: Clip }) {
   return null;
 }
 
-function ClipBlock({ clip }: { clip: Clip }) {
+function ClipBlock({
+  clip,
+  onMenu,
+}: {
+  clip: Clip;
+  onMenu?: (e: React.MouseEvent, clipId: string) => void;
+}) {
   const px = useEditor((s) => s.pxPerSec);
   const fps = useEditor((s) => s.project?.meta.fps ?? 30);
   const selected = useEditor((s) => s.selectedClipId === clip.id);
@@ -471,7 +478,9 @@ function ClipBlock({ clip }: { clip: Clip }) {
       onPointerUp={finish}
       onLostPointerCapture={finish}
       onContextMenu={(e) => {
-        if (e.ctrlKey) e.preventDefault();
+        e.preventDefault();
+        if (e.ctrlKey && e.buttons === 0) return;
+        onMenu?.(e, clip.id);
       }}
     >
       <ClipMedia clip={clip} />
@@ -492,10 +501,12 @@ function TrackRow({
   track,
   index,
   onGutterPointerDown,
+  onClipMenu,
 }: {
   track: Track;
   index: number;
   onGutterPointerDown: (index: number, e: React.PointerEvent<HTMLDivElement>) => void;
+  onClipMenu?: (e: React.MouseEvent, clipId: string) => void;
 }) {
   const px = useEditor((s) => s.pxPerSec);
   const [dropOk, setDropOk] = useState(false);
@@ -602,7 +613,7 @@ function TrackRow({
         onDrop={onDrop}
       >
         {track.clips.map((c) => (
-          <ClipBlock key={c.id} clip={c} />
+          <ClipBlock key={c.id} clip={c} onMenu={onClipMenu} />
         ))}
       </div>
     </div>
@@ -622,6 +633,81 @@ export default function Timeline() {
   const rowsRef = useRef<HTMLDivElement>(null);
   const trackDragRef = useRef<{ from: number; to: number } | null>(null);
   const [insertAt, setInsertAt] = useState<number | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+
+  function openClipMenu(e: React.MouseEvent, clipId: string): void {
+    const st = useEditor.getState();
+    const project = st.project;
+    if (!project) return;
+    const found = findClip(project, clipId);
+    if (!found) return;
+    const clip = found.clip;
+    const visual = clip.plugin !== "audio.basic";
+    const select = () => useEditor.getState().select(clipId);
+    const items = [
+      ...(visual
+        ? [
+            {
+              label: "Set as background",
+              keywords: "fill canvas full",
+              run: () => useEditor.getState().makeBackground(clipId),
+            },
+            {
+              label: "Size to canvas",
+              children: (
+                [
+                  ["Fit (contain)", "contain"],
+                  ["Fill (cover)", "cover"],
+                  ["Stretch", "stretch"],
+                  ["Actual size", "actual"],
+                ] as const
+              ).map(([label, mode]) => ({
+                label,
+                run: () => useEditor.getState().fitClipToCanvas(clipId, mode),
+              })),
+            },
+            {
+              label: "Crop handles",
+              shortcut: "C",
+              run: () => {
+                select();
+                useEditor.getState().toggleCropMode();
+              },
+            },
+          ]
+        : []),
+      {
+        label: "Cut at playhead",
+        shortcut: "S",
+        run: () => {
+          select();
+          useEditor.getState().splitSelected();
+        },
+      },
+      {
+        label: "Duplicate",
+        shortcut: "Ctrl/Cmd+D",
+        run: () => {
+          select();
+          useEditor.getState().duplicateSelected();
+        },
+      },
+      {
+        label: "Select all clips in track",
+        run: () => useEditor.getState().selectTrackClips(project.tracks[found.trackIndex]!.id),
+      },
+      {
+        label: "Delete",
+        shortcut: "Del",
+        danger: true,
+        run: () => {
+          select();
+          useEditor.getState().deleteSelected();
+        },
+      },
+    ];
+    setMenu({ x: e.clientX, y: e.clientY, items });
+  }
 
   function startTrackDrag(index: number, e: React.PointerEvent<HTMLDivElement>): void {
     e.preventDefault();
@@ -737,6 +823,7 @@ export default function Timeline() {
                 track={track}
                 index={i}
                 onGutterPointerDown={startTrackDrag}
+                onClipMenu={openClipMenu}
               />
             ))}
             <div className="tl-row add-track-row" style={{ height: 30 }}>
@@ -761,6 +848,7 @@ export default function Timeline() {
           <Playhead px={pxPerSec} />
         </div>
       </div>
+      {menu && <ContextMenu state={menu} onClose={() => setMenu(null)} />}
     </section>
   );
 }

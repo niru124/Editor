@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { Asset } from "@vedit/schema";
 import { useEditor } from "../store";
 import { importFiles } from "../lib/media";
+import ContextMenu, { type MenuState } from "./timeline/ClipContextMenu";
 
 const MIN_W = 170;
 const MAX_W = 560;
@@ -29,6 +30,7 @@ export default function MediaDock({ onClose }: { onClose?: () => void }) {
 
   const [width, setWidth] = useState(280);
   const [dragOver, setDragOver] = useState(false);
+  const [menu, setMenu] = useState<MenuState | null>(null);
   const [query, setQuery] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const fileRef = useRef<HTMLInputElement>(null);
@@ -121,6 +123,7 @@ export default function MediaDock({ onClose }: { onClose?: () => void }) {
 
   function renderCard(asset: Asset) {
     const thumb = thumbs.get(asset.id);
+    const isVisual = asset.type !== "audio";
     return (
       <li
         key={asset.id}
@@ -131,6 +134,34 @@ export default function MediaDock({ onClose }: { onClose?: () => void }) {
                     e.dataTransfer.setData("text/plain", asset.id);
                     e.dataTransfer.effectAllowed = "copy";
                   }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setMenu({
+            x: e.clientX,
+            y: e.clientY,
+            items: [
+              {
+                label: "Add as background (full canvas)",
+                disabled: !isVisual,
+                run: () => useEditor.getState().addAssetAsBackground(asset),
+              },
+              ...(isVisual
+                ? [
+                    {
+                      label: "Add fitted to canvas",
+                      run: () => {
+                        const st = useEditor.getState();
+                        st.addAssetToTimeline(asset);
+                        const id = st.selectedClipId;
+                        if (id) st.fitClipToCanvas(id, "contain");
+                      },
+                    },
+                  ]
+                : []),
+            ],
+          });
+        }}
       >
         <div className="asset-thumb">
           {thumb ? (
@@ -279,6 +310,7 @@ export default function MediaDock({ onClose }: { onClose?: () => void }) {
       </aside>
 
       <div className="panel-resizer" onPointerDown={startResize} />
+      {menu && <ContextMenu state={menu} onClose={() => setMenu(null)} />}
     </>
   );
 }
