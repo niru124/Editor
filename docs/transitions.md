@@ -46,12 +46,52 @@ paused/scrubbed/exported frames replay exactly.
 | Motion | Push (directional), Flip (directional), Barn Door, Split |
 | Wipe | Wipe (directional), Center, Band, Venetian Blinds, Radial fan, Clock, Spiral, X |
 | Iris/Shape | Circle, Oval, Square, Diamond, Triangle, Pentagon, Hexagon, Star, Heart, Cross |
-| Custom | Glitch (block scramble + RGB split), Pixelate, Chromatic |
+| Custom | Glitch (block scramble + RGB split), Pixelate, Chromatic, **Fire**, **Film Burn**, **Light Flash**, **Zoom Punch** |
+
+The cinematic group: **Fire/Film Burn** sweep a two-octave noise threshold
+across the frame with a glowing ember frontier (Film Burn scorches harder
+and burns longer); **Light Flash** sweeps a tinted radial flash across the
+cut; **Zoom Punch** slams the incoming clip in from a zoom while the
+outgoing pushes out dimmed.
 
 GPU-only freecut presentations that need shaders (sparkles, smooth-cut warp,
 liquid distort, lens warp zoom, light leak) are omitted; the rest keep their
 freecut ids, categories, directions and default frame durations (÷30 →
 seconds).
+
+## Custom transitions (code)
+
+Anyone can add transitions with JavaScript — same trust model as custom
+backgrounds. In the Transitions panel's **Custom (code)** section paste or
+upload a `.js` snippet calling:
+
+```js
+vedit.registerTransition({
+  id: "my-glow-slide",
+  name: "Glow Slide",
+  category: "custom",        // optional: basic|dissolve|motion|wipe|iris|shape|custom
+  durationFrames: 24,        // default length @30fps
+  hasDirection: true,
+  directions: ["from-left", "from-right"],
+  defaults: { glow: "#89b4fa" },
+  fields: [{ key: "glow", label: "Glow", type: "color" }],
+  apply(t) {
+    // t.ctx — cleared stage canvas to paint the composite onto
+    // t.left / t.right — outgoing / incoming full-frame scenes
+    // t.progress — eased 0→1 · t.width / t.height · t.direction
+    t.ctx.drawImage(t.right, 0, 0);
+    t.ctx.globalAlpha = 1 - t.progress;
+    t.ctx.drawImage(t.left, 0, 0);
+    t.ctx.globalAlpha = 1;
+  },
+});
+```
+
+Snippets persist in localStorage and re-run at boot (alongside
+`vedit.plugins.js` and background snippets). User transitions register as
+first-class plugins under `user.*` ids — they show up in their category with
+live previews, accept direction/easing/duration edits, round-trip through
+`.vproj`, and throwing user code is contained per-frame.
 
 ## UI
 

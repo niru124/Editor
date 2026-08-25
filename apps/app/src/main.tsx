@@ -2,7 +2,11 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import { useEditor } from "./store";
-import { initCustomBackgroundSnippets, initUserPlugins } from "./lib/userPlugins";
+import {
+  initCustomBackgroundSnippets,
+  initCustomTransitionSnippets,
+  initUserPlugins,
+} from "./lib/userPlugins";
 import { setSvgRasterizer } from "@vedit/plugins-core";
 import { initSvgRaster, rasterizeSync } from "./lib/svgRaster";
 
@@ -18,6 +22,7 @@ void initSvgRaster();
 // canvas text switches off its fallback.
 void initUserPlugins().then(() => {
   initCustomBackgroundSnippets();
+  initCustomTransitionSnippets();
   if (typeof document !== "undefined" && document.fonts?.ready) {
     void document.fonts.ready.then(() => {
       useEditor.setState((s) => ({ rev: s.rev + 1 }));

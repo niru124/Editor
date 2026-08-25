@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from "react";
 import { registry } from "../../lib/render";
 import { listEasings } from "@vedit/engine";
 import type { TransitionCategory, TransitionPlugin } from "@vedit/engine";
 import { useEditor } from "../../store";
+import { saveTransitionSnippet } from "../../lib/userPlugins";
 import TransitionPreview from "./TransitionPreview";
 
 /**
@@ -46,6 +48,9 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
   void rev;
   const selectedClipId = useEditor((s) => s.selectedClipId);
   const project = useEditor((s) => s.project);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
   const clip = selectedClipId
     ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selectedClipId) ?? null
     : null;
@@ -59,6 +64,25 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
       duration: tr.defaultDurationFrames / 30,
       ...(tr.hasDirection && tr.directions?.length ? { direction: tr.directions[0] } : {}),
     });
+  };
+
+  const runCustomCode = (raw: string): void => {
+    if (!raw.trim()) return;
+    const result = saveTransitionSnippet(raw);
+    if (result.ok) {
+      setCode("");
+      setCodeError(null);
+      useEditor.setState((s) => ({ rev: s.rev + 1 }));
+    } else {
+      setCodeError(result.error ?? "Unknown error");
+    }
+  };
+
+  const uploadCustomCode = async (files: FileList | null): Promise<void> => {
+    if (!files || files.length === 0) return;
+    for (const file of Array.from(files)) {
+      runCustomCode(await file.text());
+    }
   };
 
   return (
@@ -172,6 +196,67 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
             </div>
           </section>
         ))}
+
+        <section className="anim-group">
+          <header className="group-title">Custom (code)</header>
+          <input
+            ref={codeRef}
+            type="file"
+            accept=".js,text/javascript"
+            multiple
+            hidden
+            onChange={(e) => {
+              void uploadCustomCode(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <button className="seg-btn shape-import-btn" onClick={() => codeRef.current?.click()}>
+            Upload .js file…
+          </button>
+          <textarea
+            className="shape-paste plugins-code-inline"
+            rows={9}
+            spellCheck={false}
+            placeholder={`…or paste vedit.registerTransition({ id, name, apply }) code
+
+vedit.registerTransition({
+  id: "my-glow-slide",
+  name: "Glow Slide",
+  durationFrames: 24,
+  hasDirection: true,
+  directions: ["from-left", "from-right"],
+  apply(t) {
+    const x = Math.round((1 - t.progress) * t.width * (t.direction === "from-right" ? -1 : 1));
+    t.ctx.drawImage(t.right, x, 0);
+    t.ctx.globalAlpha = t.progress;
+    t.ctx.drawImage(t.left, x + (t.direction === "from-right" ? -t.width : t.width), 0);
+    t.ctx.globalAlpha = 0.35 * Math.sin(t.progress * Math.PI);
+    const g = t.ctx.createLinearGradient(x, 0, x + 120, 0);
+    g.addColorStop(0, "#89b4fa");
+    g.addColorStop(1, "rgba(137,180,250,0)");
+    t.ctx.fillStyle = g;
+    t.ctx.fillRect(Math.min(x, x + 120), 0, 120, t.height);
+    t.ctx.globalAlpha = 1;
+  },
+});`}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <button
+            className="seg-btn"
+            disabled={!code.trim()}
+            title="Run now and keep for future boots"
+            onClick={() => runCustomCode(code)}
+          >
+            Run &amp; save
+          </button>
+          {codeError && <p className="plugins-error">{codeError}</p>}
+          <p className="anim-hint">
+            apply(t) receives the outgoing frame (t.left), incoming frame (t.right), eased
+            t.progress, canvas size and t.direction. Snippets persist and re-run at boot — saved
+            transitions appear under their category with live previews.
+          </p>
+        </section>
 
         <p className="anim-hint">
           Rendering is deterministic — scrubbing and export replay every transition frame-exact.

@@ -52,7 +52,18 @@ import {
   venetianBlindWipeTransition,
   wipeTransition,
   xWipeTransition,
+  fireTransition,
+  filmBurnTransition,
+  lightFlashTransition,
+  zoomPunchTransition,
 } from "./transitions.js";
+import {
+  listCustomTransitions,
+  registerCustomTransition,
+  resetCustomTransitions,
+  wrapAsTransitionPlugin,
+  customTransitionPluginId,
+} from "./customTransitions.js";
 
 /** All built-in transition presentations (freecut port). */
 export const ALL_TRANSITIONS: TransitionPlugin[] = [
@@ -87,6 +98,10 @@ export const ALL_TRANSITIONS: TransitionPlugin[] = [
   glitchTransition,
   pixelateTransition,
   chromaticTransition,
+  fireTransition,
+  filmBurnTransition,
+  lightFlashTransition,
+  zoomPunchTransition,
 ];
 
 export { textPlugin, type TextProps } from "./text.js";
@@ -128,6 +143,14 @@ export {
   type TextAnimSlot,
   type TextAnimOrder,
 } from "./textAnim.js";
+export {
+  registerCustomTransition,
+  listCustomTransitions,
+  resetCustomTransitions,
+  wrapAsTransitionPlugin,
+  customTransitionPluginId,
+  type CustomTransition,
+} from "./customTransitions.js";
 export { rectPlugin, type RectProps } from "./rect.js";
 export { circlePlugin, type CircleProps } from "./circle.js";
 export { imagePlugin, type ImageProps } from "./image.js";

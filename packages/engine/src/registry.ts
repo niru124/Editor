@@ -42,6 +42,11 @@ export class Registry {
     this.transitions.set(plugin.id, plugin);
   }
 
+  /** Used by the custom-transition sync when user snippets change. */
+  unregisterTransition(id: string): void {
+    this.transitions.delete(id);
+  }
+
   getTransition(id: string): TransitionPlugin | undefined {
     return this.transitions.get(id);
   }

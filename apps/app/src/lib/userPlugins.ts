@@ -4,7 +4,13 @@ import {
   listCustomBackgrounds,
   registerCustomBackground,
   resetCustomBackgrounds,
+  listCustomTransitions,
+  registerCustomTransition,
+  resetCustomTransitions,
+  wrapAsTransitionPlugin,
+  customTransitionPluginId,
 } from "@vedit/plugins-core";
+import { registry as engineRegistry } from "./render";
 
 /**
  * User plugin scripts — the code-first extension point.
@@ -44,6 +50,8 @@ export function resetPlugins(): void {
   pluginFonts.clear();
   pluginPresets.clear();
   resetCustomBackgrounds();
+  resetCustomTransitions();
+  syncCustomTransitionsToRegistry();
 }
 
 interface RegisterFontStack {
@@ -144,6 +152,43 @@ function registerBackground(arg: {
   );
 }
 
+function registerTransition(arg: unknown): void {
+  registerCustomTransition(arg as Parameters<typeof registerCustomTransition>[0]);
+}
+
+/**
+ * Mirror the custom-transition map into the engine registry so user
+ * transitions behave exactly like built-ins (categories, panel cards,
+ * previews). Removes stale "user.*" entries after resets/deletions.
+ */
+export function syncCustomTransitionsToRegistry(): void {
+  const wanted = new Map(
+    listCustomTransitions().map((def) => [customTransitionPluginId(def.id), wrapAsTransitionPlugin(def)])
+  );
+  for (const existing of engineRegistry.listTransitions()) {
+    if (existing.id.startsWith("user.") && !wanted.has(existing.id)) {
+      engineRegistry.unregisterTransition(existing.id);
+    }
+  }
+  for (const [id, plugin] of wanted) {
+    if (!engineRegistry.getTransition(id)) {
+      try {
+        engineRegistry.registerTransition(plugin);
+      } catch (e) {
+        console.warn("[vedit] registering user transition failed:", e);
+      }
+    } else {
+      // Replace in place (definition may have changed).
+      engineRegistry.unregisterTransition(id);
+      try {
+        engineRegistry.registerTransition(plugin);
+      } catch (e) {
+        console.warn("[vedit] re-registering user transition failed:", e);
+      }
+    }
+  }
+}
+
 export interface PluginRunResult {
   ok: boolean;
   error?: string;
@@ -167,8 +212,10 @@ export function runPluginCode(
       registerFont,
       registerTextStyle,
       registerBackground,
+      registerTransition,
     };
     new Function("vedit", `"use strict";\n${code}`)(api);
+    syncCustomTransitionsToRegistry();
     return { ok: true, fonts: pluginFonts.size, presets: pluginPresets.size };
   } catch (e) {
     return {
@@ -310,6 +357,86 @@ export function initCustomBackgroundSnippets(): void {
     const result = runPluginCode(snippet.code, { reset: false });
     if (!result.ok) {
       console.warn("[vedit] background snippet failed:", result.error);
+    }
+  }
+}
+
+// ── Custom transition snippets ───────────────────────────────────────────────
+// Same model as background snippets: raw user code (typically calling
+// vedit.registerTransition) pasted/uploaded in the Transitions panel,
+// persisted in localStorage and re-applied at boot.
+
+const TR_SNIPPETS_KEY = "vedit.transitions.snippets";
+
+export interface TransitionSnippet {
+  id: string;
+  code: string;
+}
+
+export function listTransitionSnippets(): TransitionSnippet[] {
+  try {
+    const raw = localStorage.getItem(TR_SNIPPETS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (s): s is TransitionSnippet =>
+        !!s && typeof s === "object" && typeof (s as TransitionSnippet).id === "string" && typeof (s as TransitionSnippet).code === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function persistTransitionSnippets(list: TransitionSnippet[]): void {
+  try {
+    localStorage.setItem(TR_SNIPPETS_KEY, JSON.stringify(list.slice(0, 30)));
+  } catch {
+    // quota — snippets stay for this session
+  }
+}
+
+/** Evaluate transition code live; on success persist it as a snippet. */
+export function saveTransitionSnippet(code: string): { ok: boolean; error?: string; names: string[] } {
+  const before = new Set(listCustomTransitions().map((t) => t.id));
+  const result = runPluginCode(code, { reset: false });
+  if (!result.ok) return { ok: false, error: result.error, names: [] };
+  const added = listCustomTransitions()
+    .filter((t) => !before.has(t.id))
+    .map((t) => t.name);
+  const list = [
+    ...listTransitionSnippets(),
+    {
+      id: `trsnip_${Math.random().toString(36).slice(2, 9)}`,
+      code: code.trim(),
+    },
+  ];
+  persistTransitionSnippets(list);
+  return { ok: true, error: undefined, names: added };
+}
+
+/** Remove a snippet and re-apply everything that remains. */
+export function removeTransitionSnippet(id: string): void {
+  const list = listTransitionSnippets().filter((s) => s.id !== id);
+  persistTransitionSnippets(list);
+  resetCustomTransitions();
+  for (const snippet of list) {
+    const result = runPluginCode(snippet.code, { reset: false });
+    if (!result.ok) console.warn("[vedit] transition snippet failed:", result.error);
+  }
+  const stored = loadStoredPluginCode();
+  if (stored.trim()) {
+    const result = runPluginCode(stored, { reset: false });
+    if (!result.ok) console.warn("[vedit] stored plugin code failed:", result.error);
+  }
+}
+
+/** Boot: evaluate saved transition snippets (after plugin + bg snippets). */
+export function initCustomTransitionSnippets(): void {
+  for (const snippet of listTransitionSnippets()) {
+    const result = runPluginCode(snippet.code, { reset: false });
+    if (!result.ok) {
+      console.warn("[vedit] transition snippet failed:", result.error);
     }
   }
 }

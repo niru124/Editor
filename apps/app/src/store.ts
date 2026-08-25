@@ -136,7 +136,7 @@ export interface EditorState {
   applyTransitionIn: (
     clipId: string,
     presentation: string,
-    opts?: { duration?: number; direction?: string }
+    opts?: { duration?: number; direction?: string; params?: Record<string, unknown> }
   ) => void;
   updateTransitionIn: (
     clipId: string,
@@ -1000,7 +1000,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       duration: Math.max(0.1, opts?.duration ?? 0.6),
       ...(opts?.direction ? { direction: opts.direction } : {}),
       easing: "easeInOut",
-      params: {},
+      params: { ...(opts?.params ?? {}) },
     };
     set({ rev: get().rev + 1 });
   },

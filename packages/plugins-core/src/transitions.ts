@@ -911,3 +911,203 @@ export const chromaticTransition: TransitionPlugin<ChromaticParams> = {
     ctx.restore();
   },
 };
+
+// ── Cinematic ──────────────────────────────────────────────────────────────
+
+/** Static seeded noise tile shared by the burn family (deterministic). */
+let burnNoise: ImageData | null = null;
+
+function getBurnNoise(size: number): ImageData {
+  if (!burnNoise || burnNoise.width !== size) {
+    const cv = document.createElement("canvas");
+    cv.width = size;
+    cv.height = size;
+    const cctx = cv.getContext("2d")!;
+    const img = cctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        // Two octaves of value noise for a flame-like turbulence.
+        const base = hash2(x * 0.71, y * 0.73);
+        const fine = hash2(x * 2.3 + 91, y * 2.1 + 17);
+        const v = Math.min(1, Math.max(0, base * 0.65 + fine * 0.35));
+        img.data[(y * size + x) * 4] = Math.round(v * 255);
+        img.data[(y * size + x) * 4 + 3] = 255;
+      }
+    }
+    burnNoise = img;
+  }
+  return burnNoise;
+}
+
+interface BurnParams {
+  /** Edge band width as a fraction of the noise range. */
+  edge: number;
+  /** Ember glow strength 0–1.5. */
+  heat: number;
+  /** How much the un-burnt frame dims as the fire advances. */
+  scorch: number;
+}
+
+/**
+ * Fire burn-through: a noise threshold sweeps the frame; the frontier glows
+ * with a yellow→orange→red ember ramp (computed on a downscaled pass and
+ * upscaled soft, film-burn style).
+ */
+function burnApply(tctx: TransitionContext, params: BurnParams): void {
+  const { ctx, left, right, width: w, height: h, progress } = tctx;
+  const p = clamp01(progress);
+  const SCALE = 4;
+  const sw = Math.max(8, Math.ceil(w / SCALE));
+  const sh = Math.max(6, Math.ceil(h / SCALE));
+  const lowL = scratchCtx("tr-fire-l", sw, sh);
+  lowL.drawImage(left, 0, 0, sw, sh);
+  const lowR = scratchCtx("tr-fire-r", sw, sh);
+  lowR.drawImage(right, 0, 0, sw, sh);
+  const lData = lowL.getImageData(0, 0, sw, sh);
+  const rData = lowR.getImageData(0, 0, sw, sh);
+  const out = scratchCtx("tr-fire-o", sw, sh);
+  const oImg = out.createImageData(sw, sh);
+  const noise = getBurnNoise(128);
+  const N = noise.width;
+  const edge = Math.max(0.02, params.edge);
+  const d = oImg.data;
+  const ld = lData.data;
+  const rd = rData.data;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const i = (y * sw + x) * 4;
+      const n =
+        (noise.data[((y % N) * N + (x % N)) * 4]! / 255) * 0.75 +
+        // vertical drift makes flames climb upward
+        (noise.data[(((y + Math.floor(p * 40)) % N) * N + ((x + 13) % N)) * 4]! / 255) * 0.25;
+      const v = n - p * 1.15 + 0.075; // threshold sweep
+      let r: number;
+      let g: number;
+      let b: number;
+      if (v <= 0) {
+        r = rd[i]!;
+        g = rd[i + 1]!;
+        b = rd[i + 2]!;
+      } else {
+        const dim = 1 - params.scorch * p;
+        r = ld[i]! * dim;
+        g = ld[i + 1]! * dim;
+        b = ld[i + 2]! * dim;
+        // Ember fringe right at the frontier.
+        if (v < edge) {
+          const k = 1 - v / edge; // 1 at the line → 0 at the tail
+          const heat = params.heat * k;
+          r = Math.min(255, r + heat * (200 + 55 * k));
+          g = Math.min(255, g + heat * (90 + 110 * k * k));
+          b = Math.min(255, b + heat * 20 * k);
+        }
+      }
+      d[i] = r;
+      d[i + 1] = g;
+      d[i + 2] = b;
+      d[i + 3] = 255;
+    }
+  }
+  out.putImageData(oImg, 0, 0);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(scratchEl("tr-fire-o", sw, sh), 0, 0, w, h);
+  ctx.restore();
+}
+
+export const fireTransition: TransitionPlugin<BurnParams> = {
+  id: "fire",
+  label: "Fire",
+  description: "Fire burns across the frame revealing the next clip",
+  category: "custom",
+  defaultDurationFrames: 36,
+  minDurationFrames: 10,
+  maxDurationFrames: 120,
+  defaults: { edge: 0.09, heat: 1, scorch: 0.35 },
+  fields: [
+    { key: "edge", label: "Edge", type: "number", min: 0.03, max: 0.3, step: 0.01 },
+    { key: "heat", label: "Heat", type: "number", min: 0, max: 1.5, step: 0.05 },
+  ],
+  apply: burnApply,
+};
+
+export const filmBurnTransition: TransitionPlugin<BurnParams> = {
+  id: "filmBurn",
+  label: "Film Burn",
+  description: "Vintage celluloid burn with heavy scorch and grain",
+  category: "custom",
+  defaultDurationFrames: 42,
+  minDurationFrames: 12,
+  maxDurationFrames: 120,
+  defaults: { edge: 0.14, heat: 0.85, scorch: 0.7 },
+  fields: [
+    { key: "edge", label: "Edge", type: "number", min: 0.03, max: 0.4, step: 0.01 },
+    { key: "heat", label: "Heat", type: "number", min: 0, max: 1.5, step: 0.05 },
+  ],
+  apply: burnApply,
+};
+
+interface FlashColorParams {
+  color: string;
+}
+
+export const lightFlashTransition: TransitionPlugin<FlashColorParams> = {
+  id: "lightFlash",
+  label: "Light Flash",
+  description: "A warm light sweep flashes across the cut",
+  category: "custom",
+  defaultDurationFrames: 18,
+  minDurationFrames: 5,
+  maxDurationFrames: 60,
+  defaults: { color: "#ffd9a0" },
+  fields: [{ key: "color", label: "Tint", type: "color" }],
+  apply(tctx: TransitionContext, params: FlashColorParams) {
+    const { ctx, left, right, width: w, height: h, progress } = tctx;
+    const p = clamp01(progress);
+    if (p < 0.5) ctx.drawImage(left, 0, 0, w, h);
+    else ctx.drawImage(right, 0, 0, w, h);
+    const env = Math.sin(p * Math.PI);
+    const cx = (-0.25 + 1.5 * p) * w;
+    const grad = ctx.createRadialGradient(cx, h * 0.5, 0, cx, h * 0.5, w * 0.75);
+    grad.addColorStop(0, params.color);
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = Math.min(1, env * 0.95);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  },
+};
+
+interface ZoomPunchParams {
+  from: number;
+}
+
+export const zoomPunchTransition: TransitionPlugin<ZoomPunchParams> = {
+  id: "zoomPunch",
+  label: "Zoom Punch",
+  description: "Incoming clip slams in from a zoom with a dimmed push-out",
+  category: "custom",
+  defaultDurationFrames: 16,
+  minDurationFrames: 4,
+  maxDurationFrames: 45,
+  defaults: { from: 1.45 },
+  fields: [{ key: "from", label: "Zoom From", type: "number", min: 1.05, max: 2.5, step: 0.05 }],
+  apply(tctx: TransitionContext, params: ZoomPunchParams) {
+    const { ctx, left, right, width: w, height: h, progress } = tctx;
+    const p = clamp01(progress);
+    const drawScaled = (src: HTMLCanvasElement, s: number, alpha: number): void => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(w / 2, h / 2);
+      ctx.scale(s, s);
+      ctx.translate(-w / 2, -h / 2);
+      ctx.drawImage(src, 0, 0, w, h);
+      ctx.restore();
+    };
+    const ease = 1 - Math.pow(1 - p, 3);
+    drawScaled(left, 1 + 0.12 * p, 1 - p * p);
+    drawScaled(right, params.from + (1 - params.from) * ease, Math.min(1, p * 2.5));
+  },
+};
