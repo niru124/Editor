@@ -527,7 +527,8 @@ function TrackRow({
       e.dataTransfer.getData("application/x-vedit-asset") ||
       e.dataTransfer.getData("text/plain");
     const files = Array.from(e.dataTransfer.files ?? []);
-    if (!assetId && files.length === 0) return;
+    const bgRaw = e.dataTransfer.getData("application/x-vedit-bg");
+    if (!assetId && files.length === 0 && !bgRaw) return;
     e.preventDefault();
     e.stopPropagation();
     try {
@@ -537,6 +538,27 @@ function TrackRow({
       const rect = e.currentTarget.getBoundingClientRect();
       const fps = project.meta.fps;
       const start = Math.max(0, Math.round(((e.clientX - rect.left) / px) * fps) / fps);
+
+      // Background recipes always land on the background track (track 0),
+      // placed as a segment at the drop time — trimmable like any clip.
+      if (bgRaw) {
+        const payload = JSON.parse(bgRaw) as {
+          name: string;
+          plugin: string;
+          props: Record<string, unknown>;
+          duration?: number;
+        };
+        const duration = payload.duration && payload.duration > 0 ? payload.duration : 4;
+        st.applyBackground({
+          name: payload.name,
+          plugin: payload.plugin,
+          props: payload.props,
+          scope: "range",
+          range: { start, end: start + duration },
+          duration,
+        });
+        return;
+      }
 
       if (assetId) {
         const asset = project.assets.find((a) => a.id === assetId);
@@ -603,6 +625,7 @@ function TrackRow({
         onDragOver={(e) => {
           if (
             e.dataTransfer.types.includes("application/x-vedit-asset") ||
+            e.dataTransfer.types.includes("application/x-vedit-bg") ||
             e.dataTransfer.types.includes("Files")
           ) {
             e.preventDefault();

@@ -3,8 +3,6 @@ import { AssetStore, type FrameContext } from "@vedit/engine";
 import { listCustomBackgrounds } from "@vedit/plugins-core";
 import { registry, renderer } from "../../lib/render";
 import {
-  listBgSnippets,
-  removeBgSnippet,
   saveBgSnippet,
 } from "../../lib/userPlugins";
 import { deleteElement, listElements, putElement, type StoredElement } from "../../lib/storage";
@@ -69,6 +67,10 @@ function BgCanvasPreview({ pluginId, props }: { pluginId: string; props: Record<
   return <canvas ref={ref} className="bg-preview" />;
 }
 
+function payload_plugin(el: StoredElement): string {
+  return el.payload?.plugin ?? "";
+}
+
 function SavedBgPreview({ el }: { el: StoredElement }) {
   const payload = el.payload;
   if (!payload) return null;
@@ -89,7 +91,7 @@ function SavedBgPreview({ el }: { el: StoredElement }) {
 }
 
 export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) {
-  const [scope, setScope] = useState<BgScope>("all");
+  const [scope, setScope] = useState<BgScope>("range");
   const [rangeStart, setRangeStart] = useState<number | null>(null);
   const [rangeEnd, setRangeEnd] = useState<number | null>(null);
   const [solid, setSolid] = useState("#11111b");
@@ -107,7 +109,6 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
   void rev;
   const media = (project?.assets ?? []).filter((a) => a.type === "image" || a.type === "video");
   const customBgs = listCustomBackgrounds();
-  const snippets = listBgSnippets();
   const [saved, setSaved] = useState<StoredElement[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const refreshSaved = (): void => {
@@ -191,6 +192,20 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
       </svg>
     </button>
   );
+
+  /** Drag starter: drop the card on the timeline to place a background segment there. */
+  const dragStartBg = (
+    name: string,
+    plugin: string,
+    props: Record<string, unknown>,
+    duration?: number
+  ) => (e: React.DragEvent): void => {
+    e.dataTransfer.setData(
+      "application/x-vedit-bg",
+      JSON.stringify({ name, plugin, props, duration })
+    );
+    e.dataTransfer.effectAllowed = "copy";
+  };
   const codeRef = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState<string>("");
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -212,11 +227,6 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
       const text = await file.text();
       runCustomCode(text);
     }
-  };
-
-  const deleteSnippet = (id: string): void => {
-    removeBgSnippet(id);
-    useEditor.setState((s) => ({ rev: s.rev + 1 }));
   };
 
   const apply = (input: {
@@ -358,7 +368,13 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
               <div key={g.id} className="bg-card-wrap">
                 <button
                   className="bg-card"
-                  title={`Apply ${g.name}`}
+                  draggable
+                  onDragStart={dragStartBg(
+                    `${g.name} gradient`,
+                    "bg.gradient",
+                    { colorA: g.a, colorB: g.b, angle: g.angle, drift: 0, speed: 0.08 }
+                  )}
+                  title={`Apply ${g.name} (drag to timeline)`}
                   onClick={() =>
                     apply({
                       name: `${g.name} gradient`,
@@ -420,7 +436,9 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             <div className="bg-card-wrap">
             <button
               className="bg-card"
-              title="Apply Aurora"
+              draggable
+              onDragStart={dragStartBg("Aurora", "bg.aurora", { colorA: auroraA, colorB: auroraB, colorC: auroraC, speed: 1 })}
+              title="Apply Aurora (drag to timeline)"
               onClick={() =>
                 apply({
                   name: "Aurora background",
@@ -442,7 +460,9 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             <div className="bg-card-wrap">
             <button
               className="bg-card"
-              title="Apply Bubbles"
+              draggable
+              onDragStart={dragStartBg("Bubbles", "bg.bubbles", { colorA: bubbleA, colorB: bubbleB, count: 40, speed: 1 })}
+              title="Apply Bubbles (drag to timeline)"
               onClick={() =>
                 apply({
                   name: "Bubbles background",
@@ -464,7 +484,9 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             <div className="bg-card-wrap">
             <button
               className="bg-card"
-              title="Apply Starfield"
+              draggable
+              onDragStart={dragStartBg("Starfield", "bg.stars", { colorA: starsA, colorB: starsB, count: 160, speed: 1 })}
+              title="Apply Starfield (drag to timeline)"
               onClick={() =>
                 apply({
                   name: "Starfield background",
@@ -486,7 +508,9 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             <div className="bg-card-wrap">
             <button
               className="bg-card"
-              title="Apply Gradient Drift"
+              draggable
+              onDragStart={dragStartBg("Gradient Drift", "bg.gradient", { colorA: gradA, colorB: gradB, angle: 115, drift: 55, speed: 0.12 })}
+              title="Apply Gradient Drift (drag to timeline)"
               onClick={() =>
                 apply({
                   name: "Gradient drift",
@@ -526,7 +550,24 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
               <div key={a.id} className="custom-card shape-card-wrap">
                 <button
                   className="shape-card"
-                  title={`Apply ${a.name ?? a.type}`}
+                  draggable
+                  onDragStart={(e) => {
+                    const meta = stageDims();
+                    const aw = a.width ?? 640;
+                    const ah = a.height ?? 360;
+                    const cover = Math.max(meta.width / aw, meta.height / ah);
+                    e.dataTransfer.setData(
+                      "application/x-vedit-bg",
+                      JSON.stringify({
+                        name: a.name ?? (a.type === "video" ? "Video background" : "Image background"),
+                        plugin: a.type === "video" ? "video.basic" : "image.basic",
+                        props: { assetId: a.id, width: Math.round(aw * cover), height: Math.round(ah * cover) },
+                        duration: a.type === "video" ? a.duration ?? 5 : undefined,
+                      })
+                    );
+                    e.dataTransfer.effectAllowed = "copy";
+                  }}
+                  title={`Apply ${a.name ?? a.type} (drag to timeline)`}
                   onClick={() => applyMedia(a.id, a.type === "video" ? "video" : "image")}
                 >
                   <img src={a.type === "image" ? a.src : undefined} alt={a.name ?? a.type} draggable={false} />
@@ -557,7 +598,9 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
                 <div key={bg.id} className="bg-card-wrap">
                   <button
                     className="bg-card"
-                    title={`Apply ${bg.name}`}
+                    draggable
+                    onDragStart={dragStartBg(bg.name, "bg.custom", { bgId: bg.id })}
+                    title={`Apply ${bg.name} (drag to timeline)`}
                     onClick={() => apply({ name: bg.name, plugin: "bg.custom", props: { bgId: bg.id } })}
                   >
                     <BgCanvasPreview pluginId="bg.custom" props={{ bgId: bg.id }} />
@@ -580,7 +623,12 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
                 <div key={el.id} className="bg-card-wrap">
                   <button
                     className="bg-card"
-                    title={`Apply ${el.name}`}
+                    draggable={!!el.payload && payload_plugin(el) !== "image.basic" && payload_plugin(el) !== "video.basic"}
+                    onDragStart={(e) => {
+                      if (!el.payload) return;
+                      dragStartBg(el.name, el.payload.plugin, el.payload.props)(e);
+                    }}
+                    title={`Apply ${el.name}${el.payload && payload_plugin(el) !== "image.basic" && payload_plugin(el) !== "video.basic" ? " (drag to timeline)" : ""}`}
                     onClick={() => void applySaved(el)}
                   >
                     <SavedBgPreview el={el} />
@@ -658,24 +706,8 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             </button>
           </div>
           {codeError && <p className="plugins-error">{codeError}</p>}
-          {snippets.length > 0 && (
-            <ul className="bg-snippets">
-              {snippets.map((s) => (
-                <li key={s.id}>
-                  <span>snippet {s.id.slice(-6)}</span>
-                  <button
-                    className="tstyle-del"
-                    title="Delete snippet"
-                    onClick={() => deleteSnippet(s.id)}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
           <p className="anim-hint">
-            Snippets persist and re-run at boot. Apply them from My Backgrounds.
+            Snippets persist and re-run at boot — registered backgrounds appear in My Backgrounds.
           </p>
         </section>
 
