@@ -6,6 +6,14 @@ export interface ImageProps {
   height: number;
   /** Corner radius in px for rounded-corner clipping. */
   radius?: number;
+  /** Border color (strokes the visible rect; pairs with borderWidth). */
+  borderColor?: string;
+  /** Border thickness in px (0 = no border). */
+  borderWidth?: number;
+  /** Drop-shadow color (alpha-aware — follows transparent PNG silhouettes). */
+  shadowColor?: string;
+  /** Drop-shadow blur in px (0 = no shadow). */
+  shadowBlur?: number;
 }
 
 function traceRoundedRect(
@@ -15,11 +23,11 @@ function traceRoundedRect(
   r: number
 ): void {
   const rr = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+  ctx.beginPath();
   if (rr <= 0) {
     ctx.rect(0, 0, w, h);
     return;
   }
-  ctx.beginPath();
   if (typeof ctx.roundRect === "function") {
     ctx.roundRect(0, 0, w, h, rr);
   } else {
@@ -40,6 +48,8 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
     width: 400,
     height: 300,
     radius: 0,
+    borderWidth: 0,
+    shadowBlur: 0,
   },
   fields: [
     { key: "assetId", label: "Asset id", type: "string" },
@@ -70,6 +80,14 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
     if ((props.radius ?? 0) > 0) {
       traceRoundedRect(ctx, w, h, props.radius ?? 0);
       ctx.clip();
+    }
+    // Drop shadow behind the image (alpha-aware for transparent PNGs).
+    const shadowBlur = Math.max(0, props.shadowBlur ?? 0);
+    if (shadowBlur > 0 && props.shadowColor) {
+      ctx.shadowColor = props.shadowColor;
+      ctx.shadowBlur = shadowBlur;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 6;
     }
 
     if (img && img.naturalWidth > 0) {
@@ -103,6 +121,17 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillText(`missing asset: ${props.assetId || "(none)"}`, 8, 8);
+    }
+
+    // Border strokes the visible rect (crop-aware), above the image.
+    const borderWidth = Math.max(0, props.borderWidth ?? 0);
+    if (borderWidth > 0 && props.borderColor) {
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = borderWidth;
+      ctx.strokeStyle = props.borderColor;
+      traceRoundedRect(ctx, w, h, props.radius ?? 0);
+      ctx.stroke();
     }
     ctx.restore();
   },

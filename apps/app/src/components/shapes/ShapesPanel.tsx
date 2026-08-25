@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { SVG_SHAPES } from "@vedit/plugins-core";
 import { useEditor } from "../../store";
+import { importFiles } from "../../lib/media";
 import { svgAspect, svgPreviewUrl, type CustomShape } from "../../lib/customShapes";
 
 /**
@@ -13,10 +14,34 @@ const DEFAULT_FILL = "#cba6f7";
 
 export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
   const customShapes = useEditor((s) => s.customShapes);
+  const rev = useEditor((s) => s.rev);
+  void rev;
+  const project = useEditor((s) => s.project);
+  const pngAssets = (project?.assets ?? []).filter(
+    (a) => a.type === "image" && (a.name ?? "").toLowerCase().endsWith(".png")
+  );
   const fileRef = useRef<HTMLInputElement>(null);
+  const pngRef = useRef<HTMLInputElement>(null);
   const [paste, setPaste] = useState("");
   const [pasteName, setPasteName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+
+  const addPng = (assetId: string): void => {
+    const st = useEditor.getState();
+    if (!st.project) return;
+    st.addAssetClip(assetId);
+  };
+
+  const importPngs = async (files: FileList | null): Promise<void> => {
+    if (!files || files.length === 0) return;
+    const pngs = Array.from(files).filter((f) => f.type === "image/png" || f.name.toLowerCase().endsWith(".png"));
+    if (pngs.length === 0) {
+      setNotice("No PNG files selected.");
+      return;
+    }
+    const created = await importFiles(pngs);
+    setNotice(`Imported ${created.length} PNG${created.length === 1 ? "" : "s"} — click a card to drop it.`);
+  };
 
   const addBuiltin = (id: string, name: string, path: string): void => {
     const st = useEditor.getState();
@@ -58,7 +83,7 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
     });
   };
 
-  const importFiles = async (files: FileList | null): Promise<void> => {
+  const importSvgFiles = async (files: FileList | null): Promise<void> => {
     if (!files || files.length === 0) return;
     let added = 0;
     for (const file of Array.from(files)) {
@@ -146,6 +171,38 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
         )}
 
         <section className="anim-group">
+          <header className="group-title">Images (PNG)</header>
+          <input
+            ref={pngRef}
+            type="file"
+            accept=".png,image/png"
+            multiple
+            hidden
+            onChange={(e) => {
+              void importPngs(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <button className="seg-btn shape-import-btn" onClick={() => pngRef.current?.click()}>
+            Import PNGs…
+          </button>
+          {pngAssets.length > 0 && (
+            <div className="shape-grid">
+              {pngAssets.map((a) => (
+                <button
+                  key={a.id}
+                  className="shape-card"
+                  title={`Add ${a.name ?? "PNG"}`}
+                  onClick={() => addPng(a.id)}
+                >
+                  <img src={a.src} alt={a.name ?? "png"} draggable={false} />
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="anim-group">
           <header className="group-title">Import SVGs</header>
           <input
             ref={fileRef}
@@ -154,7 +211,7 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
             multiple
             hidden
             onChange={(e) => {
-              void importFiles(e.target.files);
+              void importSvgFiles(e.target.files);
               e.target.value = "";
             }}
           />
@@ -186,7 +243,8 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
 
         <p className="anim-hint">
           Click a shape to drop it at the playhead — resize and recolor built-ins
-          in Properties. Imported SVGs persist across reloads and projects.
+          in Properties. Imported SVGs persist across reloads and projects;
+          imported PNGs land in the media library with border + shadow controls.
         </p>
       </div>
     </aside>

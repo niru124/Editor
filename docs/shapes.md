@@ -19,6 +19,13 @@ The rail's **Shapes** icon (or command `panel.shape`) opens the panel:
 - Custom SVG colors live inside the markup; the clip sizes from the viewBox
   aspect on insert.
 
+- **Images (PNG)** — import PNG files (multi-select); they land in the
+  project's media library and appear as cards here. Click drops an
+  `image.basic` clip at the playhead — full image powers apply: free
+  resize/crop, rounded corners, plus **border** (color + thickness) and
+  **drop shadow** (alpha-aware, so transparent PNGs get silhouette shadows)
+  from Properties.
+
 ## Properties
 
 - **Fill** — fill color for native-path built-ins

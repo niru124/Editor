@@ -112,6 +112,7 @@ export interface EditorState {
   addCustomShape: (name: string, svg: string) => boolean;
   deleteCustomShape: (id: string) => void;
   addShapeClip: (input: { name: string; props: Record<string, unknown> }) => void;
+  addAssetClip: (assetId: string) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -836,6 +837,36 @@ export const useEditor = create<EditorState>()((set, get) => ({
       p.tracks.push({
         id: rid("track"),
         name: `Shapes ${p.tracks.length + 1}`,
+        clips: [clip],
+      });
+    }
+    set({
+      selectedClipId: clip.id,
+      selectedClipIds: [clip.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
+  },
+
+  addAssetClip: (assetId) => {
+    const p = get().project;
+    if (!p) return;
+    const asset = p.assets.find((a) => a.id === assetId);
+    if (!asset) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const clip = buildClip(p, asset, start);
+    // Same placement rule as shapes/text: last track when free, else a new one.
+    const last = p.tracks[p.tracks.length - 1];
+    const overlaps = (c: Clip): boolean =>
+      c.start < start + clip.duration && c.start + c.duration > start;
+    if (last && !last.clips.some(overlaps)) {
+      last.clips.push(clip);
+      last.clips.sort((a, b) => a.start - b.start);
+    } else {
+      p.tracks.push({
+        id: rid("track"),
+        name: `${asset.type === "video" ? "Video" : "Images"} ${p.tracks.length + 1}`,
         clips: [clip],
       });
     }

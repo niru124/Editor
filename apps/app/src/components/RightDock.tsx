@@ -578,6 +578,36 @@ function StyleSection({ clip }: { clip: Clip }) {
           <NumField label="Width" value={Number(clip.props.width ?? 0)} min={0} onCommit={commitNum("width")} />
           <NumField label="Height" value={Number(clip.props.height ?? 0)} min={0} onCommit={commitNum("height")} />
         </div>
+        {id !== "video.basic" && (
+          <>
+            <ColorField
+              label="Border color"
+              value={String(clip.props.borderColor ?? "#11111b")}
+              onChange={(v) => update({ borderColor: v })}
+            />
+            <div className="grid-2">
+              <NumField
+                label="Border (px)"
+                value={Number(clip.props.borderWidth ?? 0)}
+                min={0}
+                step={1}
+                onCommit={commitNum("borderWidth")}
+              />
+              <NumField
+                label="Shadow (px)"
+                value={Number(clip.props.shadowBlur ?? 0)}
+                min={0}
+                step={1}
+                onCommit={commitNum("shadowBlur")}
+              />
+            </div>
+            <ColorField
+              label="Shadow color"
+              value={String(clip.props.shadowColor ?? "#000000")}
+              onChange={(v) => update({ shadowColor: v })}
+            />
+          </>
+        )}
       </Section>
     );
   }
