@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { Asset, Clip, Crop, CustomAnim, Project, Transform } from "@vedit/schema";
 import { DEFAULT_CROP } from "@vedit/schema";
 import { projectDuration } from "@vedit/engine";
+import { effectInstancesFromPreset } from "@vedit/plugins-core";
 import { getTextPreset } from "./lib/textStyles";
 import type { TextPreset } from "./lib/textStyles";
 import {
@@ -133,6 +134,11 @@ export interface EditorState {
   }) => void;
   applyTemplate: (def: TemplateDef) => void;
   fillPlaceholder: (clipId: string, assetId: string) => void;
+  addEffectToClip: (clipId: string, type: string) => void;
+  applyEffectPreset: (clipId: string, presetId: string) => void;
+  updateEffectParam: (clipId: string, effectId: string, key: string, value: number | string) => void;
+  toggleClipEffect: (clipId: string, effectId: string) => void;
+  removeEffectFromClip: (clipId: string, effectId: string) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -972,6 +978,62 @@ export const useEditor = create<EditorState>()((set, get) => ({
       duration: projectDuration(p),
       rev: get().rev + 1,
     });
+  },
+
+  addEffectToClip: (clipId, type) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    found.clip.effects = [
+      ...(found.clip.effects ?? []),
+      { id: `ef_${Math.random().toString(36).slice(2, 9)}`, type, enabled: true, params: {} },
+    ];
+    set({ rev: get().rev + 1 });
+  },
+
+  applyEffectPreset: (clipId, presetId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    found.clip.effects = [...(found.clip.effects ?? []), ...effectInstancesFromPreset(presetId)];
+    set({ rev: get().rev + 1 });
+  },
+
+  updateEffectParam: (clipId, effectId, key, value) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    found.clip.effects = (found.clip.effects ?? []).map((e) =>
+      e.id === effectId ? { ...e, params: { ...e.params, [key]: value } } : e
+    );
+    set({ rev: get().rev + 1 });
+  },
+
+  toggleClipEffect: (clipId, effectId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    found.clip.effects = (found.clip.effects ?? []).map((e) =>
+      e.id === effectId ? { ...e, enabled: !e.enabled } : e
+    );
+    set({ rev: get().rev + 1 });
+  },
+
+  removeEffectFromClip: (clipId, effectId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    found.clip.effects = (found.clip.effects ?? []).filter((e) => e.id !== effectId);
+    set({ rev: get().rev + 1 });
   },
 
   undo: () => {

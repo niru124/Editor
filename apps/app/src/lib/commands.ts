@@ -366,6 +366,31 @@ export function buildCommands(): Command[] {
       },
     },
     {
+      id: "effects.apply-preset-crt",
+      title: "Apply CRT look to selected clip",
+      category: "Effects",
+      keywords: "crt retro tv preset stack effects",
+      run: () => {
+        const id = st().selectedClipId;
+        if (id) st().applyEffectPreset(id, "preset-crt");
+      },
+    },
+    {
+      id: "effects.clear",
+      title: "Remove all effects from selected clip",
+      category: "Effects",
+      keywords: "clear reset remove effects stack strip",
+      run: () => {
+        const s = st();
+        const id = s.selectedClipId;
+        const clip = id ? s.project?.tracks.flatMap((t) => t.clips).find((c) => c.id === id) : null;
+        if (!id || !clip || (clip.effects?.length ?? 0) === 0) return;
+        s.pushHistory();
+        clip.effects = [];
+        s.bump();
+      },
+    },
+    {
       id: "templates.save",
       title: "Save current timeline as template (Templates panel)",
       category: "Templates",

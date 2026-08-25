@@ -1,12 +1,15 @@
 import { useState, useRef } from "react";
 import type { Clip } from "@vedit/schema";
+import type { EffectCategory, FieldDef } from "@vedit/engine";
 import {
+  EFFECT_PRESETS,
   getTextAnimPreset,
   listTextAnimPresets,
   type TextAnimEffect,
   type TextAnimSlot,
 } from "@vedit/plugins-core";
 import { useEditor } from "../store";
+import { registry } from "../lib/render";
 import { ensureProcessedAudio, isProcessingAudio, processedAudioKey } from "../lib/noise";
 import { ColorField } from "./ColorPicker";
 import AdvancedEasing from "./animations/AdvancedEasing";
@@ -290,10 +293,171 @@ function ClipInspector() {
       )}
 
       <StyleSection clip={clip} />
+      {clip.plugin !== "audio.basic" && <EffectsSection clip={clip} />}
       {clip.plugin === "text.basic" && <TextAnimSection clip={clip} />}
       {clip.plugin.startsWith("bg.") && <BgSection clip={clip} />}
     </>
   );
+}
+
+const EFFECT_CATEGORY_LABELS: Record<EffectCategory, string> = {
+  color: "Color",
+  stylize: "Stylize",
+  distort: "Distort",
+  blur: "Blur",
+  key: "Keying",
+};
+
+function EffectsSection({ clip }: { clip: Clip }) {
+  const rev = useEditor((s) => s.rev);
+  void rev;
+  const effects = clip.effects ?? [];
+  const st = useEditor.getState();
+
+  const updateParam = (effectId: string) => (key: string, value: number | string): void => {
+    st.updateEffectParam(clip.id, effectId, key, value);
+  };
+
+  const fxField = (effectId: string) => (field: FieldDef) => {
+    if (field.type === "select") {
+      return (
+        <label className="field" key={field.key}>
+          <span>{field.label ?? field.key}</span>
+          <select
+            value={String(currentParam(clip, effectId, field.key, ""))}
+            onChange={(e) => updateParam(effectId)(field.key, e.target.value)}
+          >
+            {(field.options ?? []).map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </label>
+      );
+    }
+    if (field.type === "color") {
+      return (
+        <ColorField
+          key={field.key}
+          label={field.label ?? field.key}
+          value={String(currentParam(clip, effectId, field.key, "#000000"))}
+          onChange={(v) => updateParam(effectId)(field.key, v)}
+        />
+      );
+    }
+    const raw = Number(currentParam(clip, effectId, field.key, 0));
+    if (typeof field.min === "number" && typeof field.max === "number") {
+      return (
+        <RangeField
+          key={field.key}
+          label={field.label ?? field.key}
+          value={raw}
+          min={field.min}
+          max={field.max}
+          step={field.step}
+          onCommit={(v) => updateParam(effectId)(field.key, v)}
+        />
+      );
+    }
+    return (
+      <NumField
+        key={field.key}
+        label={field.label ?? field.key}
+        value={raw}
+        step={field.step}
+        min={field.min}
+        max={field.max}
+        onCommit={(v) => updateParam(effectId)(field.key, v)}
+      />
+    );
+  };
+
+  const addable = registry.listEffects();
+
+  return (
+    <Section title="Effects">
+      {effects.length === 0 && (
+        <p className="dock-empty">No effects — add one below or browse the Effects panel.</p>
+      )}
+      {effects.map((inst) => {
+        const def = registry.getEffect(inst.type);
+        return (
+          <div className={`fx-item${inst.enabled ? "" : " disabled"}`} key={inst.id}>
+            <div className="fx-item-head">
+              <label className="fx-toggle">
+                <input
+                  type="checkbox"
+                  checked={inst.enabled}
+                  onChange={() => st.toggleClipEffect(clip.id, inst.id)}
+                />
+                <span>{def?.label ?? inst.type}</span>
+              </label>
+              <button
+                className="tstyle-del fx-remove"
+                title="Remove effect"
+                onClick={() => st.removeEffectFromClip(clip.id, inst.id)}
+              >
+                ×
+              </button>
+            </div>
+            {def?.fields?.length ? (
+              <div className="fx-fields">{def.fields.map(fxField(inst.id))}</div>
+            ) : null}
+          </div>
+        );
+      })}
+
+      <label className="field">
+        <span>Add effect</span>
+        <select
+          value=""
+          onChange={(e) => {
+            if (e.target.value) st.addEffectToClip(clip.id, e.target.value);
+            e.target.value = "";
+          }}
+        >
+          <option value="">Choose…</option>
+          {(
+            ["color", "stylize", "distort", "blur", "key"] as EffectCategory[]
+          ).map((cat) => (
+            <optgroup key={cat} label={EFFECT_CATEGORY_LABELS[cat]}>
+              {addable
+                .filter((f) => f.category === cat)
+                .map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Look preset</span>
+        <select
+          value=""
+          onChange={(e) => {
+            if (e.target.value) st.applyEffectPreset(clip.id, e.target.value);
+            e.target.value = "";
+          }}
+        >
+          <option value="">Apply preset…</option>
+          {EFFECT_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </Section>
+  );
+}
+
+function currentParam(clip: Clip, effectId: string, key: string, fallback: unknown): unknown {
+  const inst = (clip.effects ?? []).find((e) => e.id === effectId);
+  const v = inst?.params[key];
+  return v === undefined ? fallback : v;
 }
 
 const GRADIENT_ORIENTATIONS: [string, number][] = [

@@ -10,7 +10,7 @@ import { clamp01, getEasing } from "./easing.js";
 import { evalNumericTrack } from "./keyframes.js";
 import type { Registry } from "./registry.js";
 import { clipsAtTime, type ActiveClip } from "./timeline.js";
-import { AssetStore, type AnimatableTarget, type FrameContext } from "./types.js";
+import { AssetStore, type AnimatableTarget, type EffectContext, type FrameContext } from "./types.js";
 
 const TRANSFORM_PROPS = ["x", "y", "scale", "rotation", "opacity"] as const;
 type NumericTransformProp = (typeof TRANSFORM_PROPS)[number];
@@ -230,75 +230,232 @@ export class Renderer {
     const transform = this.evaluateTransform(clip, localTime);
     const props = { ...element.defaults, ...clip.props };
 
-    ctx.save();
-    ctx.globalAlpha = clamp01(transform.opacity);
-    ctx.translate(transform.x, transform.y);
-    if (transform.rotation !== 0) {
-      ctx.rotate((transform.rotation * Math.PI) / 180);
-    }
-    if (transform.scale !== 1 || transform.flipX || transform.flipY) {
-      ctx.scale(
-        transform.scale * (transform.flipX ? -1 : 1),
-        transform.scale * (transform.flipY ? -1 : 1)
-      );
-    }
-
-    const crop = this.mergedCrop(clip);
-    const isCropped = crop.left > 0 || crop.right > 0 || crop.top > 0 || crop.bottom > 0;
-    // Elements that render in window space paint only the visible sub-rect,
-    // so radius/rounded corners and animation pivots reference the cropped
-    // image rather than the original full frame.
-    const windowAware = WINDOW_AWARE_ELEMENTS.has(clip.plugin);
-    let cropWindow: FrameContext["cropWindow"] | undefined;
-    if (isCropped && windowAware) {
-      const fullBox = element.bounds ? element.bounds(props) : null;
-      if (fullBox && fullBox.w > 0 && fullBox.h > 0) {
-        cropWindow = {
-          u0: crop.left,
-          v0: crop.top,
-          cw: Math.max(1, fullBox.w - crop.left - crop.right),
-          ch: Math.max(1, fullBox.h - crop.top - crop.bottom),
-        };
-        // Shift the pivot from the full-frame center to the visible-window
-        // center (local source units — applied inside rotate/scale space).
-        ctx.translate(
-          (crop.left - crop.right) / 2,
-          (crop.top - crop.bottom) / 2
+    // The full draw routine for this clip, parameterized by target context
+    // and extra pre-translate offset (the effects path renders into a
+    // region-local scratch canvas).
+    const paint = (target: CanvasRenderingContext2D, dx: number, dy: number): void => {
+      target.save();
+      target.globalAlpha = clamp01(transform.opacity);
+      target.translate(transform.x + dx, transform.y + dy);
+      if (transform.rotation !== 0) {
+        target.rotate((transform.rotation * Math.PI) / 180);
+      }
+      if (transform.scale !== 1 || transform.flipX || transform.flipY) {
+        target.scale(
+          transform.scale * (transform.flipX ? -1 : 1),
+          transform.scale * (transform.flipY ? -1 : 1)
         );
       }
-    } else if (isCropped) {
-      const fullBox = element.bounds ? element.bounds(props) : null;
-      if (fullBox && fullBox.w > 0 && fullBox.h > 0) {
-        const cw = Math.max(1, fullBox.w - crop.left - crop.right);
-        const ch = Math.max(1, fullBox.h - crop.top - crop.bottom);
-        const x0 = transform.anchor === "center" ? -fullBox.w / 2 + crop.left : crop.left;
-        const y0 = transform.anchor === "center" ? -fullBox.h / 2 + crop.top : crop.top;
-        ctx.beginPath();
-        ctx.rect(x0, y0, cw, ch);
-        ctx.clip();
-        // Intentionally no re-centering translate: source content stays
-        // pinned in world space, so cropping one edge moves only that edge.
-        // The gizmo layer applies the same window offset for handles.
+
+      const crop = this.mergedCrop(clip);
+      const isCropped = crop.left > 0 || crop.right > 0 || crop.top > 0 || crop.bottom > 0;
+      // Elements that render in window space paint only the visible sub-rect,
+      // so radius/rounded corners and animation pivots reference the cropped
+      // image rather than the original full frame.
+      const windowAware = WINDOW_AWARE_ELEMENTS.has(clip.plugin);
+      let cropWindow: FrameContext["cropWindow"] | undefined;
+      if (isCropped && windowAware) {
+        const fullBox = element.bounds ? element.bounds(props) : null;
+        if (fullBox && fullBox.w > 0 && fullBox.h > 0) {
+          cropWindow = {
+            u0: crop.left,
+            v0: crop.top,
+            cw: Math.max(1, fullBox.w - crop.left - crop.right),
+            ch: Math.max(1, fullBox.h - crop.top - crop.bottom),
+          };
+          // Shift the pivot from the full-frame center to the visible-window
+          // center (local source units — applied inside rotate/scale space).
+          target.translate(
+            (crop.left - crop.right) / 2,
+            (crop.top - crop.bottom) / 2
+          );
+        }
+      } else if (isCropped) {
+        const fullBox = element.bounds ? element.bounds(props) : null;
+        if (fullBox && fullBox.w > 0 && fullBox.h > 0) {
+          const cw = Math.max(1, fullBox.w - crop.left - crop.right);
+          const ch = Math.max(1, fullBox.h - crop.top - crop.bottom);
+          const x0 = transform.anchor === "center" ? -fullBox.w / 2 + crop.left : crop.left;
+          const y0 = transform.anchor === "center" ? -fullBox.h / 2 + crop.top : crop.top;
+          target.beginPath();
+          target.rect(x0, y0, cw, ch);
+          target.clip();
+          // Intentionally no re-centering translate: source content stays
+          // pinned in world space, so cropping one edge moves only that edge.
+          // The gizmo layer applies the same window offset for handles.
+        }
+      }
+
+      const frame: FrameContext = {
+        ctx: target,
+        stage: { width: project.meta.width, height: project.meta.height },
+        time: clip.start + localTime,
+        localTime,
+        clipDuration: clip.duration,
+        assets: this.assets,
+        playing,
+        cropWindow,
+      };
+
+      try {
+        element.draw(frame, props, transform);
+      } catch (e) {
+        this.warn(`Error drawing clip ${clip.id}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      target.restore();
+    };
+
+    const fxs = (clip.effects ?? []).filter((inst) => {
+      if (!inst.enabled) return false;
+      if (!this.registry.getEffect(inst.type)) {
+        this.warnOnce(`Unknown effect plugin "${inst.type}" (clip ${clip.id})`);
+        return false;
+      }
+      return true;
+    });
+    if (fxs.length === 0 || typeof document === "undefined") {
+      paint(ctx, 0, 0);
+      return;
+    }
+
+    // Render the clip alone into a region-local scratch, post-process, paste.
+    const box = this.effectBox(project, active, element, props, transform);
+    if (!box) {
+      paint(ctx, 0, 0);
+      return;
+    }
+    const scratch = this.fxCanvas("base", box.w, box.h);
+    const sctx = scratch.getContext("2d");
+    if (!sctx) {
+      paint(ctx, 0, 0);
+      return;
+    }
+    paint(sctx, -box.x, -box.y);
+
+    // One composed CSS-filter pass for all filter-grade contributions.
+    const filterStr = fxs
+      .map((inst) => {
+        const def = this.registry.getEffect(inst.type)!;
+        try {
+          return def.filterPart?.({ ...def.defaults, ...inst.params }) ?? "";
+        } catch {
+          return "";
+        }
+      })
+      .filter((s) => s.length > 0)
+      .join(" ");
+    let surface: HTMLCanvasElement = scratch;
+    if (filterStr) {
+      const work = this.fxCanvas("work", box.w, box.h);
+      const wctx = work.getContext("2d");
+      if (wctx) {
+        wctx.setTransform(1, 0, 0, 1, 0, 0);
+        wctx.globalAlpha = 1;
+        wctx.clearRect(0, 0, box.w, box.h);
+        wctx.filter = filterStr;
+        wctx.drawImage(surface, 0, 0);
+        wctx.filter = "none";
+        surface = work;
       }
     }
 
-    const frame: FrameContext = {
-      ctx,
-      stage: { width: project.meta.width, height: project.meta.height },
-      time: clip.start + localTime,
-      localTime,
-      clipDuration: clip.duration,
-      assets: this.assets,
-      playing,
-      cropWindow,
-    };
-
-    try {
-      element.draw(frame, props, transform);
-    } catch (e) {
-      this.warn(`Error drawing clip ${clip.id}: ${e instanceof Error ? e.message : String(e)}`);
+    for (const inst of fxs) {
+      const def = this.registry.getEffect(inst.type)!;
+      const ectx: EffectContext = {
+        ctx: surface.getContext("2d")!,
+        width: box.w,
+        height: box.h,
+        time: localTime,
+        absoluteTime: clip.start + localTime,
+      };
+      try {
+        def.apply(ectx, { ...def.defaults, ...inst.params });
+      } catch (e) {
+        this.warn(`Error applying effect "${inst.type}": ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
+
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.drawImage(surface, box.x, box.y);
     ctx.restore();
+  }
+
+  /** Pooled scratch canvases for the effects pipeline, reused across frames. */
+  private fxPool = new Map<string, HTMLCanvasElement>();
+
+  private fxCanvas(key: string, w: number, h: number): HTMLCanvasElement {
+    let cv = this.fxPool.get(key);
+    if (!cv) {
+      cv = document.createElement("canvas");
+      this.fxPool.set(key, cv);
+    }
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
+    }
+    return cv;
+  }
+
+  /**
+   * Axis-aligned stage-space bounding box of the clip's visual footprint,
+   * padded for effect bleed (channel splits, glow, wave displacement).
+   */
+  private effectBox(
+    project: Project,
+    active: ActiveClip,
+    element: { bounds?: (props: Record<string, unknown>) => { w: number; h: number } },
+    props: Record<string, unknown>,
+    transform: Transform
+  ): { x: number; y: number; w: number; h: number } | null {
+    const crop = this.mergedCrop(active.clip);
+    const full = (() => {
+      try {
+        return element.bounds ? element.bounds(props) : null;
+      } catch {
+        return null;
+      }
+    })();
+    const w = full && full.w > 0 ? Math.max(1, full.w - crop.left - crop.right) : project.meta.width;
+    const h = full && full.h > 0 ? Math.max(1, full.h - crop.top - crop.bottom) : project.meta.height;
+
+    const rad = (transform.rotation * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(rad));
+    const sin = Math.abs(Math.sin(rad));
+    const s = transform.scale;
+    // Anchor-relative local rect, rotated → world AABB.
+    const x0 = transform.anchor === "center" ? -w / 2 : 0;
+    const y0 = transform.anchor === "center" ? -h / 2 : 0;
+    const corners: [number, number][] = [
+      [x0, y0],
+      [x0 + w, y0],
+      [x0, y0 + h],
+      [x0 + w, y0 + h],
+    ];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [lx, ly] of corners) {
+      const wx = transform.x + (lx * cos - ly * sin) * s;
+      const wy = transform.y + (lx * sin + ly * cos) * s;
+      minX = Math.min(minX, wx);
+      minY = Math.min(minY, wy);
+      maxX = Math.max(maxX, wx);
+      maxY = Math.max(maxY, wy);
+    }
+    const M = 48;
+    const rx0 = Math.max(0, Math.floor(minX - M));
+    const ry0 = Math.max(0, Math.floor(minY - M));
+    const rx1 = Math.min(project.meta.width, Math.ceil(maxX + M));
+    const ry1 = Math.min(project.meta.height, Math.ceil(maxY + M));
+    if (rx1 - rx0 < 2 || ry1 - ry0 < 2) return null;
+    return { x: rx0, y: ry0, w: rx1 - rx0, h: ry1 - ry0 };
+  }
+
+  private warnOnce(msg: string): void {
+    if (this.warnings.has(msg)) return;
+    this.warn(msg);
   }
 
   evaluateTransform(clip: Clip, localTime: number): Transform {

@@ -68,6 +68,38 @@ export interface AnimationPlugin<P = any> {
   apply(progress01: number, params: P, target: AnimatableTarget): void;
 }
 
+export type EffectCategory = "color" | "stylize" | "distort" | "blur" | "key";
+
+/**
+ * Per-effect processing context: `ctx` holds ONLY the affected clip, painted
+ * into a region-local scratch canvas (0,0 is the region origin). Effects
+ * process in place.
+ */
+export interface EffectContext {
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  /** Clip-local time in seconds — deterministic per (project, t). */
+  time: number;
+  /** Absolute clip time on the timeline. */
+  absoluteTime: number;
+}
+
+export interface EffectPlugin<P = any> {
+  id: string;
+  label: string;
+  category: EffectCategory;
+  defaults: P;
+  fields?: FieldDef[];
+  /**
+   * When set, contributes to a single composed CSS-filter pass that runs
+   * before `apply` (cheap color grading). Return "" for no contribution.
+   */
+  filterPart?(params: P): string;
+  /** In-place process of the scratch region. */
+  apply(ectx: EffectContext, params: P): void;
+}
+
 export class AssetStore {
   private images = new Map<string, HTMLImageElement>();
   private videos = new Map<string, HTMLVideoElement>();
