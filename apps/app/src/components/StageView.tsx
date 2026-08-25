@@ -69,11 +69,18 @@ export default function StageView({ canvasRef }: Props) {
     const hitId =
       renderer.hitTest(st.project, st.time, p.x, p.y) ?? st.selectedClipId;
     if (!hitId) return;
-    st.selectClipOrGroup(hitId);
+    // Right-clicking a member of the current multi-selection KEEPS that
+    // selection (so Group sees all of it); clicking elsewhere selects that
+    // clip/group as usual.
+    if (!st.selectedClipIds.includes(hitId)) {
+      st.selectClipOrGroup(hitId);
+    }
     setMenu({
       x: e.clientX,
       y: e.clientY,
-      items: buildClipMenuItems(st.project, hitId, { selectedIds: st.selectedClipIds }),
+      items: buildClipMenuItems(useEditor.getState().project!, hitId, {
+        selectedIds: useEditor.getState().selectedClipIds,
+      }),
     });
   }
 
@@ -192,6 +199,9 @@ export default function StageView({ canvasRef }: Props) {
     const canvas = canvasRef.current;
     const st = useEditor.getState();
     if (!canvas || !st.project) return;
+    // Right/middle clicks never touch selection or gestures — the
+    // context-menu handler decides what a right-click means.
+    if (e.button !== 0) return;
     const p = toStage(e);
     if (!p) return;
     const rect = canvas.getBoundingClientRect();
