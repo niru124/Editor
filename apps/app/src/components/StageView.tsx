@@ -59,6 +59,9 @@ export default function StageView({ canvasRef }: Props) {
 
   function onContextMenu(e: React.MouseEvent<HTMLCanvasElement>): void {
     e.preventDefault();
+    // On macOS Ctrl+click fires this too — treat the modifier as the
+    // multi-select toggle, not as "open clip menu".
+    if (e.ctrlKey || e.metaKey) return;
     const st = useEditor.getState();
     if (!st.project) return;
     const p = toStage(e);
@@ -217,6 +220,12 @@ export default function StageView({ canvasRef }: Props) {
     }
 
     const hitId = renderer.hitTest(st.project, st.time, p.x, p.y);
+    // Ctrl/Cmd-click toggles membership in the multi-selection instead of
+    // collapsing it — same contract as Ctrl+click on timeline clips.
+    if ((e.ctrlKey || e.metaKey) && hitId) {
+      st.toggleClipSelect(hitId);
+      return;
+    }
     st.select(hitId);
     // Clicking anything other than the clip being edited closes the editor.
     if (st.textEditClipId && st.textEditClipId !== hitId) {

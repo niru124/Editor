@@ -480,7 +480,8 @@ function ClipBlock({
       onLostPointerCapture={finish}
       onContextMenu={(e) => {
         e.preventDefault();
-        if (e.ctrlKey && e.buttons === 0) return;
+        // macOS Ctrl+click lands here — keep it selection-only.
+        if (e.ctrlKey || e.metaKey) return;
         onMenu?.(e, clip.id);
       }}
     >
