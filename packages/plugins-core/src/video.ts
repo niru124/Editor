@@ -1,6 +1,7 @@
 import type { ElementPlugin, FrameContext, Transform } from "@vedit/engine";
+import { paintWithBlur, type BlurProps } from "./blur.js";
 
-export interface VideoProps {
+export interface VideoProps extends BlurProps {
   assetId: string;
   width: number;
   height: number;
@@ -118,28 +119,27 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
           }
         }
       }
-      if (win) {
+      const paintFrame = (c: CanvasRenderingContext2D): void => {
         if (win) {
-        // Props-space crop → natural video pixels before sampling.
-        const kx = (video.videoWidth || fullW) / fullW;
-        const ky = (video.videoHeight || fullH) / fullH;
-        ctx.drawImage(
-          video,
-          win.u0 * kx,
-          win.v0 * ky,
-          win.cw * kx,
-          win.ch * ky,
-          0,
-          0,
-          w,
-          h
-        );
-      } else {
-        ctx.drawImage(video, 0, 0, w, h);
-      }
-      } else {
-        ctx.drawImage(video, 0, 0, w, h);
-      }
+          // Props-space crop → natural video pixels before sampling.
+          const kx = (video.videoWidth || fullW) / fullW;
+          const ky = (video.videoHeight || fullH) / fullH;
+          c.drawImage(
+            video,
+            win.u0 * kx,
+            win.v0 * ky,
+            win.cw * kx,
+            win.ch * ky,
+            0,
+            0,
+            w,
+            h
+          );
+        } else {
+          c.drawImage(video, 0, 0, w, h);
+        }
+      };
+      paintWithBlur(ctx, w, h, props, paintFrame);
     } else {
       ctx.strokeStyle = "#f38ba8";
       ctx.lineWidth = 2;

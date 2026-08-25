@@ -8,6 +8,9 @@ Select a video or audio clip → Properties (right dock):
 
 - **Video**: Speed slider 0.25–4× (plus direct numeric entry), Source-in
   offset, frame size.
+- **Images & videos**: **Blur** — type (Gaussian / Pixelate) + intensity
+  (radius px / mosaic pixel size); images additionally get rounded corners,
+  **border** (color + thickness) and an alpha-aware **drop shadow**.
 - **Audio**: Volume up to **200%** (WebAudio boost past the browser's 100%
   element cap), Speed 0.25–4×, Fade-in / Fade-out as both second sliders
   capped to the clip length and numeric fields, and a **Noise reduction**

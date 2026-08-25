@@ -41,6 +41,7 @@ export {
   resetCustomBackgrounds,
   type CustomBackground,
 } from "./customBackgrounds.js";
+export { paintWithBlur, type BlurProps } from "./blur.js";
 export {
   shapeSvgPlugin,
   SVG_SHAPES,

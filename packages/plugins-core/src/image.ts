@@ -1,6 +1,7 @@
 import type { ElementPlugin, FrameContext, Transform } from "@vedit/engine";
+import { paintWithBlur, type BlurProps } from "./blur.js";
 
-export interface ImageProps {
+export interface ImageProps extends BlurProps {
   assetId: string;
   width: number;
   height: number;
@@ -81,49 +82,52 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
       traceRoundedRect(ctx, w, h, props.radius ?? 0);
       ctx.clip();
     }
-    // Drop shadow behind the image (alpha-aware for transparent PNGs).
-    const shadowBlur = Math.max(0, props.shadowBlur ?? 0);
-    if (shadowBlur > 0 && props.shadowColor) {
-      ctx.shadowColor = props.shadowColor;
-      ctx.shadowBlur = shadowBlur;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 6;
-    }
 
-    if (img && img.naturalWidth > 0) {
-      if (win) {
-        // Crop values are in props-space; drawImage source rects are in
-        // natural bitmap pixels — rescale before sampling.
-        const kx = img.naturalWidth / fullW;
-        const ky = img.naturalHeight / fullH;
-        ctx.drawImage(
-          img,
-          win.u0 * kx,
-          win.v0 * ky,
-          win.cw * kx,
-          win.ch * ky,
-          0,
-          0,
-          w,
-          h
-        );
-      } else {
-        ctx.drawImage(img, 0, 0, w, h);
+    const paintImage = (c: CanvasRenderingContext2D): void => {
+      // Drop shadow behind the image (alpha-aware for transparent PNGs).
+      const shadowBlur = Math.max(0, props.shadowBlur ?? 0);
+      if (shadowBlur > 0 && props.shadowColor) {
+        c.shadowColor = props.shadowColor;
+        c.shadowBlur = shadowBlur;
+        c.shadowOffsetX = 0;
+        c.shadowOffsetY = 6;
       }
-    } else {
-      ctx.strokeStyle = "#f38ba8";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 6]);
-      ctx.strokeRect(0, 0, w, h);
-      ctx.setLineDash([]);
-      ctx.font = "16px system-ui, sans-serif";
-      ctx.fillStyle = "#f38ba8";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText(`missing asset: ${props.assetId || "(none)"}`, 8, 8);
-    }
+      if (img && img.naturalWidth > 0) {
+        if (win) {
+          // Crop values are in props-space; drawImage source rects are in
+          // natural bitmap pixels — rescale before sampling.
+          const kx = img.naturalWidth / fullW;
+          const ky = img.naturalHeight / fullH;
+          c.drawImage(
+            img,
+            win.u0 * kx,
+            win.v0 * ky,
+            win.cw * kx,
+            win.ch * ky,
+            0,
+            0,
+            w,
+            h
+          );
+        } else {
+          c.drawImage(img, 0, 0, w, h);
+        }
+      } else {
+        c.strokeStyle = "#f38ba8";
+        c.lineWidth = 2;
+        c.setLineDash([8, 6]);
+        c.strokeRect(0, 0, w, h);
+        c.setLineDash([]);
+        c.font = "16px system-ui, sans-serif";
+        c.fillStyle = "#f38ba8";
+        c.textAlign = "left";
+        c.textBaseline = "top";
+        c.fillText(`missing asset: ${props.assetId || "(none)"}`, 8, 8);
+      }
+    };
+    paintWithBlur(ctx, w, h, props, paintImage);
 
-    // Border strokes the visible rect (crop-aware), above the image.
+    // Border strokes the visible rect (crop-aware), above the image and blur.
     const borderWidth = Math.max(0, props.borderWidth ?? 0);
     if (borderWidth > 0 && props.borderColor) {
       ctx.shadowColor = "transparent";

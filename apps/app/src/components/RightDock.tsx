@@ -291,8 +291,121 @@ function ClipInspector() {
 
       <StyleSection clip={clip} />
       {clip.plugin === "text.basic" && <TextAnimSection clip={clip} />}
+      {clip.plugin.startsWith("bg.") && <BgSection clip={clip} />}
     </>
   );
+}
+
+const GRADIENT_ORIENTATIONS: [string, number][] = [
+  ["Horizontal", 0],
+  ["Vertical", 90],
+  ["Diagonal ↘", 45],
+  ["Diagonal ↗", 135],
+];
+
+function BgSection({ clip }: { clip: Clip }) {
+  const update = (patch: Record<string, unknown>): void =>
+    useEditor.getState().updateClipProps(clip.id, patch);
+  const id = clip.plugin;
+  const num = (key: string, label: string, step = 1, min = 0) => (
+    <NumField
+      label={label}
+      value={Number(clip.props[key] ?? 0)}
+      step={step}
+      min={min}
+      onCommit={(v) => update({ [key]: Math.max(min, v) })}
+    />
+  );
+  const color = (key: string, label: string, fallback: string) => (
+    <ColorField label={label} value={String(clip.props[key] ?? fallback)} onChange={(v) => update({ [key]: v })} />
+  );
+
+  if (id === "bg.gradient") {
+    const angle = Number(clip.props.angle ?? 115);
+    const known = GRADIENT_ORIENTATIONS.find(([, a]) => a === angle);
+    return (
+      <Section title="Gradient background">
+        {color("colorA", "From", "#1e1e2e")}
+        {color("colorB", "To", "#45475a")}
+        <label className="field">
+          <span>Orientation</span>
+          <select
+            value={known ? String(known[1]) : "custom"}
+            onChange={(e) => {
+              if (e.target.value !== "custom") {
+                useEditor.getState().pushHistory();
+                update({ angle: Number(e.target.value) });
+              }
+            }}
+          >
+            {GRADIENT_ORIENTATIONS.map(([label, a]) => (
+              <option key={a} value={a}>
+                {label}
+              </option>
+            ))}
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        <NumField label="Angle (°)" value={angle} step={5} onCommit={(v) => update({ angle: v })} />
+        <div className="grid-2">
+          {num("drift", "Drift (°)", 5)}
+          {num("speed", "Speed", 0.01)}
+        </div>
+        <BlurFields clip={clip} update={update} />
+      </Section>
+    );
+  }
+
+  if (id === "bg.aurora") {
+    return (
+      <Section title="Aurora background">
+        {color("colorA", "Base", "#181825")}
+        {color("colorB", "Ribbons", "#94e2d5")}
+        {color("colorC", "Ribbons 2", "#cba6f7")}
+        <div className="grid-2">{num("speed", "Speed", 0.05)}</div>
+        <BlurFields clip={clip} update={update} />
+      </Section>
+    );
+  }
+
+  if (id === "bg.bubbles") {
+    return (
+      <Section title="Bubbles background">
+        {color("colorA", "Base", "#11111b")}
+        {color("colorB", "Bubbles", "#89dceb")}
+        <div className="grid-2">
+          {num("count", "Count", 2)}
+          {num("speed", "Speed", 0.05)}
+        </div>
+        <BlurFields clip={clip} update={update} />
+      </Section>
+    );
+  }
+
+  if (id === "bg.stars") {
+    return (
+      <Section title="Starfield background">
+        {color("colorA", "Base", "#0b0b14")}
+        {color("colorB", "Stars", "#cdd6f4")}
+        <div className="grid-2">
+          {num("count", "Count", 10)}
+          {num("speed", "Speed", 0.05)}
+        </div>
+        <BlurFields clip={clip} update={update} />
+      </Section>
+    );
+  }
+
+  if (id === "bg.custom") {
+    return (
+      <Section title="Custom background">
+        <BlurFields clip={clip} update={update} />
+        <p className="dock-hint">Edit the code in Background → Custom (code).</p>
+      </Section>
+    );
+  }
+
+  return null;
 }
 
 const ANIM_SLOTS: { slot: TextAnimSlot; label: string }[] = [
@@ -608,6 +721,7 @@ function StyleSection({ clip }: { clip: Clip }) {
             />
           </>
         )}
+        <BlurFields clip={clip} update={update} />
       </Section>
     );
   }
@@ -723,6 +837,35 @@ function ImageFillField({ clip }: { clip: Clip }) {
         ))}
       </select>
     </label>
+  );
+}
+
+function BlurFields({ clip, update }: { clip: Clip; update: (patch: Record<string, unknown>) => void }) {
+  const type = String(clip.props.blurType ?? "none");
+  return (
+    <div className="grid-2">
+      <label className="field">
+        <span>Blur type</span>
+        <select
+          value={type}
+          onChange={(e) => {
+            useEditor.getState().pushHistory();
+            update({ blurType: e.target.value });
+          }}
+        >
+          <option value="none">None</option>
+          <option value="gaussian">Gaussian</option>
+          <option value="pixelate">Pixelate</option>
+        </select>
+      </label>
+      <NumField
+        label={type === "pixelate" ? "Pixel size" : "Blur (px)"}
+        value={Number(clip.props.blurAmount ?? 0)}
+        min={0}
+        step={type === "pixelate" ? 2 : 1}
+        onCommit={(v) => update({ blurAmount: Math.max(0, v) })}
+      />
+    </div>
   );
 }
 

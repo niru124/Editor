@@ -20,10 +20,14 @@ removed, side overlaps trimmed, straddling clips split — so ranges compose
 | Kind | Element | Notes |
 | --- | --- | --- |
 | **Solid** | `shape.rect` | Color presets + picker |
-| **Gradient** | `bg.gradient` | Two stops + angle; presets and custom colors |
+| **Gradient** | `bg.gradient` | Two stops; **orientation** (horizontal/vertical/diagonals), fine angle, drift oscillation + speed — all editable in Properties |
 | **Animated** | `bg.aurora` / `bg.bubbles` / `bg.stars` / `bg.gradient (drift)` | Colors + speed/density in Properties |
 | **Media** | `image.basic` / `video.basic` | Cover-fitted from the media library |
 | **Custom (code)** | `bg.custom` | Your own animation code (below) |
+
+**Blur** (Properties → Blur type): every background supports **Gaussian**
+(radius px) and **Pixelate** (mosaic pixel size) with intensity. Images and
+videos have the same controls.
 
 All animated backgrounds are pure functions of clip-local time — scrubbing
 and export are deterministic.
