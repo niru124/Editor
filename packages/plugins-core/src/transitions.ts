@@ -32,12 +32,11 @@ function scratchCtx(key: string, w: number, h: number): CanvasRenderingContext2D
   let cv = pool.get(pooledKey);
   if (!cv) {
     cv = document.createElement("canvas");
-    // Burn/pixelate passes read pixels back every frame; opt out of Chrome's
-    // readback throttle (without this, getImageData-heavy effects degrade).
-    (cv as HTMLCanvasElement & { willReadFrequently?: boolean }).willReadFrequently = true;
     pool.set(pooledKey, cv);
   }
-  const ctx = cv.getContext("2d")!;
+  // Burn/pixelate passes read pixels back every frame — this MUST be a
+  // getContext option (a canvas property is ignored by Chrome).
+  const ctx = cv.getContext("2d", { willReadFrequently: true })!;
   if (cv.width !== w || cv.height !== h) {
     cv.width = w;
     cv.height = h;
@@ -884,7 +883,9 @@ export const pixelateTransition: TransitionPlugin<PixelateParams> = {
     const p = clamp01(progress);
     // Crossfade at low res, upscale nearest — pixel size peaks mid-transition.
     const envelope = Math.sin(p * Math.PI);
-    const cell = Math.max(4, params.blockSize * (0.15 + envelope));
+    // Floor the cell size so the pixelation stays obvious even at the
+    // cycle's edges (tiny cells on smooth gradients read as "no effect").
+    const cell = Math.max(8, params.blockSize * (0.25 + envelope));
     const sw = Math.max(2, Math.ceil(w / cell));
     const sh = Math.max(2, Math.ceil(h / cell));
     dbg("pixelate", { cell: +cell.toFixed(1), sw, sh, p: +p.toFixed(2) });
@@ -960,10 +961,13 @@ function getBurnNoise(size: number): ImageData {
     const img = cctx.createImageData(size, size);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        // Two octaves of value noise for a flame-like turbulence.
+        // Two octaves of value noise, contrast-stretched toward the extremes
+        // so the burn frontier sweeps crisply instead of lingering as a
+        // half-mixed haze (that read as "no animation" in small previews).
         const base = hash2(x * 0.71, y * 0.73);
         const fine = hash2(x * 2.3 + 91, y * 2.1 + 17);
-        const v = Math.min(1, Math.max(0, base * 0.65 + fine * 0.35));
+        let v = base * 0.65 + fine * 0.35;
+        v = Math.min(1, Math.max(0, (v - 0.5) * 1.9 + 0.5));
         img.data[(y * size + x) * 4] = Math.round(v * 255);
         img.data[(y * size + x) * 4 + 3] = 255;
       }
@@ -1035,7 +1039,10 @@ function burnApply(tctx: TransitionContext, params: BurnParams): void {
         (noise.data[((y % N) * N + (x % N)) * 4]! / 255) * 0.75 +
         // vertical drift makes flames climb upward
         (noise.data[(((y + Math.floor(p * 40)) % N) * N + ((x + 13) % N)) * 4]! / 255) * 0.25;
-      const v = n - p * 1.15 + 0.075; // threshold sweep
+      // Full-range threshold sweep: fully left at p=0, fully right at p=1,
+      // with a narrow glowing frontier rather than a long muddy mix.
+      const t = p * 1.3 - 0.15;
+      const v = n - t;
       let r: number;
       let g: number;
       let b: number;
@@ -1044,7 +1051,7 @@ function burnApply(tctx: TransitionContext, params: BurnParams): void {
         g = rd[i + 1]!;
         b = rd[i + 2]!;
       } else {
-        const dim = 1 - params.scorch * p;
+        const dim = 1 - params.scorch * Math.min(1, p);
         r = ld[i]! * dim;
         g = ld[i + 1]! * dim;
         b = ld[i + 2]! * dim;
