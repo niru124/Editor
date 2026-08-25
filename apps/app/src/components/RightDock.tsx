@@ -529,14 +529,12 @@ function StyleSection({ clip }: { clip: Clip }) {
     );
   }
 
-  if (id === "image.basic" || id === "video.basic" || id === "image.apng") {
+  if (id === "image.basic" || id === "video.basic") {
     const w = Number(clip.props.width ?? 0);
     const h = Number(clip.props.height ?? 0);
     const radiusMax = Math.max(8, Math.floor(Math.min(w, h) / 2));
     return (
-      <Section
-        title={id === "image.basic" ? "Image" : id === "image.apng" ? "Animated PNG" : "Video"}
-      >
+      <Section title={id === "image.basic" ? "Image" : "Video"}>
         <RangeField
           label="Radius"
           value={Number(clip.props.radius ?? 0)}

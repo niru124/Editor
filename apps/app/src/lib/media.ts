@@ -3,7 +3,6 @@ import { migrate, parseProject, type Project } from "@vedit/schema";
 import { renderer } from "./render.js";
 import { ensureFilmstrip, ensureWaveform } from "./mediaclips.js";
 import { ensureAllProcessedAudio } from "./noise.js";
-import { ensureAllApngFrames, ensureApngFrames, fileIsApng } from "./apng.js";
 import { useEditor } from "../store.js";
 
 export function readFileAsDataURL(file: File): Promise<string> {
@@ -111,7 +110,6 @@ async function ensureThumb(asset: Asset): Promise<void> {
 export async function ensureAllThumbs(): Promise<void> {
   const project = useEditor.getState().project;
   if (!project) return;
-  await ensureAllApngFrames();
   for (const asset of project.assets) await ensureThumb(asset);
   useEditor.getState().bump();
   await ensureAllProcessedAudio();
@@ -153,11 +151,6 @@ export async function importFiles(
           asset.duration = asset.duration ?? 5;
         } else {
           Object.assign(asset, await probeImage(src));
-        }
-        // Animated PNGs: register frames before the clip can be created so
-        // buildClip routes to image.apng with the authored loop duration.
-        if (asset.type === "image" && (await fileIsApng(file))) {
-          await ensureApngFrames(asset);
         }
         const groupName = groupOf?.(file, index)?.trim();
         if (groupName) {
