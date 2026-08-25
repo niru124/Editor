@@ -129,6 +129,8 @@ export const ClipSchema = z.object({
    * incoming clip).
    */
   transitionIn: TransitionSpecSchema.optional(),
+  /** Group membership: clips sharing an id move/select/delete as one. */
+  groupId: z.string().optional(),
 });
 export type Clip = z.infer<typeof ClipSchema>;
 export type ClipInput = z.input<typeof ClipSchema>;

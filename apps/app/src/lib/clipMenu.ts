@@ -3,15 +3,42 @@ import { findClip, useEditor } from "../store";
 import type { MenuItem } from "../components/timeline/ClipContextMenu";
 
 /** Shared context-menu items for a timeline/stage clip (background, sizing, crop, edit ops). */
-export function buildClipMenuItems(project: Project, clipId: string): MenuItem[] {
+export function buildClipMenuItems(
+  project: Project,
+  clipId: string,
+  opts?: { selectedIds?: string[] }
+): MenuItem[] {
   const found = findClip(project, clipId);
   if (!found) return [];
   const clip = found.clip;
   const st = () => useEditor.getState();
-  const select = (): void => st().select(clipId);
+  const select = (): void => st().selectClipOrGroup(clipId);
   const visual = clip.plugin !== "audio.basic";
 
+  // Effective selection for group ops: the clicked clip's multi-selection
+  // when it belongs to one, otherwise just this clip.
+  const selIds =
+    opts?.selectedIds && opts.selectedIds.includes(clipId) ? opts.selectedIds : [clipId];
+  const groupSize = new Set(selIds).size;
+
   return [
+    {
+      label: groupSize > 1 ? `Group ${groupSize} clips` : "Group",
+      keywords: "group combine link merge selection",
+      disabled: groupSize < 2,
+      run: (): void => {
+        st().groupSelected();
+      },
+    },
+    {
+      label: "Ungroup",
+      keywords: "ungroup separate unlink split group",
+      disabled: !clip.groupId,
+      run: (): void => {
+        st().selectClipOrGroup(clipId);
+        st().ungroupSelected();
+      },
+    },
     ...(visual
       ? [
           {

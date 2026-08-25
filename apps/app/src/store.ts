@@ -143,6 +143,10 @@ export interface EditorState {
     patch: Partial<{ duration: number; direction: string | undefined; easing: string }>
   ) => void;
   removeTransitionIn: (clipId: string) => void;
+  groupSelected: () => boolean;
+  ungroupSelected: () => void;
+  selectClipOrGroup: (clipId: string) => void;
+  applyTransformToSelection: (clipId: string, patch: Partial<Transform>) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -431,12 +435,13 @@ export const useEditor = create<EditorState>()((set, get) => ({
 
   deleteSelected: () => {
     const p = get().project;
-    const id = get().selectedClipId;
-    if (!p || !id) return;
+    const ids = get().selectedClipIds.length > 0 ? get().selectedClipIds : get().selectedClipId ? [get().selectedClipId] : [];
+    if (!p || ids.length === 0) return;
     get().pushHistory();
-    const found = findClip(p, id);
-    if (!found) return;
-    p.tracks[found.trackIndex]!.clips.splice(found.clipIndex, 1);
+    const idSet = new Set(ids);
+    for (const track of p.tracks) {
+      track.clips = track.clips.filter((c) => !idSet.has(c.id));
+    }
     set({ selectedClipId: null, selectedClipIds: [], duration: projectDuration(p), rev: get().rev + 1 });
   },
 
@@ -1023,6 +1028,140 @@ export const useEditor = create<EditorState>()((set, get) => ({
     if (!found || !found.clip.transitionIn) return;
     get().pushHistory();
     delete found.clip.transitionIn;
+    set({ rev: get().rev + 1 });
+  },
+
+  groupSelected: () => {
+    const p = get().project;
+    const ids = get().selectedClipIds;
+    if (!p || ids.length < 2) return false;
+    get().pushHistory();
+    const gid = `grp_${Math.random().toString(36).slice(2, 9)}`;
+    for (const track of p.tracks) {
+      for (const clip of track.clips) {
+        if (ids.includes(clip.id)) clip.groupId = gid;
+      }
+    }
+    set({ rev: get().rev + 1 });
+    return true;
+  },
+
+  ungroupSelected: () => {
+    const p = get().project;
+    const ids = new Set(get().selectedClipIds);
+    if (!p || ids.size === 0) return;
+    get().pushHistory();
+    for (const track of p.tracks) {
+      for (const clip of track.clips) {
+        if (ids.has(clip.id) && clip.groupId) delete clip.groupId;
+      }
+    }
+    set({ rev: get().rev + 1 });
+  },
+
+  /** Plain click on a clip selects its whole group (when grouped). */
+  selectClipOrGroup: (clipId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const gid = found.clip.groupId;
+    if (!gid) {
+      get().select(clipId);
+      return;
+    }
+    const members: string[] = [];
+    for (const track of p.tracks) {
+      for (const clip of track.clips) {
+        if (clip.groupId === gid) members.push(clip.id);
+      }
+    }
+    set({
+      selectedClipIds: members.includes(clipId) ? members : [clipId],
+      selectedClipId: clipId,
+    });
+  },
+
+  /**
+   * Transform commit that treats a group as one element: translations move
+   * every member; scale/rotate pivot on the primary clip and carry all
+   * members along (positions orbit/scale about the pivot, per-clip scale
+   * and rotation accumulate the delta).
+   */
+  applyTransformToSelection: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const primary = found.clip;
+    const gid = primary.groupId;
+    if (!gid) {
+      get().updateTransform(clipId, patch);
+      return;
+    }
+    const members: Clip[] = [];
+    for (const track of p.tracks) {
+      for (const clip of track.clips) {
+        if (clip.groupId === gid) members.push(clip);
+      }
+    }
+    if (members.length <= 1) {
+      get().updateTransform(clipId, patch);
+      return;
+    }
+
+    // Snapshot pre-values, then mutate.
+    const before = members.map((m) => ({
+      id: m.id,
+      x: m.transform.x,
+      y: m.transform.y,
+      scale: m.transform.scale,
+      rotation: m.transform.rotation,
+    }));
+    const base = before.find((b) => b.id === clipId)!;
+
+    get().pushHistory();
+
+    let dx = 0;
+    let dy = 0;
+    if (patch.x !== undefined) dx = patch.x - base.x;
+    if (patch.y !== undefined) dy = patch.y - base.y;
+    const scaleFactor =
+      patch.scale !== undefined && base.scale > 0 ? patch.scale / base.scale : 1;
+    const rotDelta =
+      patch.rotation !== undefined ? patch.rotation - base.rotation : 0;
+
+    for (const b of before) {
+      const member = members.find((m) => m.id === b.id)!;
+      // Orbit + scale member positions about the primary's pivot.
+      const px = b.x - base.x;
+      const py = b.y - base.y;
+      let nx = px * scaleFactor;
+      let ny = py * scaleFactor;
+      if (rotDelta !== 0) {
+        const rad = (rotDelta * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        nx = px * cos - py * sin;
+        ny = px * sin + py * cos;
+      }
+      member.transform.x = base.x + nx + dx;
+      member.transform.y = base.y + ny + dy;
+      if (scaleFactor !== 1) {
+        member.transform.scale = Math.max(0.01, b.scale * scaleFactor);
+      }
+      if (rotDelta !== 0) {
+        member.transform.rotation = b.rotation + rotDelta;
+      }
+    }
+    // Non-spatial keys land on the primary only.
+    const extra: Partial<Transform> = { ...patch };
+    delete extra.x;
+    delete extra.y;
+    delete extra.scale;
+    delete extra.rotation;
+    if (Object.keys(extra).length > 0) Object.assign(primary.transform, extra);
+
     set({ rev: get().rev + 1 });
   },
 

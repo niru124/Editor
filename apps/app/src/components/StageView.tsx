@@ -69,8 +69,12 @@ export default function StageView({ canvasRef }: Props) {
     const hitId =
       renderer.hitTest(st.project, st.time, p.x, p.y) ?? st.selectedClipId;
     if (!hitId) return;
-    st.select(hitId);
-    setMenu({ x: e.clientX, y: e.clientY, items: buildClipMenuItems(st.project, hitId) });
+    st.selectClipOrGroup(hitId);
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: buildClipMenuItems(st.project, hitId, { selectedIds: st.selectedClipIds }),
+    });
   }
 
   function toStage(e: { clientX: number; clientY: number }): { x: number; y: number } | null {
@@ -226,7 +230,8 @@ export default function StageView({ canvasRef }: Props) {
       st.toggleClipSelect(hitId);
       return;
     }
-    st.select(hitId);
+    if (hitId) st.selectClipOrGroup(hitId);
+    else st.select(null);
     // Clicking anything other than the clip being edited closes the editor.
     if (st.textEditClipId && st.textEditClipId !== hitId) {
       st.setTextEditClipId(null);
@@ -342,7 +347,9 @@ export default function StageView({ canvasRef }: Props) {
       clearOverlay();
     }
 
-    if (patch.transform) st.updateTransform(clipId, patch.transform);
+    // Grouped clips move as one element: translations carry every member,
+    // scale/rotate pivot on the primary and orbit the rest.
+    if (patch.transform) st.applyTransformToSelection(clipId, patch.transform);
     if (patch.crop) st.updateCrop(clipId, patch.crop);
     if (patch.props) st.updateClipProps(clipId, patch.props);
 

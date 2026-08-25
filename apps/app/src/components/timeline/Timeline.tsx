@@ -325,7 +325,7 @@ function ClipBlock({
       return;
     }
     if (e.button !== 0) return;
-    st.select(clip.id);
+    st.selectClipOrGroup(clip.id);
     const handle = (e.target as HTMLElement).dataset.handle;
     const mode = handle === "l" ? "trimL" : handle === "r" ? "trimR" : "move";
     const rows = e.currentTarget.closest(".tl-rows");
@@ -695,7 +695,11 @@ export default function Timeline() {
   function openClipMenu(e: React.MouseEvent, clipId: string): void {
     const st = useEditor.getState();
     if (!st.project) return;
-    setMenu({ x: e.clientX, y: e.clientY, items: buildClipMenuItems(st.project, clipId) });
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: buildClipMenuItems(st.project, clipId, { selectedIds: st.selectedClipIds }),
+    });
   }
 
   function startTrackDrag(index: number, e: React.PointerEvent<HTMLDivElement>): void {

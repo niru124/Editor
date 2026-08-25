@@ -234,10 +234,10 @@ function ClipInspector() {
       {clip.plugin !== "audio.basic" && (
         <Section title="Transform">
           <div className="grid-2">
-            <NumField label="X" value={tr.x} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { x: v })} />
-            <NumField label="Y" value={tr.y} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { y: v })} />
-            <NumField label="Scale" value={tr.scale} step={0.05} min={0.01} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { scale: v })} />
-            <NumField label="Rotation" value={tr.rotation} step={1} onCommit={(v) => useEditor.getState().updateTransform(clip.id, { rotation: v })} />
+            <NumField label="X" value={tr.x} step={1} onCommit={(v) => useEditor.getState().applyTransformToSelection(clip.id, { x: v })} />
+            <NumField label="Y" value={tr.y} step={1} onCommit={(v) => useEditor.getState().applyTransformToSelection(clip.id, { y: v })} />
+            <NumField label="Scale" value={tr.scale} step={0.05} min={0.01} onCommit={(v) => useEditor.getState().applyTransformToSelection(clip.id, { scale: v })} />
+            <NumField label="Rotation" value={tr.rotation} step={1} onCommit={(v) => useEditor.getState().applyTransformToSelection(clip.id, { rotation: v })} />
           </div>
           <label className="field range-field">
             <span>

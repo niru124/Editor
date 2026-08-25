@@ -34,6 +34,25 @@ images = green, video = pink, audio = peach.
 - **Split / duplicate / delete**: toolbar scissors/copy/trash buttons or
   [shortcuts](./keyboard-shortcuts.md) (`S`, `Ctrl/Cmd+D`, `Del`).
 
+## Groups
+
+Ctrl/Cmd/Shift-click to multi-select clips (timeline or canvas — the stage
+draws dashed boxes around non-primary members, and the topbar shows an
+"N clips selected" chip), then right-click → **Group**. Grouped clips act as
+one element:
+
+- Clicking any member selects the whole group.
+- Dragging moves every member; scale/rotate gestures pivot on the grabbed
+  clip and orbit/scale the rest about it (per-member scale and rotation
+  accumulate the delta).
+- Delete removes the whole group; Properties → Transform edits apply
+  group-wide.
+- Right-click → **Ungroup** dissolves it. The Group item is grayed out
+  unless more than one clip is selected.
+
+Group membership is plain data (`clip.groupId`), so it round-trips through
+`.vproj` and survives undo/redo snapshots.
+
 ## Toolbar
 
 Play/Pause (`▶`/`⏸` symbols), Reset, Cut at playhead, Duplicate, Delete,
