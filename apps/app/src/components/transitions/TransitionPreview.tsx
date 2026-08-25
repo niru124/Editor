@@ -17,10 +17,12 @@ interface PreviewEntry {
   easingName: string;
   /** Loop length in ms — mirrors the clip's real duration in the editor card. */
   periodMs: number;
+  errors: number;
 }
 
 const live = new Set<PreviewEntry>();
 let rafId = 0;
+const warnedIds = new Set<string>();
 
 const sceneCache = new Map<string, HTMLCanvasElement>();
 
@@ -93,8 +95,23 @@ function tick(now: number): void {
         },
         { ...def.defaults, ...entry.params }
       );
-    } catch {
-      // preview only
+      entry.errors = 0;
+    } catch (e) {
+      // Never swallow silently: mark the card and warn once per transition.
+      entry.errors++;
+      if (entry.errors === 3 && !warnedIds.has(entry.id)) {
+        warnedIds.add(entry.id);
+        console.warn(`[vedit] preview for "${entry.id}" keeps failing:`, e);
+      }
+      if (entry.errors >= 3) {
+        resetCtx(ctx);
+        ctx.fillStyle = "#11111b";
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#f38ba8";
+        ctx.font = "600 13px Inter, system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("preview error", w / 2, h / 2);
+      }
     }
   }
   rafId = live.size > 0 ? requestAnimationFrame(tick) : 0;
@@ -129,6 +146,7 @@ export default function TransitionPreview({
       direction: direction ?? "",
       easingName: easing || "easeInOut",
       periodMs: Math.max(500, durationMs),
+      errors: 0,
     };
     live.add(entry);
     if (!rafId) rafId = requestAnimationFrame(tick);

@@ -32,6 +32,9 @@ function scratchCtx(key: string, w: number, h: number): CanvasRenderingContext2D
   let cv = pool.get(pooledKey);
   if (!cv) {
     cv = document.createElement("canvas");
+    // Burn/pixelate passes read pixels back every frame; opt out of Chrome's
+    // readback throttle (without this, getImageData-heavy effects degrade).
+    (cv as HTMLCanvasElement & { willReadFrequently?: boolean }).willReadFrequently = true;
     pool.set(pooledKey, cv);
   }
   const ctx = cv.getContext("2d")!;
