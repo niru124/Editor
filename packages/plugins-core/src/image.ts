@@ -125,7 +125,12 @@ export const imagePlugin: ElementPlugin<ImageProps> = {
         c.fillText(`missing asset: ${props.assetId || "(none)"}`, 8, 8);
       }
     };
-    paintWithBlur(ctx, w, h, props, paintImage);
+    // Static content → the blurred result caches per signature (asset,
+    // window, size, shadow) and replays as a single blit every frame.
+    const blurSig = `img|${props.assetId}|${fullW}x${fullH}|${
+      win ? `${win.u0},${win.v0},${win.cw},${win.ch}` : "full"
+    }|${props.radius ?? 0}|${props.shadowColor ?? ""}|${props.shadowBlur ?? 0}`;
+    paintWithBlur(ctx, w, h, { ...props, blurCacheKey: blurSig }, paintImage);
 
     // Border strokes the visible rect (crop-aware), above the image and blur.
     const borderWidth = Math.max(0, props.borderWidth ?? 0);

@@ -25,6 +25,19 @@ function hash01(i: number): number {
   return x - Math.floor(x);
 }
 
+/**
+ * Blur cache signature for a background frame: time quantized to 30fps
+ * steps (deterministic, and playback hits the cache) plus every paint input.
+ */
+function bgBlurSig(frame: FrameContext, id: string, props: object): string {
+  const p = props as Record<string, unknown>;
+  const t = Math.round(frame.localTime * 30) / 30;
+  return [
+    id, t, p.colorA, p.colorB, p.colorC,
+    p.angle, p.drift, p.speed, p.count, p.bgId,
+  ].join("|");
+}
+
 // ── bg.gradient — two-stop linear gradient with a slow angle drift ─────────
 
 export interface BgGradientProps extends BgBase, BlurProps {
@@ -54,7 +67,7 @@ export const bgGradientPlugin: ElementPlugin<BgGradientProps> = {
     return { w: props.width, h: props.height };
   },
   draw(frame: FrameContext, props: BgGradientProps, _transform: Transform): void {
-    paintWithBlur(frame.ctx, props.width, props.height, props, (ctx) => {
+    paintWithBlur(frame.ctx, props.width, props.height, { ...props, blurCacheKey: bgBlurSig(frame, "bg.gradient", props) }, (ctx) => {
       const w = props.width;
       const h = props.height;
       const ang =
@@ -104,7 +117,7 @@ export const bgAuroraPlugin: ElementPlugin<BgAuroraProps> = {
     return { w: props.width, h: props.height };
   },
   draw(frame: FrameContext, props: BgAuroraProps, _transform: Transform): void {
-    paintWithBlur(frame.ctx, props.width, props.height, props, (ctx) => {
+    paintWithBlur(frame.ctx, props.width, props.height, { ...props, blurCacheKey: bgBlurSig(frame, "bg.aurora", props) }, (ctx) => {
       const w = props.width;
       const h = props.height;
       fillBase(ctx, w, h, props.colorA);
@@ -151,7 +164,7 @@ export const bgCustomPlugin: ElementPlugin<BgCustomProps> = {
     return { w: props.width, h: props.height };
   },
   draw(frame: FrameContext, props: BgCustomProps, _transform: Transform): void {
-    paintWithBlur(frame.ctx, props.width, props.height, props, (ctx) => {
+    paintWithBlur(frame.ctx, props.width, props.height, { ...props, blurCacheKey: bgBlurSig(frame, "bg.custom", props) }, (ctx) => {
       const w = props.width;
       const h = props.height;
       const bg = getCustomBackground(props.bgId);
@@ -201,7 +214,7 @@ export const bgBubblesPlugin: ElementPlugin<BgBubblesProps> = {
     return { w: props.width, h: props.height };
   },
   draw(frame: FrameContext, props: BgBubblesProps, _transform: Transform): void {
-    paintWithBlur(frame.ctx, props.width, props.height, props, (ctx) => {
+    paintWithBlur(frame.ctx, props.width, props.height, { ...props, blurCacheKey: bgBlurSig(frame, "bg.bubbles", props) }, (ctx) => {
       const w = props.width;
       const h = props.height;
       fillBase(ctx, w, h, props.colorA);
@@ -251,7 +264,7 @@ export const bgStarsPlugin: ElementPlugin<BgStarsProps> = {
     return { w: props.width, h: props.height };
   },
   draw(frame: FrameContext, props: BgStarsProps, _transform: Transform): void {
-    paintWithBlur(frame.ctx, props.width, props.height, props, (ctx) => {
+    paintWithBlur(frame.ctx, props.width, props.height, { ...props, blurCacheKey: bgBlurSig(frame, "bg.stars", props) }, (ctx) => {
       const w = props.width;
       const h = props.height;
       fillBase(ctx, w, h, props.colorA);

@@ -29,6 +29,13 @@ removed, side overlaps trimmed, straddling clips split — so ranges compose
 (radius px) and **Pixelate** (mosaic pixel size) with intensity. Images and
 videos have the same controls.
 
+Performance: the blur runs as a **single filter pass** over a padded scratch
+canvas (not per draw call — a 160-star field costs one pass, not 160), and
+the blurred result is **cached per signature** (backgrounds quantize time to
+30fps steps; images key on asset/window/size). While paused or scrubbed, a
+blurred background replays as one `drawImage`; during playback the cache
+still absorbs every other frame.
+
 All animated backgrounds are pure functions of clip-local time — scrubbing
 and export are deterministic.
 
