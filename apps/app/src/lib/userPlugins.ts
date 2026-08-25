@@ -1,5 +1,10 @@
 import type { TextPreset } from "./textStyles/types";
 import { previewFromProps } from "./customStyles";
+import {
+  listCustomBackgrounds,
+  registerCustomBackground,
+  resetCustomBackgrounds,
+} from "@vedit/plugins-core";
 
 /**
  * User plugin scripts — the code-first extension point.
@@ -38,6 +43,7 @@ export function listPluginPresets(): TextPreset[] {
 export function resetPlugins(): void {
   pluginFonts.clear();
   pluginPresets.clear();
+  resetCustomBackgrounds();
 }
 
 interface RegisterFontStack {
@@ -128,6 +134,16 @@ function registerTextStyle(
   pluginPresets.set(arg.id, preset);
 }
 
+function registerBackground(arg: {
+  id?: unknown;
+  name?: unknown;
+  draw?: unknown;
+}): void {
+  registerCustomBackground(
+    arg as unknown as Parameters<typeof registerCustomBackground>[0]
+  );
+}
+
 export interface PluginRunResult {
   ok: boolean;
   error?: string;
@@ -150,6 +166,7 @@ export function runPluginCode(
       version: 1,
       registerFont,
       registerTextStyle,
+      registerBackground,
     };
     new Function("vedit", `"use strict";\n${code}`)(api);
     return { ok: true, fonts: pluginFonts.size, presets: pluginPresets.size };
@@ -212,6 +229,87 @@ export async function initUserPlugins(): Promise<void> {
     const result = runPluginCode(stored, { reset: false });
     if (!result.ok) {
       console.warn("[vedit] stored plugin code failed:", result.error);
+    }
+  }
+}
+
+// ── Custom background snippets ───────────────────────────────────────────────
+// Raw user code pasted/uploaded in the Backgrounds panel. Each snippet is
+// evaluated with the same `vedit` API (typically calling
+// vedit.registerBackground), persisted separately, and re-applied at boot
+// after plugin code.
+
+const BG_SNIPPETS_KEY = "vedit.backgrounds.snippets";
+
+export interface BgSnippet {
+  id: string;
+  code: string;
+}
+
+export function listBgSnippets(): BgSnippet[] {
+  try {
+    const raw = localStorage.getItem(BG_SNIPPETS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (s): s is BgSnippet =>
+        !!s && typeof s === "object" && typeof (s as BgSnippet).id === "string" && typeof (s as BgSnippet).code === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function persistBgSnippets(list: BgSnippet[]): void {
+  try {
+    localStorage.setItem(BG_SNIPPETS_KEY, JSON.stringify(list.slice(0, 30)));
+  } catch {
+    // quota — snippets stay for this session
+  }
+}
+
+/** Evaluate background code live; on success persist it as a snippet. */
+export function saveBgSnippet(code: string): { ok: boolean; error?: string } {
+  const before = new Set(listCustomBackgrounds().map((b) => b.id));
+  const result = runPluginCode(code, { reset: false });
+  if (!result.ok) return { ok: false, error: result.error };
+  const added = listCustomBackgrounds()
+    .filter((b) => !before.has(b.id))
+    .map((b) => b.name);
+  const list = [
+    ...listBgSnippets(),
+    {
+      id: `bgsnip_${Math.random().toString(36).slice(2, 9)}`,
+      code: code.trim(),
+    },
+  ];
+  persistBgSnippets(list);
+  return { ok: true, error: added.length > 0 ? undefined : `Saved (no new background registered — existing ones updated).` };
+}
+
+/** Remove a snippet and re-apply everything that remains. */
+export function removeBgSnippet(id: string): void {
+  const list = listBgSnippets().filter((s) => s.id !== id);
+  persistBgSnippets(list);
+  resetCustomBackgrounds();
+  for (const snippet of list) {
+    const result = runPluginCode(snippet.code, { reset: false });
+    if (!result.ok) console.warn("[vedit] background snippet failed:", result.error);
+  }
+  const stored = loadStoredPluginCode();
+  if (stored.trim()) {
+    const result = runPluginCode(stored, { reset: false });
+    if (!result.ok) console.warn("[vedit] stored plugin code failed:", result.error);
+  }
+}
+
+/** Boot: evaluate saved background snippets (after plugin code). */
+export function initCustomBackgroundSnippets(): void {
+  for (const snippet of listBgSnippets()) {
+    const result = runPluginCode(snippet.code, { reset: false });
+    if (!result.ok) {
+      console.warn("[vedit] background snippet failed:", result.error);
     }
   }
 }

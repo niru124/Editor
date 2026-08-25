@@ -4,11 +4,43 @@ import { allAnimations } from "./animations.js";
 import { circlePlugin } from "./circle.js";
 import { imagePlugin } from "./image.js";
 import { rectPlugin } from "./rect.js";
+import {
+  bgAuroraPlugin,
+  bgBubblesPlugin,
+  bgCustomPlugin,
+  bgGradientPlugin,
+  bgStarsPlugin,
+} from "./backgrounds.js";
+import {
+  registerCustomBackground,
+  listCustomBackgrounds,
+  getCustomBackground,
+  resetCustomBackgrounds,
+} from "./customBackgrounds.js";
 import { shapeSvgPlugin, SVG_SHAPES } from "./shapeSvg.js";
 import { textPlugin } from "./text.js";
 import { videoPlugin } from "./video.js";
 
 export { textPlugin, type TextProps } from "./text.js";
+export {
+  bgGradientPlugin,
+  bgAuroraPlugin,
+  bgBubblesPlugin,
+  bgStarsPlugin,
+  bgCustomPlugin,
+  type BgGradientProps,
+  type BgAuroraProps,
+  type BgBubblesProps,
+  type BgStarsProps,
+  type BgCustomProps,
+} from "./backgrounds.js";
+export {
+  registerCustomBackground,
+  listCustomBackgrounds,
+  getCustomBackground,
+  resetCustomBackgrounds,
+  type CustomBackground,
+} from "./customBackgrounds.js";
 export {
   shapeSvgPlugin,
   SVG_SHAPES,
@@ -64,6 +96,11 @@ export function registerCorePlugins(registry: Registry): void {
   registry.registerElement(rectPlugin);
   registry.registerElement(circlePlugin);
   registry.registerElement(shapeSvgPlugin);
+  registry.registerElement(bgGradientPlugin);
+  registry.registerElement(bgAuroraPlugin);
+  registry.registerElement(bgBubblesPlugin);
+  registry.registerElement(bgStarsPlugin);
+  registry.registerElement(bgCustomPlugin);
   registry.registerElement(imagePlugin);
   registry.registerElement(videoPlugin);
   registry.registerElement(audioPlugin);

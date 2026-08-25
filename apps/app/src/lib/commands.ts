@@ -371,6 +371,7 @@ export function buildCommands(): Command[] {
         ["animations", "Animations", "presets motion batch curve"],
         ["text", "Text", "titles typography captions"],
         ["shape", "Shapes", "rect circle vector"],
+        ["backgrounds", "Background", "background gradient solid animated aurora bubbles stars"],
         ["effects", "Effects", "filters blur color gpu"],
         ["transitions", "Transitions", "fade wipe slide"],
         ["lottie", "Lottie", "json animation motion"],

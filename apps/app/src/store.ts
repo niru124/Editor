@@ -18,6 +18,7 @@ import {
   svgAspect,
   type CustomShape,
 } from "./lib/customShapes";
+import { placeBackground, resolveBackgroundRange, type BgScope } from "./lib/backgrounds";
 import type { PanelId } from "./components/IconRail";
 
 const MIN_DUR = 0.1;
@@ -113,6 +114,14 @@ export interface EditorState {
   deleteCustomShape: (id: string) => void;
   addShapeClip: (input: { name: string; props: Record<string, unknown> }) => void;
   addAssetClip: (assetId: string) => void;
+  applyBackground: (input: {
+    name: string;
+    plugin: string;
+    props: Record<string, unknown>;
+    scope: BgScope;
+    range?: { start: number; end: number };
+    duration?: number;
+  }) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -876,6 +885,34 @@ export const useEditor = create<EditorState>()((set, get) => ({
       duration: projectDuration(p),
       rev: get().rev + 1,
     });
+  },
+
+  applyBackground: (input) => {
+    const p = get().project;
+    if (!p) return;
+    const range = resolveBackgroundRange(
+      p,
+      input.scope,
+      get().selectedClipIds,
+      input.range ?? { start: Math.max(0, get().time), end: Math.max(0, get().time) + 4 }
+    );
+    if (!range || range.end <= range.start) return;
+    get().pushHistory();
+    const duration = input.duration ?? range.end - range.start;
+    const clip: Clip = {
+      id: rid("bg"),
+      name: input.name,
+      plugin: input.plugin,
+      start: range.start,
+      duration: Math.min(duration, range.end - range.start),
+      props: { ...input.props },
+      transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, anchor: "topLeft" },
+      animations: [],
+      keyframes: {},
+      crop: { ...DEFAULT_CROP },
+    };
+    p.tracks = placeBackground(p.tracks, clip);
+    set({ duration: projectDuration(p), rev: get().rev + 1 });
   },
 
   undo: () => {

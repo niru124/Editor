@@ -16,6 +16,7 @@ projects are fully reproducible and portable.
 | [text-styles.md](./text-styles.md) | Text panel presets, style props, styleId hook |
 | [text-animations.md](./text-animations.md) | Per-unit text motion: in/loop/out presets |
 | [shapes.md](./shapes.md) | Shape elements, border options, custom SVG library |
+| [backgrounds.md](./backgrounds.md) | Background panel: gradients, animated/media backdrops, scopes, custom code |
 | [animations.md](./animations.md) | Preset groups, custom animations, curve editor |
 | [keyboard-shortcuts.md](./keyboard-shortcuts.md) | Every shortcut |
 

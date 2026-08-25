@@ -5,6 +5,7 @@ const DESCRIPTIONS: Record<Exclude<PanelId, "media">, string> = {
   animations: "Presets, mouse recording and a curve graph editor.",
   text: "Preset title styles, animated captions and typography controls.",
   shape: "Rectangles, circles, lines and editable vector shapes.",
+  backgrounds: "Solid, gradient, animated and media backdrops with scopes.",
   effects: "Blur, color grading, glitch, vignette and GPU filters.",
   transitions: "Fade, wipe, slide and zoom transitions between clips.",
   lottie: "Import .json/.lottie animations as timeline elements.",
