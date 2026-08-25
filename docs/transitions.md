@@ -57,9 +57,15 @@ seconds).
 
 - **Transitions panel** (left rail): editor card for the selected clip
   (duration slider, direction select for directional presentations, easing
-  select, remove) plus the categorized library — click to apply.
-- Ctrl+K: "Apply crossfade transition to selected clip", "Remove transition
-  from selected clip".
+  select, remove) plus the categorized library — each card plays a live
+  looping preview of the presentation between synthetic A/B scenes.
+- **Timeline badge**: clips with a transition show opposing-arrows icon;
+  click it to jump straight to the Transitions panel.
+- **Applied strip** (topbar): chips for everything on the selected clip —
+  its transition, animation count, background element, template placeholder —
+  clicking one opens the managing panel.
+- Ctrl+K: "Apply crossfade…", "Remove transition…", "Manage transition /
+  animations on selected clip".
 
 Implementation: catalog in `packages/plugins-core/src/transitions.ts`
 (registered via `ALL_TRANSITIONS`), engine seam in

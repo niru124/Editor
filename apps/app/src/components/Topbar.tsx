@@ -4,6 +4,7 @@ import { loadProjectFile } from "../lib/media";
 import { saveProjectFile } from "../lib/dialogs";
 import { resizeCanvas } from "../lib/render";
 import { saveCurrent } from "../App";
+import AppliedStrip from "./AppliedStrip";
 
 export default function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const project = useEditor((s) => s.project);
@@ -31,6 +32,7 @@ export default function Topbar({ onOpenPalette }: { onOpenPalette: () => void })
         {metaText}
         {storageId ? <em className="saved-dot"> · saved</em> : null}
       </span>
+      <AppliedStrip />
       <span className="spacer" />
       <button className="palette-hint" onClick={onOpenPalette}>
         Search commands… <kbd>Ctrl K</kbd>

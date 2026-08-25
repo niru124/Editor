@@ -366,6 +366,28 @@ export function buildCommands(): Command[] {
       },
     },
     {
+      id: "selection.manage-transition",
+      title: "Manage transition on selected clip (Transitions panel)",
+      category: "Selection",
+      keywords: "transition fade wipe edit manage jump selected",
+      run: () => {
+        const s = st();
+        s.setActivePanel("transitions");
+        s.setLeftPanelOpen(true);
+      },
+    },
+    {
+      id: "selection.manage-animations",
+      title: "Manage animations on selected clip (Animations panel)",
+      category: "Selection",
+      keywords: "animations presets motion manage jump selected",
+      run: () => {
+        const s = st();
+        s.setActivePanel("animations");
+        s.setLeftPanelOpen(true);
+      },
+    },
+    {
       id: "transitions.apply-fade",
       title: "Apply crossfade transition to selected clip",
       category: "Transitions",

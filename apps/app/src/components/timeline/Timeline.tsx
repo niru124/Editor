@@ -485,6 +485,25 @@ function ClipBlock({
       }}
     >
       <ClipMedia clip={clip} />
+      {clip.transitionIn && (
+        <button
+          className="tl-badge"
+          title={`Transition in — ${clip.transitionIn.presentation} (${clip.transitionIn.duration.toFixed(2)}s) — click to manage`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            const st = useEditor.getState();
+            st.select(clip.id);
+            st.setActivePanel("transitions");
+            st.setLeftPanelOpen(true);
+          }}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 8h14M17 8l-3.5-3.5M17 8l-3.5 3.5" />
+            <path d="M21 16H7M7 16l3.5-3.5M7 16l3.5 3.5" />
+          </svg>
+        </button>
+      )}
       {snapLine !== null && (
         <div className="tl-snap-guide" style={{ left: snapLine * px - clip.start * px }} />
       )}

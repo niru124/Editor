@@ -2868,3 +2868,72 @@ canvas#stage {
   background: var(--crust);
   display: block;
 }
+
+/* --- Applied strip (topbar) + timeline transition badge --------------------- */
+
+.applied-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.applied-strip-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.applied-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface0);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.applied-chip svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--accent);
+}
+
+.applied-chip:hover {
+  border-color: var(--accent);
+}
+
+.tl-badge {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 5px;
+  background: rgba(17, 17, 27, 0.72);
+  border: 1px solid rgba(137, 180, 250, 0.55);
+  color: #89b4fa;
+  z-index: 2;
+}
+
+.tl-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tl-badge:hover {
+  border-color: var(--accent);
+}
