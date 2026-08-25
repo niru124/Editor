@@ -2,6 +2,7 @@ import { registry } from "../../lib/render";
 import { listEasings } from "@vedit/engine";
 import type { TransitionCategory, TransitionPlugin } from "@vedit/engine";
 import { useEditor } from "../../store";
+import TransitionPreview from "./TransitionPreview";
 
 /**
  * Transitions panel — freecut's presentation catalog (fade, dissolves,
@@ -93,6 +94,14 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
                     Remove
                   </button>
                 </div>
+                {/* Plays with the clip's real duration/direction/easing. */}
+                <TransitionPreview
+                  id={spec.presentation}
+                  params={spec.params}
+                  direction={spec.direction ?? def.directions?.[0]}
+                  easing={spec.easing}
+                  durationMs={spec.duration * 1000}
+                />
                 <label className="field range-field">
                   <span>
                     Duration <em>{spec.duration.toFixed(2)}s</em>
@@ -145,17 +154,20 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
         {groupedTransitions().map(([cat, list]) => (
           <section className="anim-group" key={cat}>
             <header className="group-title">{CATEGORY_LABELS[cat]}</header>
-            <div className="grid-2 fx-lib-grid">
+            <div className="bg-grid tr-grid">
               {list.map((tr) => (
-                <button
-                  key={tr.id}
-                  className={`seg-btn${clip ? "" : " disabled"}`}
-                  disabled={!clip}
-                  title={`${tr.label}${tr.description ? ` — ${tr.description}` : ""}`}
-                  onClick={() => apply(tr)}
-                >
-                  {tr.label}
-                </button>
+                <div key={tr.id} className="tr-card-wrap">
+                  <button
+                    className={`bg-card tr-card${clip ? "" : " disabled"}`}
+                    disabled={!clip}
+                    title={`${tr.label}${tr.description ? ` — ${tr.description}` : ""}`}
+                    onClick={() => apply(tr)}
+                  >
+                    <TransitionPreview id={tr.id} direction={tr.directions?.[0]} />
+                    <strong>{tr.label}</strong>
+                    {tr.hasDirection ? <em>directional</em> : null}
+                  </button>
+                </div>
               ))}
             </div>
           </section>

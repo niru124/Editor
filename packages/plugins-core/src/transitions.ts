@@ -26,10 +26,13 @@ function hash2(x: number, y: number): number {
 const pool = new Map<string, HTMLCanvasElement>();
 
 function scratchCtx(key: string, w: number, h: number): CanvasRenderingContext2D {
-  let cv = pool.get(key);
+  // Namespace by size: panel previews and the main renderer share keys but
+  // never sizes — without this they would resize-thrash the pooled canvas.
+  const pooledKey = `${key}@${w}x${h}`;
+  let cv = pool.get(pooledKey);
   if (!cv) {
     cv = document.createElement("canvas");
-    pool.set(key, cv);
+    pool.set(pooledKey, cv);
   }
   const ctx = cv.getContext("2d")!;
   if (cv.width !== w || cv.height !== h) {
@@ -47,7 +50,7 @@ function scratchCtx(key: string, w: number, h: number): CanvasRenderingContext2D
 
 function scratchEl(key: string, w: number, h: number): HTMLCanvasElement {
   scratchCtx(key, w, h);
-  return pool.get(key)!;
+  return pool.get(`${key}@${w}x${h}`)!;
 }
 
 type ApplyArgs = Parameters<TransitionPlugin["apply"]>[0];
