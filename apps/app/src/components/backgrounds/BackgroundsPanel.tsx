@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { AssetStore, type FrameContext } from "@vedit/engine";
 import { listCustomBackgrounds } from "@vedit/plugins-core";
-import { registry } from "../../lib/render";
+import { registry, renderer } from "../../lib/render";
 import {
   listBgSnippets,
   removeBgSnippet,
   saveBgSnippet,
 } from "../../lib/userPlugins";
+import { deleteElement, listElements, putElement, type StoredElement } from "../../lib/storage";
 import { useEditor } from "../../store";
 import { ColorField } from "../ColorPicker";
 import { BG_SAMPLES } from "../../lib/bgSamples";
@@ -68,6 +69,25 @@ function BgCanvasPreview({ pluginId, props }: { pluginId: string; props: Record<
   return <canvas ref={ref} className="bg-preview" />;
 }
 
+function SavedBgPreview({ el }: { el: StoredElement }) {
+  const payload = el.payload;
+  if (!payload) return null;
+  if (payload.plugin === "image.basic" && el.dataUrl) {
+    return <img className="bg-preview" src={el.dataUrl} alt="" draggable={false} />;
+  }
+  if (payload.plugin === "video.basic") {
+    return (
+      <div className="bg-preview bg-preview-video">
+        <span>video</span>
+      </div>
+    );
+  }
+  if (payload.plugin === "shape.rect") {
+    return <div className="bg-preview" style={{ background: String(payload.props.fill ?? "#000000") }} />;
+  }
+  return <BgCanvasPreview pluginId={payload.plugin} props={payload.props} />;
+}
+
 export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) {
   const [scope, setScope] = useState<BgScope>("all");
   const [rangeStart, setRangeStart] = useState<number | null>(null);
@@ -88,6 +108,89 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
   const media = (project?.assets ?? []).filter((a) => a.type === "image" || a.type === "video");
   const customBgs = listCustomBackgrounds();
   const snippets = listBgSnippets();
+  const [saved, setSaved] = useState<StoredElement[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const refreshSaved = (): void => {
+    void listElements("background").then(setSaved);
+  };
+  useEffect(() => {
+    refreshSaved();
+  }, [rev]);
+
+  /** Persist a background recipe permanently (cross-project). */
+  const bookmarkBg = async (
+    name: string,
+    plugin: string,
+    props: Record<string, unknown>,
+    dataUrl?: string
+  ): Promise<void> => {
+    const meta = stageDims();
+    const ok = await putElement({
+      id: `bgbm_${Math.random().toString(36).slice(2, 9)}`,
+      name,
+      kind: "background",
+      dataUrl,
+      width: meta.width,
+      height: meta.height,
+      savedAt: Date.now(),
+      payload: { plugin, props },
+    });
+    if (ok) {
+      refreshSaved();
+      setNotice(`Saved "${name}" — available in every project.`);
+    } else {
+      setNotice("Could not save the background.");
+    }
+  };
+
+  /** Apply a saved background; media recipes re-import their image/video first. */
+  const applySaved = async (el: StoredElement): Promise<void> => {
+    const payload = el.payload;
+    if (!payload) return;
+    if (payload.plugin === "image.basic" || payload.plugin === "video.basic") {
+      const st = useEditor.getState();
+      if (!st.project || !el.dataUrl) return;
+      let asset = st.project.assets.find((a) => a.src === el.dataUrl);
+      if (!asset) {
+        asset = {
+          id: `${payload.plugin === "video.basic" ? "vid" : "img"}_${Math.random().toString(36).slice(2, 9)}`,
+          type: payload.plugin === "video.basic" ? "video" : "image",
+          src: el.dataUrl,
+          name: el.name,
+          width: el.width,
+          height: el.height,
+        };
+        st.project.assets.push(asset);
+        await renderer.assets.loadAsset(asset.id, asset.type, asset.src);
+        st.bump();
+      }
+      const meta = st.project.meta;
+      const aw = asset.width ?? 640;
+      const ah = asset.height ?? 360;
+      const cover = Math.max(meta.width / aw, meta.height / ah);
+      apply({
+        name: el.name,
+        plugin: payload.plugin,
+        props: { assetId: asset.id, width: Math.round(aw * cover), height: Math.round(ah * cover) },
+        duration: payload.plugin === "video.basic" ? asset.duration ?? 5 : undefined,
+      });
+      return;
+    }
+    apply({ name: el.name, plugin: payload.plugin, props: payload.props });
+  };
+
+  const removeSaved = async (id: string): Promise<void> => {
+    await deleteElement(id);
+    refreshSaved();
+  };
+
+  const bookmarkBtn = (title: string, onClick: () => void): React.ReactNode => (
+    <button className="tstyle-del bg-bookmark" title={title} onClick={(e) => { e.stopPropagation(); onClick(); }}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 4h12v17l-6-4-6 4z" />
+      </svg>
+    </button>
+  );
   const codeRef = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState<string>("");
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -229,59 +332,92 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             ))}
           </div>
           <ColorField label="Color" value={solid} onChange={setSolid} />
-          <button
-            className="seg-btn bg-apply"
-            onClick={() =>
-              apply({ name: "Solid background", plugin: "shape.rect", props: { fill: solid, radius: 0 } })
-            }
-          >
-            Apply solid
-          </button>
+          <div className="grid-2">
+            <button
+              className="seg-btn bg-apply"
+              onClick={() =>
+                apply({ name: "Solid background", plugin: "shape.rect", props: { fill: solid, radius: 0 } })
+              }
+            >
+              Apply solid
+            </button>
+            <button
+              className="seg-btn bg-apply"
+              title="Bookmark this solid permanently"
+              onClick={() => void bookmarkBg("Solid background", "shape.rect", { fill: solid, radius: 0 })}
+            >
+              Bookmark
+            </button>
+          </div>
         </section>
 
         <section className="anim-group">
           <header className="group-title">Gradient</header>
           <div className="bg-grid">
             {GRADIENTS.map((g) => (
-              <button
-                key={g.id}
-                className="bg-card"
-                title={`Apply ${g.name}`}
-                onClick={() =>
-                  apply({
-                    name: `${g.name} gradient`,
-                    plugin: "bg.gradient",
-                    props: { colorA: g.a, colorB: g.b, angle: g.angle, drift: 0, speed: 0.08 },
-                  })
-                }
-              >
-                <BgCanvasPreview
-                  pluginId="bg.gradient"
-                  props={{ colorA: g.a, colorB: g.b, angle: g.angle, drift: 0, speed: 0.08 }}
-                />
-                <span>{g.name}</span>
-              </button>
+              <div key={g.id} className="bg-card-wrap">
+                <button
+                  className="bg-card"
+                  title={`Apply ${g.name}`}
+                  onClick={() =>
+                    apply({
+                      name: `${g.name} gradient`,
+                      plugin: "bg.gradient",
+                      props: { colorA: g.a, colorB: g.b, angle: g.angle, drift: 0, speed: 0.08 },
+                    })
+                  }
+                >
+                  <BgCanvasPreview
+                    pluginId="bg.gradient"
+                    props={{ colorA: g.a, colorB: g.b, angle: g.angle, drift: 0, speed: 0.08 }}
+                  />
+                  <span>{g.name}</span>
+                </button>
+                {bookmarkBtn(
+                  `Bookmark ${g.name}`,
+                  () =>
+                    void bookmarkBg(
+                      `${g.name} gradient`,
+                      "bg.gradient",
+                      { colorA: g.a, colorB: g.b, angle: g.angle, drift: 0, speed: 0.08 }
+                    )
+                )}
+              </div>
             ))}
           </div>
           <ColorField label="From" value={gradA} onChange={setGradA} />
           <ColorField label="To" value={gradB} onChange={setGradB} />
-          <button
-            className="seg-btn bg-apply"
-            onClick={() =>
-              apply({
-                name: "Custom gradient",
-                plugin: "bg.gradient",
-                props: { colorA: gradA, colorB: gradB, angle: 115, drift: 0, speed: 0.08 },
-              })
-            }
-          >
-            Apply gradient
-          </button>
+          <div className="grid-2">
+            <button
+              className="seg-btn bg-apply"
+              onClick={() =>
+                apply({
+                  name: "Custom gradient",
+                  plugin: "bg.gradient",
+                  props: { colorA: gradA, colorB: gradB, angle: 115, drift: 0, speed: 0.08 },
+                })
+              }
+            >
+              Apply gradient
+            </button>
+            <button
+              className="seg-btn bg-apply"
+              title="Bookmark this gradient permanently"
+              onClick={() =>
+                void bookmarkBg("Custom gradient", "bg.gradient", {
+                  colorA: gradA, colorB: gradB, angle: 115, drift: 0, speed: 0.08,
+                })
+              }
+            >
+              Bookmark
+            </button>
+          </div>
         </section>
 
         <section className="anim-group">
           <header className="group-title">Animated</header>
           <div className="bg-grid">
+            <div className="bg-card-wrap">
             <button
               className="bg-card"
               title="Apply Aurora"
@@ -299,6 +435,11 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
               />
               <span>Aurora</span>
             </button>
+            {bookmarkBtn("Bookmark Aurora", () =>
+              void bookmarkBg("Aurora background", "bg.aurora", { colorA: auroraA, colorB: auroraB, colorC: auroraC, speed: 1 })
+            )}
+            </div>
+            <div className="bg-card-wrap">
             <button
               className="bg-card"
               title="Apply Bubbles"
@@ -316,6 +457,11 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
               />
               <span>Bubbles</span>
             </button>
+            {bookmarkBtn("Bookmark Bubbles", () =>
+              void bookmarkBg("Bubbles background", "bg.bubbles", { colorA: bubbleA, colorB: bubbleB, count: 40, speed: 1 })
+            )}
+            </div>
+            <div className="bg-card-wrap">
             <button
               className="bg-card"
               title="Apply Starfield"
@@ -333,6 +479,11 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
               />
               <span>Starfield</span>
             </button>
+            {bookmarkBtn("Bookmark Starfield", () =>
+              void bookmarkBg("Starfield background", "bg.stars", { colorA: starsA, colorB: starsB, count: 160, speed: 1 })
+            )}
+            </div>
+            <div className="bg-card-wrap">
             <button
               className="bg-card"
               title="Apply Gradient Drift"
@@ -350,6 +501,10 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
               />
               <span>Drift</span>
             </button>
+            {bookmarkBtn("Bookmark Gradient Drift", () =>
+              void bookmarkBg("Gradient drift", "bg.gradient", { colorA: gradA, colorB: gradB, angle: 115, drift: 55, speed: 0.12 })
+            )}
+            </div>
           </div>
           <div className="grid-2">
             <ColorField label="Aurora base" value={auroraA} onChange={setAuroraA} />
@@ -368,15 +523,28 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
           )}
           <div className="shape-grid">
             {media.map((a) => (
-              <button
-                key={a.id}
-                className="shape-card"
-                title={`Apply ${a.name ?? a.type}`}
-                onClick={() => applyMedia(a.id, a.type === "video" ? "video" : "image")}
-              >
-                <img src={a.type === "image" ? a.src : undefined} alt={a.name ?? a.type} draggable={false} />
-                {a.type === "video" && <span className="bg-video-tag">video</span>}
-              </button>
+              <div key={a.id} className="custom-card shape-card-wrap">
+                <button
+                  className="shape-card"
+                  title={`Apply ${a.name ?? a.type}`}
+                  onClick={() => applyMedia(a.id, a.type === "video" ? "video" : "image")}
+                >
+                  <img src={a.type === "image" ? a.src : undefined} alt={a.name ?? a.type} draggable={false} />
+                  {a.type === "video" && <span className="bg-video-tag">video</span>}
+                </button>
+                {bookmarkBtn(
+                  `Bookmark ${a.name ?? a.type}`,
+                  () => {
+                    const meta = stageDims();
+                    return void bookmarkBg(
+                      a.name ?? (a.type === "video" ? "Video background" : "Image background"),
+                      a.type === "video" ? "video.basic" : "image.basic",
+                      { width: meta.width, height: meta.height },
+                      a.src
+                    );
+                  }
+                )}
+              </div>
             ))}
           </div>
         </section>
@@ -386,17 +554,52 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             <header className="group-title">My Backgrounds</header>
             <div className="bg-grid">
               {customBgs.map((bg) => (
-                <button
-                  key={bg.id}
-                  className="bg-card"
-                  title={`Apply ${bg.name}`}
-                  onClick={() => apply({ name: bg.name, plugin: "bg.custom", props: { bgId: bg.id } })}
-                >
-                  <BgCanvasPreview pluginId="bg.custom" props={{ bgId: bg.id }} />
-                  <span>{bg.name}</span>
-                </button>
+                <div key={bg.id} className="bg-card-wrap">
+                  <button
+                    className="bg-card"
+                    title={`Apply ${bg.name}`}
+                    onClick={() => apply({ name: bg.name, plugin: "bg.custom", props: { bgId: bg.id } })}
+                  >
+                    <BgCanvasPreview pluginId="bg.custom" props={{ bgId: bg.id }} />
+                    <span>{bg.name}</span>
+                  </button>
+                  {bookmarkBtn("Bookmark this code background", () =>
+                    void bookmarkBg(bg.name, "bg.custom", { bgId: bg.id })
+                  )}
+                </div>
               ))}
             </div>
+          </section>
+        )}
+
+        {saved.length > 0 && (
+          <section className="anim-group">
+            <header className="group-title">Saved backgrounds</header>
+            <div className="bg-grid">
+              {saved.map((el) => (
+                <div key={el.id} className="bg-card-wrap">
+                  <button
+                    className="bg-card"
+                    title={`Apply ${el.name}`}
+                    onClick={() => void applySaved(el)}
+                  >
+                    <SavedBgPreview el={el} />
+                    <span>{el.name}</span>
+                  </button>
+                  <button
+                    className="tstyle-del bg-bookmark"
+                    title="Remove saved background"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void removeSaved(el.id);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="anim-hint">Bookmarked backgrounds persist across projects and reloads.</p>
           </section>
         )}
 
@@ -475,6 +678,8 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             Snippets persist and re-run at boot. Apply them from My Backgrounds.
           </p>
         </section>
+
+        {notice && <p className="anim-hint">{notice}</p>}
       </div>
     </aside>
   );

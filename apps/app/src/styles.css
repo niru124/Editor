@@ -1866,6 +1866,33 @@ canvas#stage {
   text-align: center;
 }
 
+.bg-card-wrap .bg-card {
+  flex: 1;
+}
+
+.bg-card-wrap {
+  position: relative;
+  display: flex;
+}
+
+.bg-bookmark {
+  top: 10px;
+  right: 10px;
+  background: rgba(17, 17, 27, 0.55);
+}
+
+.bg-card-wrap:hover .bg-bookmark {
+  opacity: 1;
+}
+
+.bg-preview-video {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--subtext0);
+  font-size: 11px;
+}
+
 .bg-card:hover {
   border-color: var(--accent);
 }

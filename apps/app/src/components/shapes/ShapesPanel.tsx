@@ -63,8 +63,8 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
   /** Place a bookmarked PNG: reuse the project asset with the same data, else import it. */
   const placeBookmark = async (b: StoredElement): Promise<void> => {
     const st = useEditor.getState();
-    if (!st.project) return;
-    let asset = st.project.assets.find((a) => a.src === b.dataUrl);
+    if (!st.project || !b.dataUrl) return;
+    let asset: Asset | undefined = st.project.assets.find((a) => a.src === b.dataUrl);
     if (!asset) {
       asset = {
         id: `img_${Math.random().toString(36).slice(2, 9)}`,

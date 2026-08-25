@@ -15,6 +15,17 @@ Applying resolves overlaps on the background track: fully covered clips are
 removed, side overlaps trimmed, straddling clips split — so ranges compose
 (aurora everywhere, then a gradient over just the selected span).
 
+## Bookmarks (permanent, cross-project)
+
+Every background card (gradient/animated presets, media, My Backgrounds) and
+the custom solid/gradient pickers has a **bookmark** affordance. Bookmarked
+backgrounds persist in IndexedDB (`vedit-db`, elements store) and appear
+under **Saved backgrounds** in every project and after reloads:
+
+- Recipes store the plugin + full props (media backgrounds store the image /
+  video itself and re-import it on apply).
+- Click a saved card to apply with the current scope; hover × removes it.
+
 ## Kinds
 
 | Kind | Element | Notes |
