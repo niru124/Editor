@@ -220,9 +220,9 @@ export default function StageView({ canvasRef }: Props) {
     }
 
     const hitId = renderer.hitTest(st.project, st.time, p.x, p.y);
-    // Ctrl/Cmd-click toggles membership in the multi-selection instead of
-    // collapsing it — same contract as Ctrl+click on timeline clips.
-    if ((e.ctrlKey || e.metaKey) && hitId) {
+    // Ctrl/Cmd/Shift-click toggles membership in the multi-selection instead
+    // of collapsing it — same contract as modifier-click on timeline clips.
+    if ((e.ctrlKey || e.metaKey || e.shiftKey) && hitId) {
       st.toggleClipSelect(hitId);
       return;
     }

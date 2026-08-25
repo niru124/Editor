@@ -533,7 +533,7 @@ function BatchSection() {
       {lastCount !== null && (
         <p className="anim-hint">Added {lastCount} animation{lastCount === 1 ? "" : "s"} (existing skipped).</p>
       )}
-      <p className="anim-hint">Pick several presets, then Ctrl/Cmd-click clips to build a multi-selection.</p>
+      <p className="anim-hint">Pick several presets, then Ctrl/Cmd/Shift-click clips on the timeline or canvas to batch-apply.</p>
     </section>
   );
 }

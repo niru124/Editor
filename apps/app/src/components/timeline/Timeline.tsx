@@ -320,7 +320,7 @@ function ClipBlock({
   function onDown(e: React.PointerEvent<HTMLDivElement>): void {
     e.stopPropagation();
     const st = useEditor.getState();
-    if (e.ctrlKey || e.metaKey) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
       st.toggleClipSelect(clip.id);
       return;
     }

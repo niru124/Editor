@@ -38,6 +38,7 @@ function loop(ts: number): void {
     renderer.renderFrame(ctx, state.project, useEditor.getState().time, {
       playing: state.playing,
       selectedClipId: state.selectedClipId,
+      selectedClipIds: state.selectedClipIds,
       cropMode: state.gizmoCropMode,
       hiddenClipId: state.textEditClipId ?? undefined,
     });

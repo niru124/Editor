@@ -125,6 +125,8 @@ export class Renderer {
       cropMode?: boolean;
       /** UI-only: skip drawing this clip (e.g. in-place text editing shows an overlay instead). */
       hiddenClipId?: string | null;
+      /** Extra multi-selected clips — drawn as dashed boxes on the stage. */
+      selectedClipIds?: string[];
     }
   ): void {
     const playing = opts?.playing ?? false;
@@ -160,9 +162,48 @@ export class Renderer {
     }
 
     const selectedId = opts?.selectedClipId;
+    // Multi-selection feedback: dashed boxes around non-primary members so
+    // Ctrl/Cmd/Shift-click selections are visible on the canvas.
+    const extraIds = (opts?.selectedClipIds ?? []).filter((id) => id && id !== selectedId);
+    for (const id of extraIds) {
+      this.renderMultiBox(ctx, project, t, id);
+    }
     if (selectedId) {
       this.renderSelection(ctx, project, t, selectedId, opts?.cropMode ?? false);
     }
+  }
+
+  /** Light-weight dashed footprint box for a multi-selected clip. */
+  private renderMultiBox(
+    ctx: CanvasRenderingContext2D,
+    project: Project,
+    t: number,
+    clipId: string
+  ): void {
+    const active = clipsAtTime(project, t).find((a) => a.clip.id === clipId);
+    if (!active) return;
+    const element = this.registry.getElement(active.clip.plugin);
+    if (!element) return;
+    const props = { ...element.defaults, ...active.clip.props };
+    let size: { w: number; h: number } | null = null;
+    try {
+      size = this.visualBounds(element, props, active.clip);
+    } catch {
+      size = null;
+    }
+    if (!size) return;
+    const tr = this.evaluateTransform(active.clip, active.localTime);
+    ctx.save();
+    ctx.translate(tr.x, tr.y);
+    if (tr.rotation !== 0) ctx.rotate((tr.rotation * Math.PI) / 180);
+    ctx.scale(tr.scale, tr.scale);
+    ctx.strokeStyle = "#cba6f7";
+    ctx.lineWidth = 1.5 / tr.scale;
+    ctx.setLineDash([5 / tr.scale, 4 / tr.scale]);
+    const ox = tr.anchor === "center" ? -size.w / 2 : 0;
+    const oy = tr.anchor === "center" ? -size.h / 2 : 0;
+    ctx.strokeRect(ox, oy, size.w, size.h);
+    ctx.restore();
   }
 
   /** Pooled full-stage canvases for the transition compositor. */

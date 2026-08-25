@@ -19,6 +19,7 @@ interface Chip {
 
 export default function AppliedStrip(): React.ReactElement | null {
   const selectedClipId = useEditor((s) => s.selectedClipId);
+  const selectedClipIds = useEditor((s) => s.selectedClipIds);
   const project = useEditor((s) => s.project);
   const rev = useEditor((s) => s.rev);
   void rev;
@@ -26,6 +27,26 @@ export default function AppliedStrip(): React.ReactElement | null {
   const clip = selectedClipId
     ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selectedClipId) ?? null
     : null;
+
+  // Multi-selection indicator: instant confirmation that modifier-clicks work,
+  // and the jump target for batch operations.
+  if (!clip && selectedClipIds.length > 1) {
+    return (
+      <div className="applied-strip">
+        <button
+          className="applied-chip applied-chip-strong"
+          title={`${selectedClipIds.length} clips selected · click to open batch animations`}
+          onClick={() => {
+            const st = useEditor.getState();
+            st.setActivePanel("animations");
+            st.setLeftPanelOpen(true);
+          }}
+        >
+          {selectedClipIds.length} clips selected
+        </button>
+      </div>
+    );
+  }
   if (!clip) return null;
 
   const chips: Chip[] = [];
