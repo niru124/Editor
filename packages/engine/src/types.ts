@@ -68,6 +68,47 @@ export interface AnimationPlugin<P = any> {
   apply(progress01: number, params: P, target: AnimatableTarget): void;
 }
 
+export type TransitionCategory =
+  | "basic"
+  | "dissolve"
+  | "motion"
+  | "wipe"
+  | "iris"
+  | "shape"
+  | "custom";
+
+/** Full-frame scene pair handed to a transition renderer. */
+export interface TransitionContext {
+  /** Target canvas (stage-sized, cleared) — the renderer paints the composite here. */
+  ctx: CanvasRenderingContext2D;
+  /** Outgoing scene frame. */
+  left: HTMLCanvasElement;
+  /** Incoming scene frame. */
+  right: HTMLCanvasElement;
+  width: number;
+  height: number;
+  /** Eased progress 0→1 across the transition window. */
+  progress: number;
+  /** Resolved directional variant ("from-left"…) when hasDirection. */
+  direction: string;
+}
+
+export interface TransitionPlugin<P = any> {
+  id: string;
+  label: string;
+  description?: string;
+  category: TransitionCategory;
+  hasDirection?: boolean;
+  directions?: string[];
+  /** freecut parity — frames at 30fps; the app converts to seconds. */
+  defaultDurationFrames: number;
+  minDurationFrames?: number;
+  maxDurationFrames?: number;
+  defaults: P;
+  fields?: FieldDef[];
+  apply(tctx: TransitionContext, params: P): void;
+}
+
 export class AssetStore {
   private images = new Map<string, HTMLImageElement>();
   private videos = new Map<string, HTMLVideoElement>();

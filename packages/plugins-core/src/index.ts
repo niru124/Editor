@@ -1,4 +1,4 @@
-import type { Registry } from "@vedit/engine";
+import type { Registry, TransitionPlugin } from "@vedit/engine";
 import { audioPlugin } from "./audio.js";
 import { allAnimations } from "./animations.js";
 import { circlePlugin } from "./circle.js";
@@ -20,6 +20,74 @@ import {
 import { shapeSvgPlugin, SVG_SHAPES } from "./shapeSvg.js";
 import { textPlugin } from "./text.js";
 import { videoPlugin } from "./video.js";
+import {
+  additiveDissolveTransition,
+  bandWipeTransition,
+  barnDoorTransition,
+  blurDissolveTransition,
+  centerWipeTransition,
+  chromaticTransition,
+  clockWipeTransition,
+  crossIrisTransition,
+  diamondIrisTransition,
+  dissolveTransition,
+  dipToColorDissolveTransition,
+  fadeTransition,
+  flipTransition,
+  glitchTransition,
+  heartShapeTransition,
+  hexagonIrisTransition,
+  irisTransition,
+  nonAdditiveDissolveTransition,
+  ovalIrisTransition,
+  pentagonIrisTransition,
+  pixelateTransition,
+  radialWipeTransition,
+  slideTransition,
+  spiralWipeTransition,
+  splitTransition,
+  squareIrisTransition,
+  starShapeTransition,
+  triangleIrisTransition,
+  venetianBlindWipeTransition,
+  wipeTransition,
+  xWipeTransition,
+} from "./transitions.js";
+
+/** All built-in transition presentations (freecut port). */
+export const ALL_TRANSITIONS: TransitionPlugin[] = [
+  fadeTransition,
+  dissolveTransition,
+  nonAdditiveDissolveTransition,
+  additiveDissolveTransition,
+  blurDissolveTransition,
+  dipToColorDissolveTransition,
+  slideTransition,
+  flipTransition,
+  barnDoorTransition,
+  splitTransition,
+  wipeTransition,
+  centerWipeTransition,
+  bandWipeTransition,
+  venetianBlindWipeTransition,
+  radialWipeTransition,
+  clockWipeTransition,
+  spiralWipeTransition,
+  xWipeTransition,
+  irisTransition,
+  ovalIrisTransition,
+  squareIrisTransition,
+  diamondIrisTransition,
+  triangleIrisTransition,
+  pentagonIrisTransition,
+  hexagonIrisTransition,
+  starShapeTransition,
+  heartShapeTransition,
+  crossIrisTransition,
+  glitchTransition,
+  pixelateTransition,
+  chromaticTransition,
+];
 
 export { textPlugin, type TextProps } from "./text.js";
 export {
@@ -108,5 +176,9 @@ export function registerCorePlugins(registry: Registry): void {
 
   for (const anim of allAnimations) {
     registry.registerAnimation(anim);
+  }
+
+  for (const transition of ALL_TRANSITIONS) {
+    registry.registerTransition(transition);
   }
 }

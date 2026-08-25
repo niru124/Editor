@@ -4,11 +4,14 @@ import {
   type Clip,
   type Crop,
   type Project,
+  type Track,
   type Transform,
+  type TransitionSpec,
 } from "@vedit/schema";
 import { clamp01, getEasing } from "./easing.js";
 import { evalNumericTrack } from "./keyframes.js";
 import type { Registry } from "./registry.js";
+import type { TransitionPlugin } from "./types.js";
 import { clipsAtTime, type ActiveClip } from "./timeline.js";
 import { AssetStore, type AnimatableTarget, type FrameContext } from "./types.js";
 
@@ -131,15 +134,137 @@ export class Renderer {
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
 
-    for (const active of clipsAtTime(project, t)) {
-      if (opts?.hiddenClipId && active.clip.id === opts.hiddenClipId) continue;
-      this.renderClip(ctx, project, active, playing);
+    // Track-by-track (track N paints over track N-1). Within a track an
+    // incoming clip whose transitionIn window covers `t` composites against
+    // the outgoing neighbor instead of plain painting.
+    for (const track of project.tracks) {
+      const actives: ActiveClip[] = [];
+      for (const clip of track.clips) {
+        const localTime = t - clip.start;
+        if (localTime >= 0 && localTime < clip.duration) {
+          actives.push({ track, clip, localTime });
+        }
+      }
+      actives.sort((a, b) => a.clip.start - b.clip.start);
+
+      for (const active of actives) {
+        if (opts?.hiddenClipId && active.clip.id === opts.hiddenClipId) continue;
+        const spec = active.clip.transitionIn;
+        const def = spec ? this.registry.getTransition(spec.presentation) : undefined;
+        if (!spec || !def || !(spec.duration > 0) || active.localTime >= spec.duration || typeof document === "undefined") {
+          this.renderClip(ctx, project, active, playing);
+          continue;
+        }
+        this.renderTrackTransition(ctx, project, t, track, active, spec, def, playing);
+      }
     }
 
     const selectedId = opts?.selectedClipId;
     if (selectedId) {
       this.renderSelection(ctx, project, t, selectedId, opts?.cropMode ?? false);
     }
+  }
+
+  /** Pooled full-stage canvases for the transition compositor. */
+  private scenePool = new Map<string, HTMLCanvasElement>();
+
+  private sceneCanvas(key: string, w: number, h: number): HTMLCanvasElement {
+    let cv = this.scenePool.get(key);
+    if (!cv) {
+      cv = document.createElement("canvas");
+      this.scenePool.set(key, cv);
+    }
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
+    }
+    return cv;
+  }
+
+  private resetCtx(c: CanvasRenderingContext2D): void {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = "source-over";
+    c.filter = "none";
+  }
+
+  /**
+   * Composite a transitioning incoming clip:
+   *   base   = stage before the incoming clip paints
+   *   left   = outgoing scene (base + extended outgoing neighbor)
+   *   right  = incoming scene (base + incoming clip)
+   * then paste the presentation's composite over the stage wholesale.
+   */
+  private renderTrackTransition(
+    ctx: CanvasRenderingContext2D,
+    project: Project,
+    t: number,
+    track: Track,
+    active: ActiveClip,
+    spec: TransitionSpec,
+    def: TransitionPlugin,
+    playing: boolean
+  ): void {
+    const { width: W, height: H } = project.meta;
+
+    // Outgoing neighbor on this same track: nearest previous clip that is
+    // adjacent to or overlapping the incoming clip.
+    let prev: Clip | null = null;
+    for (const c of track.clips) {
+      if (c.id === active.clip.id || c.start >= active.clip.start) continue;
+      if (c.start + c.duration >= active.clip.start - 1e-6) {
+        if (!prev || c.start > prev.start) prev = c;
+      }
+    }
+
+    const base = this.sceneCanvas("base", W, H);
+    const bctx = base.getContext("2d");
+    const left = this.sceneCanvas("left", W, H);
+    const lctx = left.getContext("2d");
+    const right = this.sceneCanvas("right", W, H);
+    const rctx = right.getContext("2d");
+    const work = this.sceneCanvas("work", W, H);
+    const wctx = work.getContext("2d");
+    if (!bctx || !lctx || !rctx || !wctx) return;
+
+    this.resetCtx(bctx);
+    bctx.clearRect(0, 0, W, H);
+    bctx.drawImage(ctx.canvas, 0, 0);
+
+    // Left scene: stage + outgoing neighbor force-rendered past its end
+    // (hidden-handle extension), unless it is still active and thus already
+    // part of the base.
+    this.resetCtx(lctx);
+    lctx.clearRect(0, 0, W, H);
+    lctx.drawImage(base, 0, 0);
+    if (prev && t - prev.start >= prev.duration) {
+      this.renderClip(lctx, project, { track, clip: prev, localTime: t - prev.start }, false);
+    }
+
+    // Right scene: base + incoming clip (later-start clips paint on top,
+    // matching normal overlap rendering).
+    this.resetCtx(rctx);
+    rctx.clearRect(0, 0, W, H);
+    rctx.drawImage(base, 0, 0);
+    this.renderClip(rctx, project, active, playing);
+
+    this.resetCtx(wctx);
+    wctx.clearRect(0, 0, W, H);
+    const eased = getEasing(spec.easing)(clamp01(active.localTime / spec.duration));
+    try {
+      def.apply(
+        { ctx: wctx, left, right, width: W, height: H, progress: eased, direction: spec.direction ?? "" },
+        { ...def.defaults, ...spec.params }
+      );
+    } catch (e) {
+      this.warn(`Error applying transition "${spec.presentation}": ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.drawImage(work, 0, 0);
+    ctx.restore();
   }
 
   private renderSelection(

@@ -1,8 +1,9 @@
-import type { AnimationPlugin, ElementPlugin } from "./types.js";
+import type { AnimationPlugin, ElementPlugin, TransitionPlugin } from "./types.js";
 
 export class Registry {
   private elements = new Map<string, ElementPlugin>();
   private animations = new Map<string, AnimationPlugin>();
+  private transitions = new Map<string, TransitionPlugin>();
 
   registerElement(plugin: ElementPlugin): void {
     if (this.elements.has(plugin.id)) {
@@ -32,6 +33,21 @@ export class Registry {
 
   listAnimations(): AnimationPlugin[] {
     return [...this.animations.values()];
+  }
+
+  registerTransition(plugin: TransitionPlugin): void {
+    if (this.transitions.has(plugin.id)) {
+      throw new Error(`Transition plugin "${plugin.id}" is already registered`);
+    }
+    this.transitions.set(plugin.id, plugin);
+  }
+
+  getTransition(id: string): TransitionPlugin | undefined {
+    return this.transitions.get(id);
+  }
+
+  listTransitions(): TransitionPlugin[] {
+    return [...this.transitions.values()];
   }
 }
 

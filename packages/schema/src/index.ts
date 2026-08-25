@@ -53,6 +53,18 @@ export const AnimationSchema = z.object({
 });
 export type Animation = z.infer<typeof AnimationSchema>;
 
+export const TransitionSpecSchema = z.object({
+  /** Registered transition presentation id (e.g. "fade", "clockWipe"). */
+  presentation: z.string(),
+  /** Seconds — plays over the first `duration` of the owning clip. */
+  duration: z.number().positive().default(0.6),
+  /** Directional variants: "from-left" | "from-right" | "from-top" | "from-bottom". */
+  direction: z.string().optional(),
+  easing: z.string().default("easeInOut"),
+  params: z.record(z.string(), z.unknown()).default({}),
+});
+export type TransitionSpec = z.infer<typeof TransitionSpecSchema>;
+
 export const CurveKeySchema = z.object({
   t: z.number().min(0).max(1),
   v: z.number(),
@@ -110,6 +122,13 @@ export const ClipSchema = z.object({
   crop: CropSchema.default(DEFAULT_CROP),
   animations: z.array(AnimationSchema).default([]),
   keyframes: KeyframesMapSchema.default({}),
+  /**
+   * Transition into this clip: over its first `duration` seconds the
+   * outgoing neighbor on the same track blends away via the registered
+   * presentation (freecut-style cut-centered model, attached to the
+   * incoming clip).
+   */
+  transitionIn: TransitionSpecSchema.optional(),
 });
 export type Clip = z.infer<typeof ClipSchema>;
 export type ClipInput = z.input<typeof ClipSchema>;

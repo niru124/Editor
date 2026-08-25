@@ -366,6 +366,29 @@ export function buildCommands(): Command[] {
       },
     },
     {
+      id: "transitions.apply-fade",
+      title: "Apply crossfade transition to selected clip",
+      category: "Transitions",
+      keywords: "transition crossfade fade blend cut",
+      run: () => {
+        const s = st();
+        if (!s.selectedClipId) return;
+        s.applyTransitionIn(s.selectedClipId, "fade", { duration: 0.6 });
+        s.setActivePanel("transitions");
+        s.setLeftPanelOpen(true);
+      },
+    },
+    {
+      id: "transitions.remove",
+      title: "Remove transition from selected clip",
+      category: "Transitions",
+      keywords: "remove transition clear cut",
+      run: () => {
+        const id = st().selectedClipId;
+        if (id) st().removeTransitionIn(id);
+      },
+    },
+    {
       id: "templates.save",
       title: "Save current timeline as template (Templates panel)",
       category: "Templates",

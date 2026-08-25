@@ -133,6 +133,16 @@ export interface EditorState {
   }) => void;
   applyTemplate: (def: TemplateDef) => void;
   fillPlaceholder: (clipId: string, assetId: string) => void;
+  applyTransitionIn: (
+    clipId: string,
+    presentation: string,
+    opts?: { duration?: number; direction?: string }
+  ) => void;
+  updateTransitionIn: (
+    clipId: string,
+    patch: Partial<{ duration: number; direction: string | undefined; easing: string }>
+  ) => void;
+  removeTransitionIn: (clipId: string) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -972,6 +982,48 @@ export const useEditor = create<EditorState>()((set, get) => ({
       duration: projectDuration(p),
       rev: get().rev + 1,
     });
+  },
+
+  applyTransitionIn: (clipId, presentation, opts) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    found.clip.transitionIn = {
+      presentation,
+      duration: Math.max(0.1, opts?.duration ?? 0.6),
+      ...(opts?.direction ? { direction: opts.direction } : {}),
+      easing: "easeInOut",
+      params: {},
+    };
+    set({ rev: get().rev + 1 });
+  },
+
+  updateTransitionIn: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found || !found.clip.transitionIn) return;
+    const spec = { ...found.clip.transitionIn };
+    if (patch.duration !== undefined) spec.duration = Math.max(0.1, patch.duration);
+    if (patch.easing !== undefined) spec.easing = patch.easing;
+    if (patch.direction !== undefined) {
+      if (patch.direction) spec.direction = patch.direction;
+      else delete spec.direction;
+    }
+    found.clip.transitionIn = spec;
+    set({ rev: get().rev + 1 });
+  },
+
+  removeTransitionIn: (clipId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found || !found.clip.transitionIn) return;
+    get().pushHistory();
+    delete found.clip.transitionIn;
+    set({ rev: get().rev + 1 });
   },
 
   undo: () => {
