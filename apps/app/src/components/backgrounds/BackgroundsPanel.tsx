@@ -9,31 +9,10 @@ import {
 } from "../../lib/userPlugins";
 import { useEditor } from "../../store";
 import { ColorField } from "../ColorPicker";
+import { BG_SAMPLES } from "../../lib/bgSamples";
 import type { BgScope } from "../../lib/backgrounds";
 
-const CUSTOM_TEMPLATE = `// Custom animated background — runs every frame.
-// draw(ctx, w, h, t): t = seconds into the clip (keep it pure in t).
-vedit.registerBackground({
-  id: "my-waves",
-  name: "My Waves",
-  draw(ctx, w, h, t) {
-    ctx.fillStyle = "#11111b";
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 4; i++) {
-      ctx.globalAlpha = 0.3;
-      ctx.fillStyle = ["#94e2d5", "#89b4fa", "#cba6f7", "#f5c2e7"][i];
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      for (let x = 0; x <= w; x += 24) {
-        ctx.lineTo(x, h * 0.55 + Math.sin(x / 220 + t * 2 + i * 1.3) * (50 + i * 22));
-      }
-      ctx.lineTo(w, h);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  },
-});`;
+/**
 
 /**
  * Backgrounds panel — gradient/color/animated/media backdrops placed on the
@@ -446,9 +425,26 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             onChange={(e) => setCode(e.target.value)}
           />
           <div className="grid-2">
-            <button className="seg-btn" onClick={() => setCode(CUSTOM_TEMPLATE)}>
-              Template
-            </button>
+            <label className="field">
+              <span>Samples</span>
+              <select
+                value=""
+                onChange={(e) => {
+                  const sample = BG_SAMPLES.find((s) => s.id === e.target.value);
+                  if (sample) {
+                    setCode(sample.code);
+                    setCodeError(null);
+                  }
+                }}
+              >
+                <option value="">Load a sample…</option>
+                {BG_SAMPLES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               className="seg-btn"
               disabled={!code.trim()}
