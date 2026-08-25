@@ -298,8 +298,15 @@ export class Renderer {
         { ...def.defaults, ...spec.params }
       );
     } catch (e) {
-      this.warn(`Error applying transition "${spec.presentation}": ${e instanceof Error ? e.message : String(e)}`);
-      return;
+      const name = e instanceof Error ? e.name : "Error";
+      this.warn(
+        `Transition "${spec.presentation}" failed (${name}): ${e instanceof Error ? e.message : String(e)} — falling back to a hard cut`
+      );
+      // Never leave the frame frozen mid-cut: paste the incoming scene.
+      wctx.setTransform(1, 0, 0, 1, 0, 0);
+      wctx.globalAlpha = 1;
+      wctx.clearRect(0, 0, W, H);
+      wctx.drawImage(right, 0, 0);
     }
 
     ctx.save();

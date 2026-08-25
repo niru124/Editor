@@ -58,6 +58,36 @@ function scratchEl(key: string, w: number, h: number): HTMLCanvasElement {
 
 type ApplyArgs = Parameters<TransitionPlugin["apply"]>[0];
 
+// ── Debug ──────────────────────────────────────────────────────────────────
+// Temporary diagnostics for hard-to-see transitions: logs the first few
+// applies per id. Remove once stable.
+
+const dbgCounts: Record<string, number> = {};
+
+function dbg(id: string, data: Record<string, unknown>): void {
+  const n = (dbgCounts[id] = (dbgCounts[id] ?? 0) + 1);
+  if (n <= 4) console.info(`[vedit/tr] ${id} #${n}`, data);
+}
+
+/**
+ * Pixel readback that reports instead of poisoning the whole effect: some
+ * environments throw on getImageData (tainted canvas), which used to kill
+ * the entire transition silently.
+ */
+function safeRead(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  tag: string
+): ImageData | null {
+  try {
+    return ctx.getImageData(0, 0, w, h);
+  } catch (e) {
+    dbg(tag, { readbackFailed: true, name: e instanceof Error ? e.name : String(e) });
+    return null;
+  }
+}
+
 // ── Basic ──────────────────────────────────────────────────────────────────
 
 /** cos²/sin² equal-power weights — always sum to 1 (freecut fade). */
@@ -857,6 +887,7 @@ export const pixelateTransition: TransitionPlugin<PixelateParams> = {
     const cell = Math.max(4, params.blockSize * (0.15 + envelope));
     const sw = Math.max(2, Math.ceil(w / cell));
     const sh = Math.max(2, Math.ceil(h / cell));
+    dbg("pixelate", { cell: +cell.toFixed(1), sw, sh, p: +p.toFixed(2) });
     const dctx = scratchCtx("tr-px", sw, sh);
     dctx.imageSmoothingEnabled = true;
     dctx.globalAlpha = 1;
@@ -962,12 +993,33 @@ function burnApply(tctx: TransitionContext, params: BurnParams): void {
   const SCALE = 4;
   const sw = Math.max(8, Math.ceil(w / SCALE));
   const sh = Math.max(6, Math.ceil(h / SCALE));
+  dbg("burn", { w, h, sw, sh, p: +p.toFixed(2), edge: params.edge });
   const lowL = scratchCtx("tr-fire-l", sw, sh);
   lowL.drawImage(left, 0, 0, sw, sh);
   const lowR = scratchCtx("tr-fire-r", sw, sh);
   lowR.drawImage(right, 0, 0, sw, sh);
-  const lData = lowL.getImageData(0, 0, sw, sh);
-  const rData = lowR.getImageData(0, 0, sw, sh);
+  const lData = safeRead(lowL, sw, sh, "burn-read-left");
+  const rData = safeRead(lowR, sw, sh, "burn-read-right");
+  if (!lData || !rData) {
+    // Tainted canvas (or readback unavailable): ember-band approximation so
+    // the transition still reads as fire instead of vanishing.
+    ctx.drawImage(right, 0, 0, w, h);
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    ctx.drawImage(left, 0, 0, w, h);
+    ctx.restore();
+    const bx = (p * 1.15 - 0.075) * w;
+    const grad = ctx.createLinearGradient(bx - w * params.edge * 0.6, 0, bx + w * params.edge, 0);
+    grad.addColorStop(0, "rgba(255,235,150,0.95)");
+    grad.addColorStop(0.55, "rgba(255,120,30,0.85)");
+    grad.addColorStop(1, "rgba(180,20,10,0)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx - w * params.edge * 0.6, 0, w * params.edge * 1.6, h);
+    ctx.restore();
+    return;
+  }
   const out = scratchCtx("tr-fire-o", sw, sh);
   const oImg = out.createImageData(sw, sh);
   const noise = getBurnNoise(128);

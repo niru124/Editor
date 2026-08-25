@@ -22,7 +22,6 @@ interface PreviewEntry {
 
 const live = new Set<PreviewEntry>();
 let rafId = 0;
-const warnedIds = new Set<string>();
 
 const sceneCache = new Map<string, HTMLCanvasElement>();
 
@@ -97,12 +96,13 @@ function tick(now: number): void {
       );
       entry.errors = 0;
     } catch (e) {
-      // Never swallow silently: mark the card and warn once per transition.
+      // Never swallow silently: mark the card and warn on every failure.
       entry.errors++;
-      if (entry.errors === 3 && !warnedIds.has(entry.id)) {
-        warnedIds.add(entry.id);
-        console.warn(`[vedit] preview for "${entry.id}" keeps failing:`, e);
-      }
+      const name = e instanceof Error ? e.name : String(e);
+      console.error(
+        `[vedit/preview] "${entry.id}" failed (${name}): ${e instanceof Error ? e.message : ""}`,
+        e
+      );
       if (entry.errors >= 3) {
         resetCtx(ctx);
         ctx.fillStyle = "#11111b";
