@@ -1,7 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Asset } from "@vedit/schema";
 import { SVG_SHAPES } from "@vedit/plugins-core";
 import { useEditor } from "../../store";
+import { renderer } from "../../lib/render";
 import { importFiles } from "../../lib/media";
+import { deleteElement, listElements, putElement, type StoredElement } from "../../lib/storage";
 import { svgAspect, svgPreviewUrl, type CustomShape } from "../../lib/customShapes";
 
 /**
@@ -25,6 +28,58 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
   const [paste, setPaste] = useState("");
   const [pasteName, setPasteName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [bookmarks, setBookmarks] = useState<StoredElement[]>([]);
+
+  const refreshBookmarks = (): void => {
+    void listElements("png").then(setBookmarks);
+  };
+  useEffect(() => {
+    refreshBookmarks();
+  }, [rev]);
+
+  const bookmarkPng = async (asset: Asset): Promise<void> => {
+    const ok = await putElement({
+      id: `pngbm_${Math.random().toString(36).slice(2, 9)}`,
+      name: asset.name ?? "PNG",
+      kind: "png",
+      dataUrl: asset.src,
+      width: asset.width ?? 200,
+      height: asset.height ?? 200,
+      savedAt: Date.now(),
+    });
+    if (ok) {
+      refreshBookmarks();
+      setNotice(`Saved "${asset.name ?? "PNG"}" — available in every project.`);
+    } else {
+      setNotice("Could not save the bookmark.");
+    }
+  };
+
+  const removeBookmark = async (id: string): Promise<void> => {
+    await deleteElement(id);
+    refreshBookmarks();
+  };
+
+  /** Place a bookmarked PNG: reuse the project asset with the same data, else import it. */
+  const placeBookmark = async (b: StoredElement): Promise<void> => {
+    const st = useEditor.getState();
+    if (!st.project) return;
+    let asset = st.project.assets.find((a) => a.src === b.dataUrl);
+    if (!asset) {
+      asset = {
+        id: `img_${Math.random().toString(36).slice(2, 9)}`,
+        type: "image",
+        src: b.dataUrl,
+        name: b.name,
+        width: b.width,
+        height: b.height,
+      };
+      st.project.assets.push(asset);
+      await renderer.assets.loadAsset(asset.id, "image", asset.src);
+      st.bump();
+    }
+    st.addAssetClip(asset.id);
+  };
 
   const addPng = (assetId: string): void => {
     const st = useEditor.getState();
@@ -189,18 +244,59 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
           {pngAssets.length > 0 && (
             <div className="shape-grid">
               {pngAssets.map((a) => (
-                <button
-                  key={a.id}
-                  className="shape-card"
-                  title={`Add ${a.name ?? "PNG"}`}
-                  onClick={() => addPng(a.id)}
-                >
-                  <img src={a.src} alt={a.name ?? "png"} draggable={false} />
-                </button>
+                <div key={a.id} className="custom-card shape-card-wrap">
+                  <button
+                    className="shape-card"
+                    title={`Add ${a.name ?? "PNG"}`}
+                    onClick={() => addPng(a.id)}
+                  >
+                    <img src={a.src} alt={a.name ?? "png"} draggable={false} />
+                  </button>
+                  <button
+                    className="tstyle-del png-bookmark"
+                    title="Bookmark permanently (available in every project)"
+                    onClick={() => void bookmarkPng(a)}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M6 4h12v17l-6-4-6 4z" />
+                    </svg>
+                  </button>
+                </div>
               ))}
             </div>
           )}
+          <p className="anim-hint">
+            {pngAssets.length > 0
+              ? "Click to drop · bookmark icon saves it permanently below."
+              : "Import PNGs, then bookmark the ones you want to keep forever."}
+          </p>
         </section>
+
+        {bookmarks.length > 0 && (
+          <section className="anim-group">
+            <header className="group-title">My PNGs (saved)</header>
+            <div className="shape-grid">
+              {bookmarks.map((b) => (
+                <div key={b.id} className="custom-card shape-card-wrap">
+                  <button
+                    className="shape-card"
+                    title={`Add ${b.name}`}
+                    onClick={() => void placeBookmark(b)}
+                  >
+                    <img src={b.dataUrl} alt={b.name} draggable={false} />
+                  </button>
+                  <button
+                    className="tstyle-del"
+                    title="Remove bookmark"
+                    onClick={() => void removeBookmark(b.id)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="anim-group">
           <header className="group-title">Import SVGs</header>

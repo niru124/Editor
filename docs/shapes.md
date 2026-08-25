@@ -24,7 +24,9 @@ The rail's **Shapes** icon (or command `panel.shape`) opens the panel:
   `image.basic` clip at the playhead — full image powers apply: free
   resize/crop, rounded corners, plus **border** (color + thickness) and
   **drop shadow** (alpha-aware, so transparent PNGs get silhouette shadows)
-  from Properties.
+  from Properties. The **bookmark icon** on a card saves the PNG permanently
+  (IndexedDB, cross-project) — saved PNGs appear under **My PNGs (saved)**
+  and can be dropped into any project; remove with the hover ×.
 
 ## Properties
 

@@ -19,8 +19,9 @@ export interface StoredProjectMeta {
  */
 
 const DB_NAME = "vedit-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "projects";
+const ELEMENTS_STORE = "elements";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -33,6 +34,9 @@ function openDB(): Promise<IDBDatabase> {
         if (!db.objectStoreNames.contains(STORE)) {
           db.createObjectStore(STORE, { keyPath: "id" });
         }
+        if (!db.objectStoreNames.contains(ELEMENTS_STORE)) {
+          db.createObjectStore(ELEMENTS_STORE, { keyPath: "id" });
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error ?? new Error("IndexedDB open failed"));
@@ -41,12 +45,12 @@ function openDB(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function openStore<T>(name: string, mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return openDB().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const transaction = db.transaction(STORE, mode);
-        const request = run(transaction.objectStore(STORE));
+        const transaction = db.transaction(name, mode);
+        const request = run(transaction.objectStore(name));
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
       })
@@ -66,7 +70,7 @@ async function migrateLegacyLocalStorage(): Promise<void> {
     for (const meta of metas) {
       const payload = localStorage.getItem(`vedit:project:${meta.id}`);
       if (!payload) continue;
-      await tx("readwrite", (store) =>
+      await openStore(STORE, "readwrite", (store) =>
         store.put({ ...meta, data: payload })
       );
       localStorage.removeItem(`vedit:project:${meta.id}`);
@@ -80,7 +84,7 @@ async function migrateLegacyLocalStorage(): Promise<void> {
 export async function listProjects(): Promise<StoredProjectMeta[]> {
   try {
     await migrateLegacyLocalStorage();
-    const records = await tx<StoredProjectMeta[]>("readonly", (store) => store.getAll());
+    const records = await openStore<StoredProjectMeta[]>(STORE, "readonly", (store) => store.getAll());
     return records
       .map(({ id, name, width, height, fps, savedAt }) => ({ id, name, width, height, fps, savedAt }))
       .sort((a, b) => b.savedAt - a.savedAt);
@@ -97,7 +101,7 @@ export async function saveProjectToStorage(
 ): Promise<boolean> {
   try {
     await migrateLegacyLocalStorage();
-    const existing = await tx<{ thumbnail?: Blob } | undefined>("readonly", (store) => store.get(id));
+    const existing = await openStore<{ thumbnail?: Blob } | undefined>(STORE, "readonly", (store) => store.get(id));
     const record = {
       id,
       name: project.meta.name,
@@ -108,7 +112,7 @@ export async function saveProjectToStorage(
       data: JSON.stringify({ ...project, storageId: id }),
       ...(thumbnail ? { thumbnail } : existing?.thumbnail ? { thumbnail: existing.thumbnail } : {}),
     };
-    await tx("readwrite", (store) => store.put(record));
+    await openStore(STORE, "readwrite", (store) => store.put(record));
     return true;
   } catch (e) {
     console.warn("[vedit] project save failed:", e);
@@ -119,7 +123,7 @@ export async function saveProjectToStorage(
 export async function loadProjectFromStorage(id: string): Promise<Project | null> {
   try {
     await migrateLegacyLocalStorage();
-    const record = await tx<{ data: string } | undefined>("readonly", (store) => store.get(id));
+    const record = await openStore<{ data: string } | undefined>(STORE, "readonly", (store) => store.get(id));
     if (!record) return null;
     const result = migrate(JSON.parse(record.data));
     if (!result.ok) {
@@ -134,7 +138,7 @@ export async function loadProjectFromStorage(id: string): Promise<Project | null
 
 export async function getProjectThumbnail(id: string): Promise<Blob | null> {
   try {
-    const record = await tx<{ thumbnail?: Blob } | undefined>("readonly", (store) => store.get(id));
+    const record = await openStore<{ thumbnail?: Blob } | undefined>(STORE, "readonly", (store) => store.get(id));
     return record?.thumbnail ?? null;
   } catch {
     return null;
@@ -143,7 +147,7 @@ export async function getProjectThumbnail(id: string): Promise<Blob | null> {
 
 export async function deleteProjectFromStorage(id: string): Promise<void> {
   try {
-    await tx("readwrite", (store) => store.delete(id));
+    await openStore(STORE, "readwrite", (store) => store.delete(id));
   } catch (e) {
     console.warn("[vedit] project delete failed:", e);
   }
@@ -159,4 +163,46 @@ export function formatRelative(ts: number): string {
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days}d ago`;
   return new Date(ts).toLocaleDateString();
+}
+
+// ── Bookmarked elements (permanent PNG/SVG library, cross-project) ─────────
+
+export interface StoredElement {
+  id: string;
+  name: string;
+  kind: "png" | "svg";
+  dataUrl: string;
+  width: number;
+  height: number;
+  savedAt: number;
+}
+
+export async function listElements(kind: StoredElement["kind"]): Promise<StoredElement[]> {
+  try {
+    const records = await openStore<StoredElement[]>(ELEMENTS_STORE, "readonly", (store) => store.getAll());
+    return records
+      .filter((r) => r.kind === kind)
+      .sort((a, b) => b.savedAt - a.savedAt);
+  } catch (e) {
+    console.warn("[vedit] listElements failed:", e);
+    return [];
+  }
+}
+
+export async function putElement(el: StoredElement): Promise<boolean> {
+  try {
+    await openStore(ELEMENTS_STORE, "readwrite", (store) => store.put(el));
+    return true;
+  } catch (e) {
+    console.warn("[vedit] putElement failed:", e);
+    return false;
+  }
+}
+
+export async function deleteElement(id: string): Promise<void> {
+  try {
+    await openStore(ELEMENTS_STORE, "readwrite", (store) => store.delete(id));
+  } catch (e) {
+    console.warn("[vedit] deleteElement failed:", e);
+  }
 }
