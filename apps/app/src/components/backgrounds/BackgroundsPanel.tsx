@@ -595,21 +595,17 @@ export default function BackgroundsPanel({ onClose }: { onClose?: () => void }) 
             <header className="group-title">My Backgrounds</header>
             <div className="bg-grid">
               {customBgs.map((bg) => (
-                <div key={bg.id} className="bg-card-wrap">
-                  <button
-                    className="bg-card"
-                    draggable
-                    onDragStart={dragStartBg(bg.name, "bg.custom", { bgId: bg.id })}
-                    title={`Apply ${bg.name} (drag to timeline)`}
-                    onClick={() => apply({ name: bg.name, plugin: "bg.custom", props: { bgId: bg.id } })}
-                  >
-                    <BgCanvasPreview pluginId="bg.custom" props={{ bgId: bg.id }} />
-                    <span>{bg.name}</span>
-                  </button>
-                  {bookmarkBtn("Bookmark this code background", () =>
-                    void bookmarkBg(bg.name, "bg.custom", { bgId: bg.id })
-                  )}
-                </div>
+                <button
+                  key={bg.id}
+                  className="bg-card"
+                  draggable
+                  onDragStart={dragStartBg(bg.name, "bg.custom", { bgId: bg.id })}
+                  title={`Apply ${bg.name} (drag to timeline)`}
+                  onClick={() => apply({ name: bg.name, plugin: "bg.custom", props: { bgId: bg.id } })}
+                >
+                  <BgCanvasPreview pluginId="bg.custom" props={{ bgId: bg.id }} />
+                  <span>{bg.name}</span>
+                </button>
               ))}
             </div>
           </section>
