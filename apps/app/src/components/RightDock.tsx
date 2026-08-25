@@ -498,6 +498,16 @@ function TextAnimSection({ clip }: { clip: Clip }) {
                 )}
               </div>
             )}
+            {cur && getTextAnimPreset(cur.preset)?.usesColor && (
+              <ColorField
+                label="Highlight"
+                value={String(cur.color ?? getTextAnimPreset(cur.preset)?.defaults.color ?? "#f9e2af")}
+                onChange={(v) => {
+                  useEditor.getState().pushHistory();
+                  patchEffect(slot, { color: v });
+                }}
+              />
+            )}
           </div>
         );
       })}

@@ -32,6 +32,8 @@ export interface TextAnimEffect {
   easing: string;
   /** Deterministic randomness seed (random order, shimmer phase). */
   seed: number;
+  /** Highlight color for color-capable presets (karaoke fill). */
+  color?: string;
 }
 
 export type TextAnimProps = {
@@ -49,6 +51,11 @@ export interface GlyphMotion {
   rotation: number;
   /** Blur radius in px. */
   soften: number;
+  /**
+   * Fill-tint amount 0–1: blends the glyph's fill toward the effect's
+   * highlight color (karaoke). Stays at its settled value after reveal.
+   */
+  tint: number;
 }
 
 export interface MotionUnitContext {
@@ -67,6 +74,8 @@ interface PresetDef {
   unit: TextAnimUnit;
   defaults: Omit<TextAnimEffect, "preset" | "seed">;
   channels(p: number, ctx: MotionUnitContext): Partial<GlyphMotion>;
+  /** Preset reads TextAnimEffect.color — the UI shows a color picker. */
+  usesColor?: boolean;
 }
 
 const TWO_PI = Math.PI * 2;
@@ -87,7 +96,7 @@ const BASE: Omit<TextAnimEffect, "preset" | "seed"> = {
 };
 
 function definePreset(
-  input: Pick<PresetDef, "id" | "slot" | "label" | "unit" | "channels"> & {
+  input: Pick<PresetDef, "id" | "label" | "slot" | "unit" | "channels" | "usesColor"> & {
     defaults?: Partial<Omit<TextAnimEffect, "preset" | "seed">>;
   }
 ): PresetDef {
@@ -183,6 +192,66 @@ export const TEXT_ANIM_PRESETS: PresetDef[] = [
     channels: (p, ctx) => ({ dx: -(1 - p) * ctx.boxWidth * ctx.intensity }),
   }),
 
+  // ── Subtitles ───────────────────────────────────────────────────────────
+  // Word-granular, speech-paced staggers — captions that pop in word by
+  // word like spoken subtitles (CapCut/TikTok style).
+
+  definePreset({
+    id: "caption-pop",
+    slot: "in",
+    label: "Subtitle Pop",
+    unit: "word",
+    defaults: { duration: 0.22, stagger: 0.16, easing: "easeOutBack" },
+    channels: (p, ctx) => ({
+      alpha: clamp01(p * 2),
+      // easeOutBack overshoots past 1 → each word pops past full size.
+      scale: Math.max(0, 1 + (p - 1) * 0.9 * ctx.intensity),
+    }),
+  }),
+  definePreset({
+    id: "caption-bounce",
+    slot: "in",
+    label: "Subtitle Bounce",
+    unit: "word",
+    defaults: { duration: 0.32, stagger: 0.18, easing: "easeOutBack" },
+    channels: (p, ctx) => ({
+      alpha: clamp01(p * 1.6),
+      dy: (1 - p) * 0.45 * ctx.fontSize * ctx.intensity,
+      scale: 0.85 + 0.15 * p,
+    }),
+  }),
+  definePreset({
+    id: "caption-whip",
+    slot: "in",
+    label: "Whip Up",
+    unit: "word",
+    defaults: { duration: 0.16, stagger: 0.11, easing: "easeOutCubic" },
+    channels: (p, ctx) => ({
+      alpha: clamp01(p * 1.6),
+      dy: (1 - p) * 0.45 * ctx.fontSize * ctx.intensity,
+      soften: Math.max(0, (1 - p) * 0.18 * ctx.fontSize * ctx.intensity),
+    }),
+  }),
+  definePreset({
+    id: "karaoke-color",
+    slot: "in",
+    label: "Karaoke Fill",
+    unit: "word",
+    usesColor: true,
+    // Words flip to the highlight color one after another and STAY filled
+    // (tint settles at 1) — the classic sing-along subtitle.
+    defaults: {
+      duration: 0.16,
+      stagger: 0.2,
+      easing: "easeOutCubic",
+      color: "#f9e2af",
+    },
+    channels: (p, ctx) => ({
+      tint: clamp01(p * 1.25),
+      dy: -0.05 * ctx.fontSize * ctx.intensity * Math.sin(Math.min(1, p) * Math.PI),
+    }),
+  }),
+
   // ── Out ───────────────────────────────────────────────────────────────
   definePreset({
     id: "fade-down",
@@ -238,6 +307,19 @@ export const TEXT_ANIM_PRESETS: PresetDef[] = [
     defaults: { duration: 0.01, stagger: 0.07, easing: "linear", order: "backward" },
     channels: (p) => ({ alpha: p >= 1 ? 0 : 1 }),
   }),
+  definePreset({
+    id: "caption-drop",
+    slot: "out",
+    label: "Subtitle Drop",
+    unit: "word",
+    // Backward default: the last spoken word drops first.
+    defaults: { duration: 0.2, stagger: 0.13, easing: "easeIn", order: "backward" },
+    channels: (p, ctx) => ({
+      alpha: clamp01(1 - p * 1.5),
+      scale: Math.max(0.5, 1 - 0.3 * p * ctx.intensity),
+      dy: p * 0.15 * ctx.fontSize * ctx.intensity,
+    }),
+  }),
 
   // ── Loop ──────────────────────────────────────────────────────────────
   definePreset({
@@ -281,6 +363,42 @@ export const TEXT_ANIM_PRESETS: PresetDef[] = [
     defaults: { duration: 1.05, stagger: 0.06, easing: "linear" },
     channels: (p, ctx) => ({ rotation: 0.09 * ctx.intensity * Math.sin(TWO_PI * p) }),
   }),
+  definePreset({
+    id: "karaoke-sweep",
+    slot: "loop",
+    label: "Karaoke Sweep",
+    unit: "word",
+    // A traveling emphasis pulse sweeps across the words once per cycle —
+    // the active word lifts and swells like a karaoke highlight.
+    defaults: { duration: 1.6, stagger: 0, easing: "linear" },
+    channels: (p, ctx) => {
+      const c = p * (ctx.unitCount + 2) - 1; // sweep center, enters/exits off-frame
+      const d = Math.abs(c - ctx.unitIndex);
+      const k = Math.max(0, 1 - d / 1.4); // 0..1 emphasis falloff
+      return {
+        scale: 1 + 0.2 * k * ctx.intensity,
+        dy: -0.07 * ctx.fontSize * k * ctx.intensity,
+      };
+    },
+  }),
+  definePreset({
+    id: "caption-jitter",
+    slot: "loop",
+    label: "Caption Jitter",
+    unit: "word",
+    // Energetic per-word wobble with deterministic per-unit phases.
+    defaults: { duration: 0.7, stagger: 0, easing: "linear" },
+    channels: (p, ctx) => {
+      const h1 = hash01(ctx.seed * 17 + ctx.unitIndex * 7);
+      const h2 = hash01(ctx.seed * 29 + ctx.unitIndex * 13);
+      const a = 0.025 * ctx.fontSize * ctx.intensity;
+      return {
+        dx: a * Math.sin(TWO_PI * (p * 3 + h1)),
+        dy: a * Math.sin(TWO_PI * (p * 2.3 + h2)),
+        rotation: 0.02 * ctx.intensity * Math.sin(TWO_PI * (p * 1.7 + h1)),
+      };
+    },
+  }),
 ];
 
 const BY_ID = new Map(TEXT_ANIM_PRESETS.map((p) => [p.id, p]));
@@ -313,7 +431,23 @@ export function rankMap(count: number, order: TextAnimOrder, seed: number): numb
   return ranks;
 }
 
-const IDENTITY: GlyphMotion = { alpha: 1, dx: 0, dy: 0, scale: 1, rotation: 0, soften: 0 };
+const IDENTITY: GlyphMotion = { alpha: 1, dx: 0, dy: 0, scale: 1, rotation: 0, soften: 0, tint: 0 };
+
+/** Blend two hex colors; non-hex inputs fall back to `b`. */
+export function mixColors(a: string, b: string, t: number): string {
+  const parse = (hex: string): [number, number, number] | null => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return null;
+    const n = parseInt(m[1]!, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const ca = parse(a);
+  const cb = parse(b);
+  if (!ca || !cb) return b;
+  const k = Math.min(1, Math.max(0, t));
+  const ch = (i: number): string => Math.round(ca[i]! + (cb[i]! - ca[i]!) * k).toString(16).padStart(2, "0");
+  return `#${ch(0)}${ch(1)}${ch(2)}`;
+}
 
 /**
  * Motion for one unit under one slot effect. In/out progress is staggered by
@@ -365,10 +499,11 @@ export function evaluateUnitMotion(
     scale: partial.scale ?? 1,
     rotation: partial.rotation ?? 0,
     soften: partial.soften ?? 0,
+    tint: partial.tint ?? 0,
   };
 }
 
-/** Compose slot motions: alphas/scales multiply, offsets add. */
+/** Compose slot motions: alphas/scales multiply, offsets add, tint takes the strongest. */
 export function combineMotions(...motions: GlyphMotion[]): GlyphMotion {
   let m = IDENTITY;
   for (const next of motions) {
@@ -379,6 +514,7 @@ export function combineMotions(...motions: GlyphMotion[]): GlyphMotion {
       scale: m.scale * next.scale,
       rotation: m.rotation + next.rotation,
       soften: m.soften + next.soften,
+      tint: Math.max(m.tint, next.tint),
     };
   }
   return m;

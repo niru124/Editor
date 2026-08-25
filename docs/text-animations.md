@@ -11,9 +11,17 @@ freecut's text-motion system; durations are seconds instead of frames.
 
 | Slot | Presets |
 | --- | --- |
-| **In** | Typewriter, Fade Up, Rise, Cascade, Pop, Wave In, Blur In, Slide In |
-| **Loop** | Pulse, Wave, Shimmer, Swing |
-| **Out** | Fade Down, Sink, Pop Out, Blur Out, Erase |
+| **In** | Typewriter, Fade Up, Rise, Cascade, Pop, Wave In, Blur In, Slide In, **Subtitle Pop**, **Subtitle Bounce**, **Whip Up**, **Karaoke Fill** |
+| **Loop** | Pulse, Wave, Shimmer, Swing, **Karaoke Sweep**, **Caption Jitter** |
+| **Out** | Fade Down, Sink, Pop Out, Blur Out, Erase, **Subtitle Drop** |
+
+The **subtitle** group is word-granular with speech-paced staggers —
+captions that pop/bounce/whip in word by word like spoken captions.
+**Karaoke Fill** highlights each word with a chosen color and *stays*
+filled until the clip ends (the sing-along effect); its **Highlight**
+color picker appears in Properties when the preset is selected.
+**Karaoke Sweep** is the loop variant — a traveling lift/swell pulse moves
+across the words once per cycle instead of persisting.
 
 Every slot has **Duration** (per unit, seconds), **Stagger** (between unit
 starts), **Intensity** (0–2 magnitude); In/Out also have **Order**

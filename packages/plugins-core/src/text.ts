@@ -2,6 +2,7 @@ import type { ElementPlugin, FrameContext, Transform } from "@vedit/engine";
 import {
   combineMotions,
   evaluateUnitMotion,
+  mixColors,
   getTextAnimPreset,
   hasTextAnim,
   type GlyphMotion,
@@ -319,6 +320,9 @@ function paintAnimatedText(
 
   // Pass C — paint.
   const supportsFilter = "filter" in ctx;
+  // Karaoke fill: units with a tint blend their fill toward the In effect's
+  // highlight color. Snapshot the ambient fill once; restore after each unit.
+  const ambientFill = ctx.fillStyle;
   for (let li = 0; li < animLines.length; li++) {
     const line = animLines[li]!;
     const lineStates = states[li]!;
@@ -356,6 +360,9 @@ function paintAnimatedText(
       ctx.globalAlpha = opts.baseAlpha * st.alpha;
       if (st.soften > 0.3 && supportsFilter) {
         ctx.filter = `blur(${st.soften.toFixed(2)}px)`;
+      }
+      if (st.tint > 0.001 && animIn?.color && typeof ambientFill === "string") {
+        ctx.fillStyle = mixColors(ambientFill, animIn.color, st.tint);
       }
       ctx.translate(span.x + st.dx, line.y + st.dy);
       if (st.rotation !== 0) ctx.rotate(st.rotation);
