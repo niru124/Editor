@@ -563,6 +563,19 @@ function TrackRow({
       if (assetId) {
         const asset = project.assets.find((a) => a.id === assetId);
         if (!asset) return;
+        // Dropping onto a template placeholder fills it in place — the clip
+        // keeps its window and preset animations.
+        const target = track.clips.find(
+          (c) =>
+            c.start <= start &&
+            start < c.start + c.duration &&
+            c.plugin === "shape.rect" &&
+            c.props.placeholder === true
+        );
+        if (target) {
+          st.fillPlaceholder(target.id, asset.id);
+          return;
+        }
         st.addAssetToTimeline(asset, { trackId: track.id, start });
         return;
       }

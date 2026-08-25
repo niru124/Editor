@@ -19,6 +19,12 @@ import {
   type CustomShape,
 } from "./lib/customShapes";
 import { placeBackground, resolveBackgroundRange, type BgScope } from "./lib/backgrounds";
+import {
+  buildTemplateApply,
+  isPlaceholderClip,
+  mediaClipForPlaceholder,
+  type TemplateDef,
+} from "./lib/templates";
 import type { PanelId } from "./components/IconRail";
 
 const MIN_DUR = 0.1;
@@ -125,6 +131,8 @@ export interface EditorState {
     range?: { start: number; end: number };
     duration?: number;
   }) => void;
+  applyTemplate: (def: TemplateDef) => void;
+  fillPlaceholder: (clipId: string, assetId: string) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
@@ -918,6 +926,52 @@ export const useEditor = create<EditorState>()((set, get) => ({
     };
     p.tracks = placeBackground(p.tracks, clip);
     set({ duration: projectDuration(p), rev: get().rev + 1 });
+  },
+
+  applyTemplate: (def) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const result = buildTemplateApply(def, p, start);
+    if (result.background) {
+      p.tracks = placeBackground(p.tracks, result.background);
+    }
+    // One track per slot keeps stacking order predictable.
+    for (const entry of result.entries) {
+      p.tracks.push({
+        id: rid("track"),
+        name: entry.slot.name,
+        clips: [entry.clip],
+      });
+    }
+    const last = result.entries[result.entries.length - 1]?.clip;
+    set({
+      selectedClipId: last?.id ?? null,
+      selectedClipIds: last ? [last.id] : [],
+      duration: projectDuration(p),
+      time: start,
+      rev: get().rev + 1,
+    });
+  },
+
+  fillPlaceholder: (clipId, assetId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found || !isPlaceholderClip(found.clip)) return;
+    const asset = p.assets.find((a) => a.id === assetId);
+    if (!asset) return;
+    get().pushHistory();
+    const next = mediaClipForPlaceholder(found.clip, asset);
+    const track = p.tracks[found.trackIndex]!;
+    track.clips.splice(found.clipIndex, 1, next);
+    set({
+      selectedClipId: next.id,
+      selectedClipIds: [next.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
   },
 
   undo: () => {

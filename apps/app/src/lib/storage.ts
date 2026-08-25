@@ -170,13 +170,15 @@ export function formatRelative(ts: number): string {
 export interface StoredElement {
   id: string;
   name: string;
-  kind: "png" | "svg" | "background";
+  kind: "png" | "svg" | "background" | "template";
   /** For png/svg bookmarks: the image itself. */
   dataUrl?: string;
   width: number;
   height: number;
   /** For background bookmarks: the clip recipe (plugin + props). */
   payload?: { plugin: string; props: Record<string, unknown> };
+  /** For template bookmarks: the full layout definition. */
+  template?: import("./templates").TemplateDef;
   savedAt: number;
 }
 

@@ -17,6 +17,7 @@ projects are fully reproducible and portable.
 | [text-animations.md](./text-animations.md) | Per-unit text motion: in/loop/out presets |
 | [shapes.md](./shapes.md) | Shape elements, border options, custom SVG library |
 | [backgrounds.md](./backgrounds.md) | Background panel: gradients, animated/media backdrops, scopes, custom code |
+| [templates.md](./templates.md) | Layout templates: slots, predefined animations, save/share |
 | [animations.md](./animations.md) | Preset groups, custom animations, curve editor |
 | [keyboard-shortcuts.md](./keyboard-shortcuts.md) | Every shortcut |
 
@@ -35,6 +36,7 @@ node scripts/smoke.ts  # after esbuild-bundling (see scripts/smoke.ts header)
 - Working: canvas preview with selection overlay, multi-track timeline
   (drag/trim/split/duplicate/snap), media library (groups, folder import,
   search, thumbnails), undo/redo, track reorder/rename, `.vproj` save/load,
-  image + video elements, fade/slide/scale/pop animations.
+  image + video elements, fade/slide/scale/pop animations, layout templates
+  (built-in presets, save/share, placeholder auto-fill).
 - Planned: properties panel, effects/transitions/text/Lottie plugin packs,
   audio, MP4 export via WebCodecs.

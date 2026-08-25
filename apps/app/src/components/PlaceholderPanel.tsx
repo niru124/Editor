@@ -1,7 +1,7 @@
 import type { PanelId } from "./IconRail";
 import { LABELS } from "./IconRail";
 
-const DESCRIPTIONS: Record<Exclude<PanelId, "media">, string> = {
+const DESCRIPTIONS: Record<Exclude<PanelId, "media" | "templates">, string> = {
   animations: "Presets, mouse recording and a curve graph editor.",
   text: "Preset title styles, animated captions and typography controls.",
   shape: "Rectangles, circles, lines and editable vector shapes.",
@@ -15,7 +15,7 @@ export default function PlaceholderPanel({
   panel,
   onClose,
 }: {
-  panel: Exclude<PanelId, "media">;
+  panel: Exclude<PanelId, "media" | "templates">;
   onClose?: () => void;
 }) {
   return (

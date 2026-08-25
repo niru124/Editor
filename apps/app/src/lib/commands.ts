@@ -365,9 +365,21 @@ export function buildCommands(): Command[] {
         s.setPluginsOpen(true);
       },
     },
+    {
+      id: "templates.save",
+      title: "Save current timeline as template (Templates panel)",
+      category: "Templates",
+      keywords: "save template reuse layout export serialize",
+      run: () => {
+        const s = st();
+        s.setActivePanel("templates");
+        s.setLeftPanelOpen(true);
+      },
+    },
     ...(
       [
         ["media", "Media", "library assets"],
+        ["templates", "Templates", "template layout preset scene structure quick start"],
         ["animations", "Animations", "presets motion batch curve"],
         ["text", "Text", "titles typography captions"],
         ["shape", "Shapes", "rect circle vector"],

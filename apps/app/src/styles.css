@@ -2761,3 +2761,61 @@ canvas#stage {
     grid-column: 1 / -1;
   }
 }
+/* --- Templates panel -------------------------------------------------------- */
+
+.tpl-grid {
+  grid-template-columns: 1fr;
+}
+
+.tpl-card strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.tpl-card em {
+  font-style: normal;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.tpl-meta {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.tpl-preview {
+  position: relative;
+  width: 100%;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.tpl-slot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid;
+  border-radius: 2px;
+}
+
+.tpl-slot i {
+  display: block;
+  width: 46%;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.tpl-saved-wrap {
+  position: relative;
+  display: flex;
+}
+
+.tpl-saved-wrap:hover .tstyle-del {
+  opacity: 1;
+}
+
+.tpl-export {
+  right: 32px;
+}
