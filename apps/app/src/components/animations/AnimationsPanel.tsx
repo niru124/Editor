@@ -5,6 +5,7 @@ import { registry } from "../../lib/render";
 import { useEditor } from "../../store";
 import { addPresetToClip, BATCH_SCOPES, resolveBatchScope, type BatchScope } from "../../lib/batch";
 import CurveEditor from "./CurveEditor";
+import AnimationPreview from "./AnimationPreview";
 
 function fmtAmount(v: number, amt: AnimationAmount): string {
   const n = amt.step < 1 ? v.toFixed(2) : String(Math.round(v));
@@ -188,16 +189,20 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
           return (
             <section key={g.id} className="anim-group">
               <header className="group-title">{g.label}</header>
-              <div className="anim-grid">
+              <div className="bg-grid tr-grid">
                 {anims.map((a) => (
-                  <button
-                    key={a.id}
-                    className="anim-chip"
-                    title={`Add ${a.label}`}
-                    onClick={() => addPreset(a.id, a.label, g.id)}
-                  >
-                    {a.label}
-                  </button>
+                  <div key={a.id} className="tr-card-wrap">
+                    <button
+                      className={`bg-card tr-card${selectedClipId ? "" : " disabled"}`}
+                      disabled={!selectedClipId}
+                      title={`Add ${a.label}`}
+                      onClick={() => addPreset(a.id, a.label, g.id)}
+                    >
+                      <AnimationPreview id={a.id} />
+                      <strong>{a.label}</strong>
+                      {a.loop ? <em>loops</em> : null}
+                    </button>
+                  </div>
                 ))}
               </div>
             </section>
