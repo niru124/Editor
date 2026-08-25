@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { Clip } from "@vedit/schema";
 import { useEditor } from "../store";
 import { renderer } from "../lib/render";
 import {
@@ -36,6 +37,25 @@ export default function StageView({ canvasRef }: Props) {
   const hoverCursor = useRef<string>("default");
   const snapRef = useRef<SnapMoveResult | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const textEditClipId = useEditor((s) => s.textEditClipId);
+  const project = useEditor((s) => s.project);
+  const time = useEditor((s) => s.time);
+  const editClip = textEditClipId
+    ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === textEditClipId) ?? null
+    : null;
+
+  function onDoubleClick(e: React.MouseEvent<HTMLCanvasElement>): void {
+    const st = useEditor.getState();
+    if (!st.project) return;
+    const p = toStage(e);
+    if (!p) return;
+    const hitId = renderer.hitTest(st.project, st.time, p.x, p.y);
+    if (!hitId) return;
+    const clip = st.project.tracks.flatMap((t) => t.clips).find((c) => c.id === hitId);
+    if (!clip || clip.plugin !== "text.basic") return;
+    st.select(hitId);
+    st.setTextEditClipId(hitId);
+  }
 
   function onContextMenu(e: React.MouseEvent<HTMLCanvasElement>): void {
     e.preventDefault();
@@ -198,6 +218,10 @@ export default function StageView({ canvasRef }: Props) {
 
     const hitId = renderer.hitTest(st.project, st.time, p.x, p.y);
     st.select(hitId);
+    // Clicking anything other than the clip being edited closes the editor.
+    if (st.textEditClipId && st.textEditClipId !== hitId) {
+      st.setTextEditClipId(null);
+    }
     if (hitId) {
       const g2 = getGizmoState(renderer, st.project, st.time, hitId);
       if (g2) {
@@ -374,11 +398,93 @@ export default function StageView({ canvasRef }: Props) {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onLostPointerCapture={onPointerUp}
+          onDoubleClick={onDoubleClick}
           onContextMenu={onContextMenu}
         />
         <canvas className="stage-overlay" ref={overlayRef} />
+        {editClip && (
+          <TextStageEditor clip={editClip} canvasRef={canvasRef} onClose={() => useEditor.getState().setTextEditClipId(null)} />
+        )}
       </div>
       {menu && <ContextMenu state={menu} onClose={() => setMenu(null)} />}
     </div>
+  );
+}
+
+/**
+ * In-place text editor: a transparent textarea overlaid exactly on the text
+ * block (position/rotation/font matched, canvas text hidden via
+ * `hiddenClipId`). Edits write straight into clip props; the Properties
+ * dock's Content field keeps working as before.
+ */
+function TextStageEditor({
+  clip,
+  canvasRef,
+  onClose,
+}: {
+  clip: Clip;
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  onClose: () => void;
+}) {
+  const rev = useEditor((s) => s.rev);
+  const project = useEditor((s) => s.project);
+  const time = useEditor((s) => s.time);
+  void rev;
+  const [draft, setDraft] = useState(String(clip.props.text ?? ""));
+  const dirty = useRef(false);
+
+  useEffect(() => {
+    setDraft(String(clip.props.text ?? ""));
+    dirty.current = false;
+  }, [clip.id]);
+
+  const canvas = canvasRef.current;
+  if (!canvas || !project) return null;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width === 0) return null;
+  const scale = rect.width / project.meta.width;
+  const g = renderer.getGizmoState(project, time, clip.id);
+  const tr = clip.transform;
+  const w = Math.max(48, (g?.visual.w ?? 200) * scale + 14);
+  const h = Math.max(28, (g?.visual.h ?? 60) * scale + 10);
+  const align = String(clip.props.textAlign ?? "center");
+
+  return (
+    <textarea
+      className="text-stage-editor"
+      style={{
+        left: tr.x * scale,
+        top: tr.y * scale,
+        width: w,
+        height: h,
+        transform: `translate(-50%, -50%) rotate(${tr.rotation}deg)`,
+        fontFamily: String(clip.props.fontFamily ?? "Inter, system-ui, sans-serif"),
+        fontSize: `${Number(clip.props.fontSize ?? 48) * scale}px`,
+        fontWeight: String(clip.props.fontWeight ?? "700"),
+        fontStyle: (clip.props.fontStyle as "italic" | "normal") ?? "normal",
+        color: String(clip.props.fill ?? "#ffffff"),
+        letterSpacing: `${Number(clip.props.letterSpacing ?? 0) * scale}px`,
+        lineHeight: String(clip.props.lineHeight ?? 1.25),
+        textAlign: (align === "justify" ? "justify" : align) as React.CSSProperties["textAlign"],
+      }}
+      value={draft}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        if (!dirty.current) {
+          dirty.current = true;
+          useEditor.getState().pushHistory();
+        }
+        useEditor.getState().updateClipProps(clip.id, { text: e.target.value });
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") onClose();
+      }}
+      onBlur={onClose}
+    />
   );
 }

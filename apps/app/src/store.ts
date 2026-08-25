@@ -109,6 +109,9 @@ export interface EditorState {
   setTextBuilderOpen: (v: boolean) => void;
   pluginsOpen: boolean;
   setPluginsOpen: (v: boolean) => void;
+  /** Clip currently being edited in-place on the stage (text only). */
+  textEditClipId: string | null;
+  setTextEditClipId: (v: string | null) => void;
   customShapes: CustomShape[];
   addCustomShape: (name: string, svg: string) => boolean;
   deleteCustomShape: (id: string) => void;
@@ -234,10 +237,12 @@ export const useEditor = create<EditorState>()((set, get) => ({
   customShapes: loadCustomShapes(),
   textBuilderOpen: false,
   pluginsOpen: false,
+  textEditClipId: null,
 
   setActivePanel: (id) => set({ activePanel: id }),
   setTextBuilderOpen: (v) => set({ textBuilderOpen: v }),
   setPluginsOpen: (v) => set({ pluginsOpen: v }),
+  setTextEditClipId: (v) => set({ textEditClipId: v }),
   setLeftPanelOpen: (v) => set({ leftPanelOpen: v }),
   setRightDockOpen: (v) => set({ rightDockOpen: v }),
   setRightDockWidth: (v) => set({ rightDockWidth: Math.round(Math.min(520, Math.max(240, v))) }),

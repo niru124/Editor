@@ -39,6 +39,7 @@ function loop(ts: number): void {
       playing: state.playing,
       selectedClipId: state.selectedClipId,
       cropMode: state.gizmoCropMode,
+      hiddenClipId: state.textEditClipId ?? undefined,
     });
     for (const warning of renderer.takeWarnings()) console.warn(warning);
   }

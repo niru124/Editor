@@ -116,7 +116,13 @@ export class Renderer {
     ctx: CanvasRenderingContext2D,
     project: Project,
     t: number,
-    opts?: { playing?: boolean; selectedClipId?: string | null; cropMode?: boolean }
+    opts?: {
+      playing?: boolean;
+      selectedClipId?: string | null;
+      cropMode?: boolean;
+      /** UI-only: skip drawing this clip (e.g. in-place text editing shows an overlay instead). */
+      hiddenClipId?: string | null;
+    }
   ): void {
     const playing = opts?.playing ?? false;
     const { width, height, background } = project.meta;
@@ -126,6 +132,7 @@ export class Renderer {
     ctx.restore();
 
     for (const active of clipsAtTime(project, t)) {
+      if (opts?.hiddenClipId && active.clip.id === opts.hiddenClipId) continue;
       this.renderClip(ctx, project, active, playing);
     }
 

@@ -1397,6 +1397,16 @@ canvas#stage {
   opacity: 1;
 }
 
+.png-bookmark {
+  right: auto;
+  left: 4px;
+}
+
+.png-bookmark svg {
+  width: 12px;
+  height: 12px;
+}
+
 .tstyle-del:hover {
   color: var(--red);
   background: var(--surface1);
@@ -1825,6 +1835,137 @@ canvas#stage {
 .shape-name:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+/* --- Backgrounds panel ------------------------------------------------------ */
+
+.bg-preview {
+  width: 100%;
+  height: 64px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  display: block;
+}
+
+.bg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.bg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: var(--crust);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.bg-card:hover {
+  border-color: var(--accent);
+}
+
+.bg-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.bg-swatch {
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+}
+
+.bg-swatch.active {
+  outline: 2px solid var(--accent);
+}
+
+.bg-swatch:hover {
+  border-color: var(--accent);
+}
+
+.bg-apply {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+}
+
+.bg-video-tag {
+  position: absolute;
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface1);
+  color: var(--text);
+}
+
+.shape-card {
+  position: relative;
+}
+
+.bg-snippets {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bg-snippets li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--subtext0);
+  background: var(--crust);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.bg-snippets .tstyle-del {
+  position: static;
+  opacity: 1;
+}
+
+.plugins-code-inline {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  background: var(--crust);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 6px 8px;
+  white-space: pre;
+  resize: vertical;
+}
+
+.plugins-code-inline:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.text-stage-editor {
+  position: absolute;
+  background: rgba(17, 17, 27, 0.35);
+  border: 1px dashed var(--accent);
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  z-index: 5;
 }
 
 .anim-scroll {

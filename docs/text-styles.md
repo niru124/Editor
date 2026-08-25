@@ -26,6 +26,11 @@ Beyond font family/weight/size/color, the renderer supports:
 - **Photo fill** — `fillImageAssetId`: glyphs are knocked out of an image
   (offscreen composite, cover-fit, cached) and blitted as the fill
 - Letter spacing and italic variants
+- **Alignment** — `textAlign`: left / center / right / justify (justified
+  lines stretch word gaps to the block width; the last line stays normal)
+- **In-place editing** — double-click a text clip on the stage to edit it
+  right there (font-matched overlay, canvas text hidden during editing);
+  the Properties → Content field keeps working
 - **Rotation** — presets may carry `rotation` (degrees), applied to the clip
   on insert (Red Marker −6°, Slanted −4°)
 

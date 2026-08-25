@@ -39,6 +39,8 @@ export interface TextStyleFlags {
   bgRadius?: number;
 }
 
+export type TextAlign = "left" | "center" | "right" | "justify";
+
 export interface TextProps extends TextStyleFlags, TextAnimProps {
   text: string;
   fontSize: number;
@@ -47,6 +49,8 @@ export interface TextProps extends TextStyleFlags, TextAnimProps {
   fill: string;
   lineHeight: number;
   letterSpacing: number;
+  /** Horizontal alignment within the text block (default center). */
+  textAlign?: TextAlign;
 }
 
 interface StyledProps extends TextProps {
@@ -174,6 +178,43 @@ interface AnimLine {
 }
 
 /**
+ * Justified line: stretch the gaps between words so the line fills the
+ * block width (last lines are painted normally by the caller).
+ */
+function paintJustified(
+  ctx: CanvasRenderingContext2D,
+  props: StyledProps,
+  line: string,
+  y: number,
+  startX: number,
+  targetW: number,
+  hasStroke: boolean
+): void {
+  const words = line.split(" ").filter((wd) => wd.length > 0);
+  if (words.length < 2) {
+    if (hasStroke) ctx.strokeText(line, startX, y);
+    ctx.fillText(line, startX, y);
+    return;
+  }
+  const spaceW = ctx.measureText(" ").width + props.letterSpacing;
+  let natural = 0;
+  for (const wd of words) {
+    natural += ctx.measureText(wd).width + props.letterSpacing * Math.max(0, wd.length - 1);
+  }
+  natural += spaceW * (words.length - 1);
+  const extra = Math.max(0, (targetW - natural) / (words.length - 1));
+  let cx = startX;
+  for (const wd of words) {
+    for (const ch of wd) {
+      if (hasStroke) ctx.strokeText(ch, cx, y);
+      ctx.fillText(ch, cx, y);
+      cx += ctx.measureText(ch).width + props.letterSpacing;
+    }
+    cx += spaceW + extra;
+  }
+}
+
+/**
  * Animated paint path: lay the text out into character/word units, evaluate
  * each unit's in/loop/out motion channels, then paint per unit with its own
  * alpha/offset/scale/rotation/blur. Background pills ride the line's average
@@ -193,6 +234,7 @@ function paintAnimatedText(
     imageFill: HTMLCanvasElement | null;
     anchor: Transform["anchor"];
     baseAlpha: number;
+    align: TextAlign;
   }
 ): void {
   const animIn = props.textAnimIn;
@@ -204,16 +246,27 @@ function paintAnimatedText(
     getTextAnimPreset(animOut?.preset ?? "");
   const unitType: TextAnimUnit = unitPreset?.unit ?? "character";
 
-  // Pass A — layout units with exact tracked positions.
+  // Pass A — layout units with exact tracked positions (aligned to block).
+  const align = opts.align === "justify" ? "center" : opts.align;
+  const trackedWidths = opts.lines.map(
+    (line) => ctx.measureText(line).width + props.letterSpacing * Math.max(0, line.length - 1)
+  );
+  const boxWidth = Math.max(1, ...trackedWidths);
   const animLines: AnimLine[] = [];
   let unitCount = 0;
-  let boxWidth = 0;
   for (let li = 0; li < opts.lines.length; li++) {
     const line = opts.lines[li]!;
-    const tracked =
-      ctx.measureText(line).width + props.letterSpacing * Math.max(0, line.length - 1);
-    boxWidth = Math.max(boxWidth, tracked);
-    const lineX = opts.anchor === "center" ? -tracked / 2 : 0;
+    const tracked = trackedWidths[li]!;
+    const lineX =
+      opts.anchor === "center"
+        ? align === "left"
+          ? -boxWidth / 2
+          : align === "right"
+            ? boxWidth / 2 - tracked
+            : -tracked / 2
+        : align === "right"
+          ? boxWidth - tracked
+          : 0;
     const y = opts.y0 + li * opts.lh;
     const spans: AnimSpan[] = [];
     let cursorX = lineX;
@@ -342,7 +395,8 @@ function paintAnimatedText(
   }
 }
 
-export const textPlugin: ElementPlugin<StyledProps> = {  id: "text.basic",
+export const textPlugin: ElementPlugin<StyledProps> = {
+  id: "text.basic",
   label: "Text",
   defaults: {
     text: "Hello",
@@ -352,6 +406,7 @@ export const textPlugin: ElementPlugin<StyledProps> = {  id: "text.basic",
     fill: "#ffffff",
     lineHeight: 1.25,
     letterSpacing: 0,
+    textAlign: "center",
     strokeWidth: 0,
     shadowBlur: 0,
     shadowOffsetX: 0,
@@ -471,6 +526,12 @@ export const textPlugin: ElementPlugin<StyledProps> = {  id: "text.basic",
       y = lh / 2;
     }
 
+    const align: TextAlign = props.textAlign ?? "center";
+    let blockW = 0;
+    for (const line of lines) {
+      blockW = Math.max(blockW, ctx.measureText(line).width + props.letterSpacing * Math.max(0, line.length - 1));
+    }
+
     // Per-unit text motion (in/loop/out): paint each character/word with its
     // own motion channels. Image-fill blocks animate as one unit instead.
     if (hasTextAnim(props)) {
@@ -483,12 +544,14 @@ export const textPlugin: ElementPlugin<StyledProps> = {  id: "text.basic",
         imageFill,
         anchor: transform.anchor,
         baseAlpha: ctx.globalAlpha,
+        align,
       });
       ctx.restore();
       return;
     }
 
-    for (const line of lines) {
+    for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+      const line = lines[lineIdx]!;
       const metrics = ctx.measureText(line);
       const tracked = metrics.width + props.letterSpacing * Math.max(0, line.length - 1);
 
@@ -504,10 +567,19 @@ export const textPlugin: ElementPlugin<StyledProps> = {  id: "text.basic",
       }
 
       let startX: number;
-      if (transform.anchor === "center") {
-        startX = -tracked / 2;
+      if (align === "left" || align === "justify") {
+        startX = transform.anchor === "center" ? -blockW / 2 : 0;
+      } else if (align === "right") {
+        startX = transform.anchor === "center" ? blockW / 2 - tracked : blockW - tracked;
       } else {
-        startX = 0;
+        startX = transform.anchor === "center" ? -tracked / 2 : 0;
+      }
+
+      // Justify: stretch word gaps to fill the block on every line but the last.
+      if (align === "justify" && lineIdx < lines.length - 1 && line.includes(" ") && !imageFill) {
+        paintJustified(ctx, props, line, y, startX, blockW, hasStroke);
+        y += lh;
+        continue;
       }
 
       // Echo copies first: fading fill-only passes, shadow suppressed so the

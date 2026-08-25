@@ -621,23 +621,39 @@ function StyleSection({ clip }: { clip: Clip }) {
         )}
         <div className="grid-2">
           <NumField label="Size" value={Number(clip.props.fontSize ?? 48)} min={4} onCommit={commitNum("fontSize")} />
-          <label className="field">
-            <span>Weight</span>
-            <select
-              value={String(clip.props.fontWeight ?? "400")}
-              onChange={(e) => {
-                useEditor.getState().pushHistory();
-                update({ fontWeight: e.target.value });
-              }}
-            >
-              {["300", "400", "600", "700", "800"].map((w) => (
-                <option key={w} value={w}>
-                  {w}
-                </option>
-              ))}
-            </select>
-          </label>
+        <label className="field">
+          <span>Weight</span>
+          <select
+            value={String(clip.props.fontWeight ?? "400")}
+            onChange={(e) => {
+              useEditor.getState().pushHistory();
+              update({ fontWeight: e.target.value });
+            }}
+          >
+            {["300", "400", "600", "700", "800"].map((w) => (
+              <option key={w} value={w}>
+                {w}
+              </option>
+            ))}
+          </select>
+        </label>
         </div>
+        <label className="field">
+          <span>Align</span>
+          <select
+            value={String(clip.props.textAlign ?? "center")}
+            onChange={(e) => {
+              useEditor.getState().pushHistory();
+              update({ textAlign: e.target.value });
+            }}
+          >
+            {["left", "center", "right", "justify"].map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        </label>
       </Section>
     );
   }
