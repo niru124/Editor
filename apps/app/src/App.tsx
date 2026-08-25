@@ -13,7 +13,6 @@ import TextPanel from "./components/text/TextPanel";
 import ShapesPanel from "./components/shapes/ShapesPanel";
 import BackgroundsPanel from "./components/backgrounds/BackgroundsPanel";
 import TemplatesPanel from "./components/templates/TemplatesPanel";
-import EffectsPanel from "./components/effects/EffectsPanel";
 import { attachCanvas, captureStageThumbnail, resizeCanvas, startLoop } from "./lib/render";
 import { importFiles } from "./lib/media";
 import { saveProjectToStorage } from "./lib/storage";
@@ -163,7 +162,6 @@ function LeftDock({ panel }: { panel: PanelId }) {
   if (panel === "text") return <TextPanel onClose={close} />;
   if (panel === "shape") return <ShapesPanel onClose={close} />;
   if (panel === "backgrounds") return <BackgroundsPanel onClose={close} />;
-  if (panel === "effects") return <EffectsPanel onClose={close} />;
   return <PlaceholderPanel panel={panel} onClose={close} />;
 }
 

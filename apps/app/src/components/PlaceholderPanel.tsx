@@ -1,12 +1,11 @@
 import type { PanelId } from "./IconRail";
 import { LABELS } from "./IconRail";
 
-const DESCRIPTIONS: Record<Exclude<PanelId, "media" | "templates">, string> = {
+const DESCRIPTIONS: Record<Exclude<PanelId, "media" | "templates" | "effects">, string> = {
   animations: "Presets, mouse recording and a curve graph editor.",
   text: "Preset title styles, animated captions and typography controls.",
   shape: "Rectangles, circles, lines and editable vector shapes.",
   backgrounds: "Solid, gradient, animated and media backdrops with scopes.",
-  effects: "Blur, color grading, glitch, vignette and GPU filters.",
   transitions: "Fade, wipe, slide and zoom transitions between clips.",
   lottie: "Import .json/.lottie animations as timeline elements.",
 };
@@ -15,7 +14,7 @@ export default function PlaceholderPanel({
   panel,
   onClose,
 }: {
-  panel: Exclude<PanelId, "media" | "templates">;
+  panel: Exclude<PanelId, "media" | "templates" | "effects">;
   onClose?: () => void;
 }) {
   return (

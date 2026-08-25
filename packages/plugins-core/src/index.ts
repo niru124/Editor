@@ -20,7 +20,6 @@ import {
 import { shapeSvgPlugin, SVG_SHAPES } from "./shapeSvg.js";
 import { textPlugin } from "./text.js";
 import { videoPlugin } from "./video.js";
-import { EFFECTS, EFFECT_PRESETS, effectInstancesFromPreset } from "./effects.js";
 
 export { textPlugin, type TextProps } from "./text.js";
 export {
@@ -61,12 +60,6 @@ export {
   type TextAnimSlot,
   type TextAnimOrder,
 } from "./textAnim.js";
-export {
-  EFFECTS,
-  EFFECT_PRESETS,
-  effectInstancesFromPreset,
-  type EffectPresetDef,
-} from "./effects.js";
 export { rectPlugin, type RectProps } from "./rect.js";
 export { circlePlugin, type CircleProps } from "./circle.js";
 export { imagePlugin, type ImageProps } from "./image.js";
@@ -115,9 +108,5 @@ export function registerCorePlugins(registry: Registry): void {
 
   for (const anim of allAnimations) {
     registry.registerAnimation(anim);
-  }
-
-  for (const fx of EFFECTS) {
-    registry.registerEffect(fx);
   }
 }

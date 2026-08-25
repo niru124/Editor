@@ -53,15 +53,6 @@ export const AnimationSchema = z.object({
 });
 export type Animation = z.infer<typeof AnimationSchema>;
 
-export const EffectInstanceSchema = z.object({
-  id: z.string(),
-  /** Registered effect id (e.g. "fx.grain"). */
-  type: z.string(),
-  enabled: z.boolean().default(true),
-  params: z.record(z.string(), z.unknown()).default({}),
-});
-export type EffectInstance = z.infer<typeof EffectInstanceSchema>;
-
 export const CurveKeySchema = z.object({
   t: z.number().min(0).max(1),
   v: z.number(),
@@ -119,8 +110,6 @@ export const ClipSchema = z.object({
   crop: CropSchema.default(DEFAULT_CROP),
   animations: z.array(AnimationSchema).default([]),
   keyframes: KeyframesMapSchema.default({}),
-  /** Post-process effect stack applied to this clip's rendered output. */
-  effects: z.array(EffectInstanceSchema).optional(),
 });
 export type Clip = z.infer<typeof ClipSchema>;
 export type ClipInput = z.input<typeof ClipSchema>;
