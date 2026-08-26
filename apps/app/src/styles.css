@@ -2976,3 +2976,8 @@ canvas#stage {
 .tr-snippet:hover {
   border-color: var(--accent);
 }
+
+.tr-card-wrap .bg-bookmark {
+  top: 10px;
+  right: 10px;
+}

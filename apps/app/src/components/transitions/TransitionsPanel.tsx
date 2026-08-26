@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { registry } from "../../lib/render";
 import { listEasings } from "@vedit/engine";
 import type { TransitionCategory, TransitionPlugin } from "@vedit/engine";
 import { useEditor } from "../../store";
-import { saveTransitionSnippet, listTransitionSnippets, removeTransitionSnippet, type TransitionSnippet } from "../../lib/userPlugins";
+import { saveTransitionSnippet, listTransitionSnippets, removeTransitionSnippet } from "../../lib/userPlugins";
 import { TRANSITION_SAMPLES } from "../../lib/transitionSamples";
 import TransitionPreview from "./TransitionPreview";
 
@@ -52,24 +52,6 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
   const codeRef = useRef<HTMLInputElement>(null);
-  const [snippets, setSnippets] = useState<TransitionSnippet[]>([]);
-
-  const snippetName = (s: TransitionSnippet, index: number): string => {
-    const m = /name:\s*["']([^"']+)["']/.exec(s.code);
-    return m?.[1] ?? `Snippet ${index + 1}`;
-  };
-
-  const refreshSnippets = (): void => {
-    setSnippets(listTransitionSnippets());
-  };
-  useEffect(() => {
-    refreshSnippets();
-  }, [rev]);
-
-  const deleteSnippet = (id: string): void => {
-    removeTransitionSnippet(id);
-    refreshSnippets();
-  };
   const clip = selectedClipId
     ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selectedClipId) ?? null
     : null;
@@ -83,6 +65,29 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
       duration: tr.defaultDurationFrames / 30,
       ...(tr.hasDirection && tr.directions?.length ? { direction: tr.directions[0] } : {}),
     });
+  };
+
+  /** Delete a user-authored transition from its owning snippet, with confirmation. */
+  const deleteUserTransition = (tr: TransitionPlugin): void => {
+    const bareId = tr.id.slice("user.".length);
+    const owning = listTransitionSnippets().find((s) =>
+      new RegExp(`id\\s*:\\s*["']${bareId}["']`).test(s.code)
+    );
+    if (!owning) {
+      window.alert(
+        `"${tr.label}" is registered by plugin code (vedit.plugins.js or the plugins editor) — remove it there instead.`
+      );
+      return;
+    }
+    if (
+      !window.confirm(
+        `Really delete the transition "${tr.label}"?\n\nIt disappears from the panel. Clips already using it keep their saved settings but will cut without it.`
+      )
+    ) {
+      return;
+    }
+    removeTransitionSnippet(owning.id);
+    useEditor.setState((s) => ({ rev: s.rev + 1 }));
   };
 
   const runCustomCode = (raw: string): void => {
@@ -198,20 +203,35 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
           <section className="anim-group" key={cat}>
             <header className="group-title">{CATEGORY_LABELS[cat]}</header>
             <div className="bg-grid tr-grid">
-              {list.map((tr) => (
-                <div key={tr.id} className="tr-card-wrap">
-                  <button
-                    className={`bg-card tr-card${clip ? "" : " disabled"}`}
-                    disabled={!clip}
-                    title={`${tr.label}${tr.description ? ` — ${tr.description}` : ""}`}
-                    onClick={() => apply(tr)}
-                  >
-                    <TransitionPreview id={tr.id} direction={tr.directions?.[0]} />
-                    <strong>{tr.label}</strong>
-                    {tr.hasDirection ? <em>directional</em> : null}
-                  </button>
-                </div>
-              ))}
+              {list.map((tr) => {
+                const isUser = tr.id.startsWith("user.");
+                return (
+                  <div key={tr.id} className="tr-card-wrap">
+                    <button
+                      className={`bg-card tr-card${clip ? "" : " disabled"}`}
+                      disabled={!clip}
+                      title={`${tr.label}${tr.description ? ` — ${tr.description}` : ""}`}
+                      onClick={() => apply(tr)}
+                    >
+                      <TransitionPreview id={tr.id} direction={tr.directions?.[0]} />
+                      <strong>{tr.label}</strong>
+                      {tr.hasDirection ? <em>directional</em> : null}
+                    </button>
+                    {isUser && (
+                      <button
+                        className="tstyle-del bg-bookmark"
+                        title={`Delete "${tr.label}"`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteUserTransition(tr);
+                        }}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
         ))}
@@ -269,23 +289,6 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
               ))}
             </select>
           </label>
-          {snippets.length > 0 && (
-            <div className="tr-snippets">
-              <header className="group-title">Saved snippets</header>
-              {snippets.map((s, i) => (
-                <div key={s.id} className="tr-snippet" title="Saved transition snippet — re-runs at boot">
-                  <span>{snippetName(s, i)}</span>
-                  <button
-                    className="tstyle-del tr-snippet-del"
-                    title="Delete snippet (removes its transitions)"
-                    onClick={() => deleteSnippet(s.id)}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
           {codeError && <p className="plugins-error">{codeError}</p>}
           <p className="anim-hint">
             apply(t) receives the outgoing frame (t.left), incoming frame (t.right), eased
