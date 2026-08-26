@@ -34,19 +34,21 @@ function scratchCtx(key: string, w: number, h: number): CanvasRenderingContext2D
     cv = document.createElement("canvas");
     pool.set(pooledKey, cv);
   }
+  // SIZE BEFORE getContext: resizing after context acquisition leaves some
+  // canvas implementations with a stale/zero backing store (observed as
+  // completely blank fire/pixelate output).
+  if ((cv as { width: number }).width !== w || (cv as { height: number }).height !== h) {
+    (cv as { width: number }).width = w;
+    (cv as { height: number }).height = h;
+  }
   // Burn/pixelate passes read pixels back every frame — this MUST be a
   // getContext option (a canvas property is ignored by Chrome).
   const ctx = cv.getContext("2d", { willReadFrequently: true })!;
-  if (cv.width !== w || cv.height !== h) {
-    cv.width = w;
-    cv.height = h;
-  } else {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = "source-over";
-    ctx.filter = "none";
-    ctx.clearRect(0, 0, w, h);
-  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.filter = "none";
+  ctx.clearRect(0, 0, w, h);
   return ctx;
 }
 
