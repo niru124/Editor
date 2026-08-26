@@ -2981,3 +2981,7 @@ canvas#stage {
   top: 10px;
   right: 10px;
 }
+
+.tr-card-wrap:hover .tstyle-del {
+  opacity: 1;
+}
