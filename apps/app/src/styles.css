@@ -2836,6 +2836,7 @@ canvas#stage {
 }
 
 .tr-card-wrap {
+  position: relative;
   display: flex;
 }
 
