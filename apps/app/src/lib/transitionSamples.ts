@@ -221,4 +221,77 @@ vedit.registerTransition({
   },
 });`,
   },
+  {
+    id: "rising-fire",
+    name: "Rising fire (pixel pass)",
+    code: `// Advanced: real rising flames via a low-res pixel pass.
+// 1) draw both scenes into small scratch canvases, 2) per pixel compute a
+// flickering flame front with turbulence, 3) map heat through a fire color
+// ramp, 4) upscale smoothly + additive bloom. Deterministic in progress.
+vedit.registerTransition({
+  id: "my-rising-fire",
+  name: "My Rising Fire",
+  category: "custom",
+  durationFrames: 36,
+  apply(t) {
+    const S = 4;                                   // pixelation scale
+    const w = Math.ceil(t.width / S), h = Math.ceil(t.height / S);
+    const grab = (src) => {
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      x.drawImage(src, 0, 0, w, h);
+      return x.getImageData(0, 0, w, h).data;
+    };
+    const L = grab(t.left), R = grab(t.right);
+    const out = document.createElement("canvas");
+    out.width = w; out.height = h;
+    const oc = out.getContext("2d");
+    const img = oc.createImageData(w, h);
+    const d = img.data;
+    const noise = (x, y) => {                     // cheap deterministic hash noise
+      const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+      return s - Math.floor(s);
+    };
+    const flameH = h * 0.55;                      // flame band height (low-res px)
+    const front = h + flameH - (h + flameH * 2) * t.progress;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const dist = y - (front - flameH);        // 0 at tip → flameH at base
+        let r, g, b;
+        if (dist >= flameH) { r = R[i]; g = R[i+1]; b = R[i+2]; }         // revealed
+        else if (dist < 0) { r = L[i]; g = L[i+1]; b = L[i+2]; }          // untouched
+        else {
+          const turb = noise(x * 2.3 - t.progress * 13, y * 2.6 - t.progress * 41);
+          const lick = 0.45 + 0.55 * noise(x * 1.35 + t.progress * 19, 7);
+          const dn = Math.min(1, (dist / (flameH * lick)) * (0.62 + 0.76 * turb) - (turb - 0.5) * 0.4);
+          const heat = Math.pow(Math.min(1, Math.max(0, dn)), 1.15);      // hot at base
+          // fire ramp: smoke → red → orange → yellow → white
+          const stops = [[0,30,6,4,0],[0.18,120,26,8,0.45],[0.42,228,88,14,0.85],[0.68,255,158,28,0.95],[0.88,255,226,118,1],[1,255,255,226,1]];
+          let k = 1; while (k > 0 && heat < stops[k][0]) k--;
+          const a0 = stops[k], a1 = stops[Math.min(stops.length - 1, k + 1)];
+          const f = (heat - a0[0]) / Math.max(1e-6, a1[0] - a0[0]);
+          const fa = a0[4] + (a1[4] - a0[4]) * f;
+          const dim = 1 - 0.35 * dn;
+          r = L[i] * dim * (1 - fa) + (a0[1] + (a1[1] - a0[1]) * f) * fa;
+          g = L[i+1] * dim * (1 - fa) + (a0[2] + (a1[2] - a0[2]) * f) * fa;
+          b = L[i+2] * dim * (1 - fa) + (a0[3] + (a1[3] - a0[3]) * f) * fa;
+        }
+        d[i] = r; d[i+1] = g; d[i+2] = b; d[i+3] = 255;
+      }
+    }
+    oc.putImageData(img, 0, 0);
+    t.ctx.imageSmoothingEnabled = true;
+    t.ctx.drawImage(out, 0, 0, t.width, t.height);
+    // Additive bloom makes the fire glow.
+    t.ctx.save();
+    t.ctx.filter = "blur(6px)";
+    t.ctx.globalCompositeOperation = "lighter";
+    t.ctx.globalAlpha = 0.38;
+    t.ctx.drawImage(out, 0, 0, t.width, t.height);
+    t.ctx.restore();
+  },
+});`,
+  },
 ];
