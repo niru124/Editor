@@ -3,7 +3,7 @@ import { registry } from "../../lib/render";
 import { listEasings } from "@vedit/engine";
 import type { TransitionCategory, TransitionPlugin } from "@vedit/engine";
 import { useEditor } from "../../store";
-import { saveTransitionSnippet } from "../../lib/userPlugins";
+import { saveTransitionSnippet, listTransitionSnippets, removeTransitionSnippet, type TransitionSnippet } from "../../lib/userPlugins";
 import { TRANSITION_SAMPLES } from "../../lib/transitionSamples";
 import TransitionPreview from "./TransitionPreview";
 
@@ -52,6 +52,24 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
   const codeRef = useRef<HTMLInputElement>(null);
+  const [snippets, setSnippets] = useState<TransitionSnippet[]>([]);
+
+  const snippetName = (s: TransitionSnippet, index: number): string => {
+    const m = /name:\s*["']([^"']+)["']/.exec(s.code);
+    return m?.[1] ?? `Snippet ${index + 1}`;
+  };
+
+  const refreshSnippets = (): void => {
+    setSnippets(listTransitionSnippets());
+  };
+  useEffect(() => {
+    refreshSnippets();
+  }, [rev]);
+
+  const deleteSnippet = (id: string): void => {
+    removeTransitionSnippet(id);
+    refreshSnippets();
+  };
   const clip = selectedClipId
     ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === selectedClipId) ?? null
     : null;
@@ -251,6 +269,23 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
               ))}
             </select>
           </label>
+          {snippets.length > 0 && (
+            <div className="tr-snippets">
+              <header className="group-title">Saved snippets</header>
+              {snippets.map((s, i) => (
+                <div key={s.id} className="tr-snippet" title="Saved transition snippet — re-runs at boot">
+                  <span>{snippetName(s, i)}</span>
+                  <button
+                    className="tstyle-del tr-snippet-del"
+                    title="Delete snippet (removes its transitions)"
+                    onClick={() => deleteSnippet(s.id)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {codeError && <p className="plugins-error">{codeError}</p>}
           <p className="anim-hint">
             apply(t) receives the outgoing frame (t.left), incoming frame (t.right), eased

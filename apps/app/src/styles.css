@@ -2944,3 +2944,35 @@ canvas#stage {
   color: #89b4fa;
   font-weight: 600;
 }
+
+.tr-snippets {
+  margin-top: 6px;
+}
+
+.tr-snippet {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--crust);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tr-snippet .tstyle-del {
+  position: static;
+  opacity: 0;
+}
+
+.tr-snippet:hover .tstyle-del {
+  opacity: 1;
+}
+
+.tr-snippet:hover {
+  border-color: var(--accent);
+}
