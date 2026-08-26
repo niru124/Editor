@@ -62,8 +62,10 @@ seconds).
 ## Custom transitions (code)
 
 Anyone can add transitions with JavaScript — same trust model as custom
-backgrounds. In the Transitions panel's **Custom (code)** section paste or
-upload a `.js` snippet calling:
+backgrounds. In the Transitions panel's **Custom (code)** section, pick a
+**Samples** example (glow wipe, feathered iris, soft blinds, zoom stack,
+RGB pulse split, dip-with-flash), tweak it, and **Run & save** — or upload a
+`.js` file. The API:
 
 ```js
 vedit.registerTransition({
@@ -79,6 +81,7 @@ vedit.registerTransition({
     // t.ctx — cleared stage canvas to paint the composite onto
     // t.left / t.right — outgoing / incoming full-frame scenes
     // t.progress — eased 0→1 · t.width / t.height · t.direction
+    // t.params — per-clip overrides (transitionIn.params)
     t.ctx.drawImage(t.right, 0, 0);
     t.ctx.globalAlpha = 1 - t.progress;
     t.ctx.drawImage(t.left, 0, 0);

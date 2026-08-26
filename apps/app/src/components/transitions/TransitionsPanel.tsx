@@ -4,6 +4,7 @@ import { listEasings } from "@vedit/engine";
 import type { TransitionCategory, TransitionPlugin } from "@vedit/engine";
 import { useEditor } from "../../store";
 import { saveTransitionSnippet } from "../../lib/userPlugins";
+import { TRANSITION_SAMPLES } from "../../lib/transitionSamples";
 import TransitionPreview from "./TransitionPreview";
 
 /**
@@ -217,28 +218,7 @@ export default function TransitionsPanel({ onClose }: { onClose?: () => void }) 
             className="shape-paste plugins-code-inline"
             rows={9}
             spellCheck={false}
-            placeholder={`…or paste vedit.registerTransition({ id, name, apply }) code
-
-vedit.registerTransition({
-  id: "my-glow-slide",
-  name: "Glow Slide",
-  durationFrames: 24,
-  hasDirection: true,
-  directions: ["from-left", "from-right"],
-  apply(t) {
-    const x = Math.round((1 - t.progress) * t.width * (t.direction === "from-right" ? -1 : 1));
-    t.ctx.drawImage(t.right, x, 0);
-    t.ctx.globalAlpha = t.progress;
-    t.ctx.drawImage(t.left, x + (t.direction === "from-right" ? -t.width : t.width), 0);
-    t.ctx.globalAlpha = 0.35 * Math.sin(t.progress * Math.PI);
-    const g = t.ctx.createLinearGradient(x, 0, x + 120, 0);
-    g.addColorStop(0, "#89b4fa");
-    g.addColorStop(1, "rgba(137,180,250,0)");
-    t.ctx.fillStyle = g;
-    t.ctx.fillRect(Math.min(x, x + 120), 0, 120, t.height);
-    t.ctx.globalAlpha = 1;
-  },
-});`}
+            placeholder="…or paste vedit.registerTransition({ id, name, apply }) code — pick a Samples example below to start"
             value={code}
             onChange={(e) => setCode(e.target.value)}
           />
@@ -250,6 +230,27 @@ vedit.registerTransition({
           >
             Run &amp; save
           </button>
+          <label className="field">
+            <span>Samples</span>
+            <select
+              value=""
+              onChange={(e) => {
+                const sample = TRANSITION_SAMPLES.find((s) => s.id === e.target.value);
+                if (sample) {
+                  setCode(sample.code);
+                  setCodeError(null);
+                }
+                e.target.value = "";
+              }}
+            >
+              <option value="">Load an example…</option>
+              {TRANSITION_SAMPLES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
           {codeError && <p className="plugins-error">{codeError}</p>}
           <p className="anim-hint">
             apply(t) receives the outgoing frame (t.left), incoming frame (t.right), eased
