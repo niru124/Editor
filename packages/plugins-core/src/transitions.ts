@@ -53,8 +53,16 @@ function scratchCtx(key: string, w: number, h: number): CanvasRenderingContext2D
 }
 
 function scratchEl(key: string, w: number, h: number): HTMLCanvasElement {
-  scratchCtx(key, w, h);
-  return pool.get(`${key}@${w}x${h}`)!;
+  // Fetch ONLY — re-acquiring the context via scratchCtx would run its
+  // clear/reset and wipe the content that was just drawn into the scratch
+  // (this exact bug made fire/pixelate render empty frames).
+  const pooledKey = `${key}@${w}x${h}`;
+  let cv = pool.get(pooledKey);
+  if (!cv) {
+    scratchCtx(key, w, h);
+    cv = pool.get(pooledKey)!;
+  }
+  return cv;
 }
 
 type ApplyArgs = Parameters<TransitionPlugin["apply"]>[0];
@@ -1034,6 +1042,7 @@ function burnApply(tctx: TransitionContext, params: BurnParams): void {
   const d = oImg.data;
   const ld = lData.data;
   const rd = rData.data;
+  let rightCount = 0;
   for (let y = 0; y < sh; y++) {
     for (let x = 0; x < sw; x++) {
       const i = (y * sw + x) * 4;
@@ -1049,6 +1058,7 @@ function burnApply(tctx: TransitionContext, params: BurnParams): void {
       let g: number;
       let b: number;
       if (v <= 0) {
+        rightCount++;
         r = rd[i]!;
         g = rd[i + 1]!;
         b = rd[i + 2]!;
