@@ -988,7 +988,7 @@ function getBurnNoise(size: number): ImageData {
 }
 
 interface BurnParams {
-  /** Edge band width as a fraction of the noise range. */
+  /** Flame length multiplier (fraction of frame height added). */
   edge: number;
   /** Ember glow strength 0–1.5. */
   heat: number;
@@ -996,10 +996,33 @@ interface BurnParams {
   scorch: number;
 }
 
+/** Fire color ramp: transparent smoke → deep red → orange → yellow → white core. */
+function fireRamp(h: number): [number, number, number, number] {
+  const stops: [number, number, number, number, number][] = [
+    [0.0, 30, 6, 4, 0],
+    [0.18, 120, 26, 8, 0.45],
+    [0.42, 228, 88, 14, 0.85],
+    [0.68, 255, 158, 28, 0.95],
+    [0.88, 255, 226, 118, 1],
+    [1.0, 255, 255, 226, 1],
+  ];
+  const k = Math.min(1, Math.max(0, h));
+  for (let i = 1; i < stops.length; i++) {
+    if (k <= stops[i]![0]) {
+      const [t0, r0, g0, b0, a0] = stops[i - 1]!;
+      const [t1, r1, g1, b1, a1] = stops[i]!;
+      const f = (k - t0) / (t1 - t0);
+      return [r0 + (r1 - r0) * f, g0 + (g1 - g0) * f, b0 + (b1 - b0) * f, a0 + (a1 - a0) * f];
+    }
+  }
+  return [255, 255, 226, 1];
+}
+
 /**
- * Fire burn-through: a noise threshold sweeps the frame; the frontier glows
- * with a yellow→orange→red ember ramp (computed on a downscaled pass and
- * upscaled soft, film-burn style).
+ * Rising-fire transition: a flame front sweeps from the bottom up, with
+ * per-column flame licks shaped by scrolling turbulence. Below the front the
+ * incoming clip is revealed; the outgoing clip burns inside the flames with
+ * a white-hot → yellow → orange → red ramp (deterministic in progress).
  */
 function burnApply(tctx: TransitionContext, params: BurnParams): void {
   const { ctx, left, right, width: w, height: h, progress } = tctx;
@@ -1038,54 +1061,95 @@ function burnApply(tctx: TransitionContext, params: BurnParams): void {
   const oImg = out.createImageData(sw, sh);
   const noise = getBurnNoise(128);
   const N = noise.width;
-  const edge = Math.max(0.02, params.edge);
+  const flameH = sh * (0.3 + params.edge * 2.4);
+  const heatK = 0.75 + params.heat * 0.5;
   const d = oImg.data;
   const ld = lData.data;
   const rd = rData.data;
-  let rightCount = 0;
+  const sample = (x: number, y: number): number =>
+    noise.data[(((Math.round(y) % N) + N) % N) * N + (((Math.round(x) % N) + N) % N)]! / 255;
   for (let y = 0; y < sh; y++) {
     for (let x = 0; x < sw; x++) {
       const i = (y * sw + x) * 4;
-      const n =
-        (noise.data[((y % N) * N + (x % N)) * 4]! / 255) * 0.75 +
-        // vertical drift makes flames climb upward
-        (noise.data[(((y + Math.floor(p * 40)) % N) * N + ((x + 13) % N)) * 4]! / 255) * 0.25;
-      // Full-range threshold sweep: fully left at p=0, fully right at p=1,
-      // with a narrow glowing frontier rather than a long muddy mix.
-      const t = p * 1.3 - 0.15;
-      const v = n - t;
       let r: number;
       let g: number;
       let b: number;
-      if (v <= 0) {
-        rightCount++;
+      let a = 255;
+      // Wavy front line: the fire line itself flickers per column.
+      const fy = sh + flameH - (sh + flameH * 2) * p + (sample(x * 0.8, p * 9) - 0.5) * sh * 0.08;
+      const dist = y - (fy - flameH); // 0 at flame tip, flameH at the front
+      if (dist >= flameH) {
+        // Below the front: revealed incoming clip.
         r = rd[i]!;
         g = rd[i + 1]!;
         b = rd[i + 2]!;
+      } else if (dist < 0) {
+        // Above the flames: untouched outgoing clip.
+        r = ld[i]!;
+        g = ld[i + 1]!;
+        b = ld[i + 2]!;
       } else {
-        const dim = 1 - params.scorch * Math.min(1, p);
-        r = ld[i]! * dim;
-        g = ld[i + 1]! * dim;
-        b = ld[i + 2]! * dim;
-        // Ember fringe right at the frontier.
-        if (v < edge) {
-          const k = 1 - v / edge; // 1 at the line → 0 at the tail
-          const heat = params.heat * k;
-          r = Math.min(255, r + heat * (200 + 55 * k));
-          g = Math.min(255, g + heat * (90 + 110 * k * k));
-          b = Math.min(255, b + heat * 20 * k);
+        // Two-octave turbulence + per-column lick heights → separated
+        // flame tongues with wispy tips, scrolling upward with progress.
+        const fine = sample(x * 2.3 - p * 13, y * 2.6 - p * 41);
+        const coarse = sample(x * 0.9 + 41, y * 1.1 - p * 23);
+        const turb = fine * 0.6 + coarse * 0.4;
+        const lick = 0.45 + 0.55 * sample(x * 1.35 + p * 19, 7);
+        let dn = (dist / (flameH * lick)) * (0.62 + 0.76 * turb) - (turb - 0.5) * 0.4;
+        if (dn >= 1) {
+          // Burned through — revealed incoming with a hot scorch edge.
+          const edgeGlow = Math.max(0, 1 - (dn - 1) * 5) * params.heat;
+          r = rd[i]! + edgeGlow * 170;
+          g = rd[i + 1]! + edgeGlow * 74;
+          b = rd[i + 2]! + edgeGlow * 12;
+        } else {
+          // Heat peaks at the front line (white-hot) and cools to dark red
+          // smoke at the flame tips — this orientation is what makes the
+          // fire read as RISING instead of dripping.
+          const heat = Math.pow(Math.min(1, Math.max(0, dn)), 1.15) * heatK;
+          const [fr, fg, fb, fa] = fireRamp(heat);
+          const dim = 1 - params.scorch * 0.5 * dn;
+          r = ld[i]! * dim * (1 - fa) + fr * fa;
+          g = ld[i + 1]! * dim * (1 - fa) + fg * fa;
+          b = ld[i + 2]! * dim * (1 - fa) + fb * fa;
         }
       }
-      d[i] = r;
-      d[i + 1] = g;
-      d[i + 2] = b;
-      d[i + 3] = 255;
+      d[i] = Math.min(255, Math.max(0, r));
+      d[i + 1] = Math.min(255, Math.max(0, g));
+      d[i + 2] = Math.min(255, Math.max(0, b));
+      d[i + 3] = a;
     }
   }
   out.putImageData(oImg, 0, 0);
+  const fireLayer = scratchEl("tr-fire-o", sw, sh);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(scratchEl("tr-fire-o", sw, sh), 0, 0, w, h);
+  ctx.drawImage(fireLayer, 0, 0, w, h);
+  ctx.restore();
+  // Additive bloom — the blurred fire over itself reads as real light emission.
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.filter = `blur(${Math.max(5, Math.round(w / 64))}px)`;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.38 * Math.min(1.2, params.heat);
+  ctx.drawImage(fireLayer, 0, 0, w, h);
+  ctx.restore();
+  // Rising embers: deterministic sparks that lift off the front and fade.
+  const sparks = 34;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (let k = 0; k < sparks; k++) {
+    const sx = (hash2(k * 3.7, 11) * 1.1 - 0.05) * w;
+    const rise = (p * (0.9 + hash2(k, 5) * 0.8) + hash2(k, 23) * 0.4) % 1;
+    const sy = h * (1.05 - rise * 1.25);
+    const fade = Math.sin(Math.min(1, rise) * Math.PI);
+    const size = 1.5 + hash2(k, 41) * 3;
+    ctx.globalAlpha = fade * 0.85 * params.heat;
+    ctx.fillStyle = hash2(k, 61) > 0.5 ? "#ffd873" : "#ff9a3c";
+    ctx.beginPath();
+    ctx.arc(sx, sy, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
