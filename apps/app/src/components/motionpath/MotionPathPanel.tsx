@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { listCustomMotionPaths, type CustomMotionPath } from "@vedit/plugins-core";
 import { useEditor } from "../../store";
 import {
@@ -8,6 +8,7 @@ import {
 } from "../../lib/userPlugins";
 import { sanitizePathKeys } from "../../lib/motionPath";
 import { MOTION_PATH_SAMPLES } from "../../lib/motionPathSamples";
+import MotionPathPreview from "./MotionPathPreview";
 import MotionPathSection from "./MotionPathSection";
 
 /**
@@ -121,28 +122,15 @@ export default function MotionPathPanel({ onClose }: { onClose?: () => void }) {
           {userPaths.length > 0 && (
             <section className="anim-group">
               <header className="group-title">Saved paths</header>
-              <div className="mp-presets">
+              <div className="bg-grid tr-grid">
                 {userPaths.map((p) => (
-                  <div key={p.id} className="tr-card-wrap mp-save-wrap">
-                    <button
-                      className="mp-preset"
-                      disabled={!clip || clip.plugin === "audio.basic"}
-                      title={p.desc ? `${p.name} — ${p.desc}` : `${p.name} (your code — saved across projects)`}
-                      onClick={() => applyUserPath(p)}
-                    >
-                      {p.name}
-                    </button>
-                    <button
-                      className="tstyle-del bg-bookmark"
-                      title={`Delete "${p.name}" (removes its saved code)`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteUserPath(p.id, p.name);
-                      }}
-                    >
-                      ×
-                    </button>
-                  </div>
+                  <SavedPathCard
+                    key={p.id}
+                    def={p}
+                    disabled={!clip || clip.plugin === "audio.basic"}
+                    onApply={() => applyUserPath(p)}
+                    onDelete={() => deleteUserPath(p.id, p.name)}
+                  />
                 ))}
               </div>
               {applyError && <p className="plugins-error">{applyError}</p>}
@@ -212,5 +200,61 @@ export default function MotionPathPanel({ onClose }: { onClose?: () => void }) {
         </div>
       </div>
     </aside>
+  );
+}
+
+/** Saved-path card with a live looping preview, like an animation card. */
+function SavedPathCard({
+  def,
+  disabled,
+  onApply,
+  onDelete,
+}: {
+  def: CustomMotionPath;
+  disabled: boolean;
+  onApply: () => void;
+  onDelete: () => void;
+}) {
+  const project = useEditor((s) => s.project);
+  const stageW = project?.meta.width ?? 1280;
+  const stageH = project?.meta.height ?? 720;
+  const keys = useMemo(() => {
+    try {
+      return def
+        .build(stageW / 2, stageH / 2, 2, stageW, stageH)
+        .map((k) => ({ t: k.t, x: k.x, y: k.y, easing: k.easing ?? "linear" }));
+    } catch {
+      return [];
+    }
+  }, [def, stageW, stageH]);
+
+  return (
+    <div className="tr-card-wrap">
+      <button
+        className={`bg-card tr-card${disabled ? " disabled" : ""}`}
+        disabled={disabled}
+        title={def.desc ? `${def.name} — ${def.desc}` : `${def.name} (your code — saved across projects)`}
+        onClick={onApply}
+      >
+        <MotionPathPreview
+          className="tr-preview"
+          keys={keys}
+          stageW={stageW}
+          stageH={stageH}
+          duration={2}
+        />
+        <strong>{def.name}</strong>
+      </button>
+      <button
+        className="tstyle-del bg-bookmark"
+        title={`Delete "${def.name}" (removes its saved code)`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete();
+        }}
+      >
+        ×
+      </button>
+    </div>
   );
 }

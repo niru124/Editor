@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Clip } from "@vedit/schema";
 import { useEditor } from "../../store";
 import { renderer } from "../../lib/render";
@@ -7,7 +7,12 @@ import {
   PATH_PRESETS,
   easingLabel,
   getPathKeys,
+  type PathKey,
 } from "../../lib/motionPath";
+import MotionPathPreview from "./MotionPathPreview";
+
+/** Fixed loop length for preset card previews (built around the stage center). */
+const PREVIEW_DUR = 2;
 
 function localTimeOf(clip: Clip): number {
   const t = useEditor.getState().time - clip.start;
@@ -22,10 +27,26 @@ export default function MotionPathSection({ clip }: { clip: Clip }) {
   const showPath = useEditor((s) => s.showMotionPath);
   const pathTool = useEditor((s) => s.pathTool);
   const selKey = useEditor((s) => s.selectedPathKey);
+  const project = useEditor((s) => s.project);
 
   const keys = getPathKeys(clip);
   const local = Math.max(0, Math.min(time - clip.start, clip.duration));
   const inRange = time >= clip.start && time <= clip.start + clip.duration;
+  const stageW = project?.meta.width ?? 1280;
+  const stageH = project?.meta.height ?? 720;
+
+  /** Card looping previews, built around the stage center. */
+  const previewKeys = useMemo(() => {
+    const map = new Map<string, PathKey[]>();
+    for (const p of PATH_PRESETS) {
+      try {
+        map.set(p.id, p.build(stageW / 2, stageH / 2, PREVIEW_DUR, stageW, stageH));
+      } catch {
+        /* broken preset — card shows an empty preview */
+      }
+    }
+    return map;
+  }, [stageW, stageH]);
 
   function addAtPlayhead(): void {
     const lt = localTimeOf(clip);
@@ -75,13 +96,38 @@ export default function MotionPathSection({ clip }: { clip: Clip }) {
         </p>
       )}
 
-      <div className="mp-presets">
+      <div className="bg-grid tr-grid">
         {PATH_PRESETS.map((p) => (
-          <button key={p.id} className="mp-preset" title={p.desc} onClick={() => applyPreset(p.id)}>
-            {p.label}
-          </button>
+          <div key={p.id} className="tr-card-wrap">
+            <button
+              className="bg-card tr-card"
+              title={`${p.desc ?? p.label} — click to apply to the selected clip`}
+              onClick={() => applyPreset(p.id)}
+            >
+              <MotionPathPreview
+                className="tr-preview"
+                keys={previewKeys.get(p.id) ?? []}
+                stageW={stageW}
+                stageH={stageH}
+                duration={PREVIEW_DUR}
+              />
+              <strong>{p.label}</strong>
+            </button>
+          </div>
         ))}
       </div>
+
+      {keys.length > 0 && (
+        <div className="mp-clip-preview">
+          <span className="mp-clip-preview-label">This clip — live</span>
+          <MotionPathPreview
+            keys={keys}
+            stageW={stageW}
+            stageH={stageH}
+            duration={Math.max(0.2, clip.duration)}
+          />
+        </div>
+      )}
 
       <div className="mp-actions">
         <button

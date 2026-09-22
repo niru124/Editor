@@ -3062,20 +3062,6 @@ canvas#stage {
   accent-color: var(--accent);
 }
 
-.mp-presets {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-
-.mp-preset {
-  padding: 6px 4px;
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .mp-actions {
   display: flex;
   gap: 6px;
@@ -3245,7 +3231,24 @@ canvas#stage {
   text-overflow: ellipsis;
 }
 
-.mp-save-wrap .mp-preset {
-  flex: 1;
-  min-width: 0;
+.mp-clip-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mp-clip-preview-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.mp-clip-preview .mp-preview {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--crust);
+  display: block;
 }
