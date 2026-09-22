@@ -10,7 +10,6 @@ import {
   exportProjectToVideo,
   listSupportedFormats,
   resolveResolution,
-  supportedMime,
   type ExportProgress,
 } from "../lib/exportVideo";
 
@@ -138,7 +137,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             <span>·</span>
             <span>{totalFrames} frames</span>
             <span>·</span>
-            <span>≈{estSeconds.toFixed(1)}s export</span>
+            <span>≈{estSeconds.toFixed(1)}s video</span>
           </div>
 
           {progress && (
@@ -150,8 +149,8 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
           {error && <p className="plugins-error">{error}</p>}
           <p className="dock-hint">
             Exports the full timeline as a silent video (audio tracks are not mixed in yet).
-            Keep the tab visible while exporting — recording runs in realtime.
-            {!supportedMime("video/mp4;codecs=avc1") && " MP4 needs Chrome 126+; WebM works everywhere."}
+            Frames are timestamped exactly, so the output plays at true speed.
+            Keep the tab visible until the download starts.
           </p>
         </div>
         <footer className="builder-foot">

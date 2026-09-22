@@ -1,4 +1,6 @@
 import type { Project } from "@vedit/schema";
+import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target } from "mp4-muxer";
+import { Muxer as WebmMuxer, ArrayBufferTarget as WebmTarget } from "webm-muxer";
 import { renderer } from "./render";
 import { useEditor } from "../store";
 
@@ -7,7 +9,7 @@ export interface VideoFormatOption {
   id: string;
   label: string;
   extension: string;
-  /** Ordered by preference — first supported MIME wins. */
+  /** Ordered by preference — first supported MIME wins (legacy recorder path). */
   mimeCandidates: string[];
   description: string;
 }
@@ -42,6 +44,7 @@ export const VIDEO_FORMATS: VideoFormatOption[] = [
 
 export interface ResolvedFormat {
   option: VideoFormatOption;
+  /** May be "" when only the offline WebCodecs encoder covers this format. */
   mimeType: string;
   extension: string;
 }
@@ -56,20 +59,35 @@ export function supportedMime(mime: string): boolean {
   }
 }
 
+/**
+ * Offline frame-accurate encoder available? When present we bypass
+ * MediaRecorder entirely: every frame gets an explicit timestamp, so output
+ * speed is exact no matter how long seeks/renders take.
+ */
+export function webcodecsAvailable(): boolean {
+  return typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined";
+}
+
+export function isFormatAvailable(id: string): boolean {
+  const option = VIDEO_FORMATS.find((f) => f.id === id);
+  if (!option) return false;
+  if (option.mimeCandidates.some((m) => supportedMime(m))) return true;
+  return webcodecsAvailable();
+}
+
 export function resolveFormat(id: string): ResolvedFormat | null {
   const option = VIDEO_FORMATS.find((f) => f.id === id) ?? VIDEO_FORMATS[0]!;
+  if (!isFormatAvailable(option.id)) return null;
   const mimeType = option.mimeCandidates.find((m) => supportedMime(m)) ?? "";
-  if (!mimeType) return null;
   return { option, mimeType, extension: option.extension };
 }
 
 export function listSupportedFormats(): ResolvedFormat[] {
-  const out: ResolvedFormat[] = [];
-  for (const option of VIDEO_FORMATS) {
-    const mimeType = option.mimeCandidates.find((m) => supportedMime(m));
-    if (mimeType) out.push({ option, mimeType, extension: option.extension });
-  }
-  return out;
+  return VIDEO_FORMATS.filter((f) => isFormatAvailable(f.id)).map((f) => ({
+    option: f,
+    mimeType: f.mimeCandidates.find((m) => supportedMime(m)) ?? "",
+    extension: f.extension,
+  }));
 }
 
 export interface ResolutionPreset {
@@ -184,6 +202,209 @@ async function seekVideosTo(project: Project, t: number): Promise<void> {
   if (jobs.length > 0) await Promise.all(jobs);
 }
 
+interface EncoderSpec {
+  container: "mp4" | "webm";
+  /** WebCodecs codec string. */
+  codec: string;
+  /** WebM container codec id (mp4-muxer derives it from "avc"). */
+  webmCodec?: string;
+  mime: string;
+  label: string;
+}
+
+function encoderSpecFor(formatId: string): EncoderSpec {
+  switch (formatId) {
+    case "mp4-h264":
+      return { container: "mp4", codec: "avc1.42001f", mime: "video/mp4", label: "MP4 (H.264)" };
+    case "webm-vp8":
+      return { container: "webm", codec: "vp8", webmCodec: "V_VP8", mime: "video/webm", label: "WebM (VP8)" };
+    default:
+      return { container: "webm", codec: "vp09.00.10.08", webmCodec: "V_VP9", mime: "video/webm", label: "WebM (VP9)" };
+  }
+}
+
+interface FrameBuffers {
+  project: Project;
+  duration: number;
+  totalFrames: number;
+  fps: number;
+  outW: number;
+  outH: number;
+  renderCanvas: HTMLCanvasElement;
+  renderCtx: CanvasRenderingContext2D;
+  exportCanvas: HTMLCanvasElement;
+  exportCtx: CanvasRenderingContext2D;
+}
+
+/** Render timeline frame `i` (center-sampled) onto the export canvas. */
+async function drawExportFrame(buf: FrameBuffers, i: number): Promise<void> {
+  const t = Math.min((i + 0.5) / buf.fps, Math.max(0, buf.duration - 0.001));
+  await seekVideosTo(buf.project, t);
+  renderer.renderFrame(buf.renderCtx, buf.project, t, { playing: false });
+  buf.exportCtx.drawImage(buf.renderCanvas, 0, 0, buf.outW, buf.outH);
+}
+
+/**
+ * Offline path: every frame gets an explicit timestamp, so output speed is
+ * exact no matter how long seeks/renders take — and encoding usually runs
+ * faster than realtime.
+ */
+async function encodeOffline(
+  buf: FrameBuffers,
+  spec: EncoderSpec,
+  bitrate: number,
+  onProgress?: (p: ExportProgress) => void,
+  signal?: AbortSignal
+): Promise<Blob> {
+  let supported = false;
+  try {
+    supported = (
+      await VideoEncoder.isConfigSupported({
+        codec: spec.codec,
+        width: buf.outW,
+        height: buf.outH,
+        bitrate,
+        framerate: buf.fps,
+      })
+    ).supported ?? false;
+  } catch {
+    supported = false;
+  }
+  if (!supported) {
+    throw new Error(
+      `${spec.label} encoding is not supported in this browser. Try WebM (VP8) — the most widely supported — or Chrome/Edge.`
+    );
+  }
+
+  const target = spec.container === "mp4" ? new Mp4Target() : new WebmTarget();
+  const muxer =
+    spec.container === "mp4"
+      ? new Mp4Muxer({
+          target: target as Mp4Target,
+          video: { codec: "avc", width: buf.outW, height: buf.outH },
+          fastStart: "in-memory",
+          firstTimestampBehavior: "offset",
+        })
+      : new WebmMuxer({
+          target: target as WebmTarget,
+          video: { codec: spec.webmCodec!, width: buf.outW, height: buf.outH, frameRate: buf.fps },
+          firstTimestampBehavior: "offset",
+        });
+
+  let encodeError: Error | null = null;
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => {
+      try {
+        muxer.addVideoChunk(chunk, meta);
+      } catch (e) {
+        encodeError = e instanceof Error ? e : new Error(String(e));
+      }
+    },
+    error: (e) => {
+      encodeError = e instanceof Error ? e : new Error(String(e));
+    },
+  });
+  encoder.configure({
+    codec: spec.codec,
+    width: buf.outW,
+    height: buf.outH,
+    bitrate,
+    framerate: buf.fps,
+    latencyMode: "quality",
+  });
+
+  const frameDurUs = Math.round(1e6 / buf.fps);
+  const keyFrameEvery = Math.max(1, Math.round(buf.fps * 5));
+  const startedAt = performance.now();
+  try {
+    for (let i = 0; i < buf.totalFrames; i++) {
+      if (signal?.aborted) throw new Error("Export cancelled.");
+      if (encodeError) throw encodeError;
+      await drawExportFrame(buf, i);
+      const frame = new VideoFrame(buf.exportCanvas, {
+        timestamp: i * frameDurUs,
+        duration: frameDurUs,
+      });
+      encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
+      frame.close();
+      onProgress?.({
+        frame: i + 1,
+        totalFrames: buf.totalFrames,
+        ratio: (i + 1) / buf.totalFrames,
+        elapsedMs: performance.now() - startedAt,
+      });
+    }
+    await encoder.flush();
+    if (encodeError) throw encodeError;
+    muxer.finalize();
+    return new Blob([target.buffer], { type: spec.mime });
+  } finally {
+    if (encoder.state !== "closed") {
+      try {
+        encoder.close();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+/**
+ * Legacy path (no WebCodecs): realtime MediaRecorder capture. Pacing
+ * subtracts the frame's own work time so output speed stays close to 1:1 —
+ * though a slow seek can still stretch a frame, since the recorder clocks
+ * wall time.
+ */
+async function recordRealtime(
+  buf: FrameBuffers,
+  mimeType: string,
+  bitrate: number,
+  onProgress?: (p: ExportProgress) => void,
+  signal?: AbortSignal
+): Promise<Blob> {
+  const stream = buf.exportCanvas.captureStream(buf.fps);
+  const recorder = new MediaRecorder(stream, {
+    mimeType,
+    videoBitsPerSecond: bitrate,
+  });
+  const chunks: Blob[] = [];
+  const done = new Promise<Blob>((resolve, reject) => {
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+    recorder.onerror = () => reject(new Error("Recording failed."));
+    recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType.split(";")[0] }));
+  });
+  recorder.start(250);
+
+  // Prime first frame so the recorder starts with picture, not black.
+  await drawExportFrame(buf, 0);
+
+  const startedAt = performance.now();
+  try {
+    const frameMs = 1000 / buf.fps;
+    for (let i = 0; i < buf.totalFrames; i++) {
+      if (signal?.aborted) throw new Error("Export cancelled.");
+      const frameStart = performance.now();
+      await drawExportFrame(buf, i);
+      onProgress?.({
+        frame: i + 1,
+        totalFrames: buf.totalFrames,
+        ratio: (i + 1) / buf.totalFrames,
+        elapsedMs: performance.now() - startedAt,
+      });
+      // Pace to realtime accounting for this frame's own work time.
+      await sleep(Math.max(0, frameMs - (performance.now() - frameStart)));
+    }
+    // Let the trailing frame flush through the encoder.
+    await sleep(400);
+  } finally {
+    if (recorder.state !== "inactive") recorder.stop();
+    stream.getTracks().forEach((tr) => tr.stop());
+  }
+  return done;
+}
+
 export async function exportProjectToVideo(
   project: Project,
   settings: ExportVideoSettings,
@@ -192,13 +413,13 @@ export async function exportProjectToVideo(
 ): Promise<Blob> {
   const duration = useEditor.getState().duration;
   if (!(duration > 0)) throw new Error("Nothing to export — the timeline is empty.");
-  if (typeof MediaRecorder === "undefined") {
-    throw new Error("This browser cannot record video (MediaRecorder unavailable). Try Chrome or Edge.");
+  if (!webcodecsAvailable() && typeof MediaRecorder === "undefined") {
+    throw new Error("This browser cannot export video (no WebCodecs or MediaRecorder). Try Chrome or Edge.");
   }
 
   const resolved = resolveFormat(settings.formatId);
   if (!resolved) {
-    throw new Error("No supported video MIME type found. Try a different format or browser (Chrome/Edge).");
+    throw new Error("No supported video encoder found. Try a different format or browser (Chrome/Edge).");
   }
 
   const quality = QUALITY_OPTIONS.find((q) => q.id === settings.qualityId) ?? QUALITY_OPTIONS[2]!;
@@ -218,49 +439,30 @@ export async function exportProjectToVideo(
   const exportCtx = exportCanvas.getContext("2d");
   if (!renderCtx || !exportCtx) throw new Error("Could not create export canvas.");
 
-  // Prime first frame so the recorder starts with picture, not black.
-  await seekVideosTo(project, 0);
-  renderer.renderFrame(renderCtx, project, 0, { playing: false });
-  exportCtx.drawImage(renderCanvas, 0, 0, outW, outH);
-
-  const stream = exportCanvas.captureStream(fps);
-  const recorder = new MediaRecorder(stream, {
-    mimeType: resolved.mimeType,
-    videoBitsPerSecond: quality.bitsPerSecond,
-  });
-  const chunks: Blob[] = [];
-  const done = new Promise<Blob>((resolve, reject) => {
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) chunks.push(e.data);
-    };
-    recorder.onerror = () => reject(new Error("Recording failed."));
-    recorder.onstop = () => resolve(new Blob(chunks, { type: resolved.mimeType.split(";")[0] }));
-  });
-  recorder.start(250);
+  const buf: FrameBuffers = {
+    project,
+    duration,
+    totalFrames,
+    fps,
+    outW,
+    outH,
+    renderCanvas,
+    renderCtx,
+    exportCanvas,
+    exportCtx,
+  };
 
   const wasPlaying = useEditor.getState().playing;
   useEditor.getState().setPlaying(false);
-  const startedAt = performance.now();
   try {
-    const frameMs = 1000 / fps;
-    for (let i = 0; i < totalFrames; i++) {
-      if (signal?.aborted) throw new Error("Export cancelled.");
-      const t = Math.min((i + 0.5) / fps, Math.max(0, duration - 0.001));
-      await seekVideosTo(project, t);
-      renderer.renderFrame(renderCtx, project, t, { playing: false });
-      exportCtx.drawImage(renderCanvas, 0, 0, outW, outH);
-      onProgress?.({ frame: i + 1, totalFrames, ratio: (i + 1) / totalFrames, elapsedMs: performance.now() - startedAt });
-      // Throttle to realtime so captureStream grabs every frame.
-      await sleep(Math.max(0, frameMs - 4));
+    if (webcodecsAvailable()) {
+      return await encodeOffline(buf, encoderSpecFor(resolved.option.id), quality.bitsPerSecond, onProgress, signal);
     }
-    // Let the trailing frame flush through the encoder.
-    await sleep(400);
+    if (!resolved.mimeType) throw new Error("No supported video MIME type found in this browser.");
+    return await recordRealtime(buf, resolved.mimeType, quality.bitsPerSecond, onProgress, signal);
   } finally {
-    if (recorder.state !== "inactive") recorder.stop();
-    stream.getTracks().forEach((tr) => tr.stop());
     if (wasPlaying) useEditor.getState().setPlaying(true);
   }
-  return done;
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {
