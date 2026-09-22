@@ -20,6 +20,7 @@ projects are fully reproducible and portable.
 | [templates.md](./templates.md) | Layout templates: slots, predefined animations, save/share |
 | [transitions.md](./transitions.md) | freecut-transition port: model, pipeline, presentation catalog |
 | [animations.md](./animations.md) | Preset groups, custom animations, curve editor |
+| [motion-path.md](./motion-path.md) | Canvas motion paths, waypoints, code presets |
 | [keyboard-shortcuts.md](./keyboard-shortcuts.md) | Every shortcut |
 
 ## Quick start

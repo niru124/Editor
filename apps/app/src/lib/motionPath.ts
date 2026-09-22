@@ -61,6 +61,35 @@ export function easingLabel(id: string): string {
   return MOVE_EASINGS.find((e) => e.id === id)?.label ?? id;
 }
 
+/**
+ * Validate waypoints returned by user `build()` code before baking them into
+ * a clip: finite numbers, times clamped to the clip, sorted, rounded.
+ * Throws a human-readable error for the panel to display.
+ */
+export function sanitizePathKeys(raw: unknown, duration: number): PathKey[] {
+  if (!Array.isArray(raw)) throw new Error("build() must return an array of { t, x, y, easing? } waypoints.");
+  if (raw.length === 0) throw new Error("build() returned no waypoints.");
+  if (raw.length > 64) throw new Error("build() returned too many waypoints (max 64).");
+  const dur = Math.max(0.1, duration);
+  const keys: PathKey[] = raw.map((w, i) => {
+    if (!w || typeof w !== "object") throw new Error(`Waypoint ${i + 1}: expected an object.`);
+    const { t, x, y, easing } = w as Record<string, unknown>;
+    for (const [k, v] of Object.entries({ t, x, y })) {
+      if (typeof v !== "number" || !Number.isFinite(v)) {
+        throw new Error(`Waypoint ${i + 1}: "${k}" must be a finite number.`);
+      }
+    }
+    return {
+      t: Math.max(0, Math.min(Number((t as number).toFixed(3)), Number((dur - 1e-3).toFixed(3)))),
+      x: Math.round((x as number) * 10) / 10,
+      y: Math.round((y as number) * 10) / 10,
+      easing: typeof easing === "string" && easing ? easing : "linear",
+    };
+  });
+  keys.sort((a, b) => a.t - b.t);
+  return keys;
+}
+
 export interface PathPreset {
   id: string;
   label: string;

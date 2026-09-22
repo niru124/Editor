@@ -160,6 +160,14 @@ export {
   customAnimationPluginId,
   type CustomAnimation,
 } from "./customAnimations.js";
+export {
+  registerCustomMotionPath,
+  listCustomMotionPaths,
+  getCustomMotionPath,
+  resetCustomMotionPaths,
+  type CustomMotionPath,
+  type MotionPathWaypoint,
+} from "./customMotionPaths.js";
 export { rectPlugin, type RectProps } from "./rect.js";
 export { circlePlugin, type CircleProps } from "./circle.js";
 export { imagePlugin, type ImageProps } from "./image.js";

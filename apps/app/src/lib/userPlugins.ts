@@ -14,6 +14,9 @@ import {
   resetCustomAnimations,
   wrapAsAnimationPlugin,
   customAnimationPluginId,
+  listCustomMotionPaths,
+  registerCustomMotionPath,
+  resetCustomMotionPaths,
 } from "@vedit/plugins-core";
 import { registry as engineRegistry } from "./render";
 
@@ -57,6 +60,7 @@ export function resetPlugins(): void {
   resetCustomBackgrounds();
   resetCustomTransitions();
   resetCustomAnimations();
+  resetCustomMotionPaths();
   syncCustomTransitionsToRegistry();
   syncCustomAnimationsToRegistry();
 }
@@ -167,6 +171,10 @@ function registerAnimation(arg: unknown): void {
   registerCustomAnimation(arg as Parameters<typeof registerCustomAnimation>[0]);
 }
 
+function registerMotionPath(arg: unknown): void {
+  registerCustomMotionPath(arg as Parameters<typeof registerCustomMotionPath>[0]);
+}
+
 /**
  * Mirror the custom-transition map into the engine registry so user
  * transitions behave exactly like built-ins (categories, panel cards,
@@ -258,6 +266,7 @@ export function runPluginCode(
       registerBackground,
       registerTransition,
       registerAnimation,
+      registerMotionPath,
     };
     new Function("vedit", `"use strict";\n${code}`)(api);
     syncCustomTransitionsToRegistry();
@@ -565,6 +574,87 @@ export function initCustomAnimationSnippets(): void {
     const result = runPluginCode(snippet.code, { reset: false });
     if (!result.ok) {
       console.warn("[vedit] animation snippet failed:", result.error);
+    }
+  }
+}
+
+// ── Custom motion-path snippets ──────────────────────────────────────────────
+// Same model as animation snippets: raw user code (typically calling
+// vedit.registerMotionPath) pasted/uploaded in the Motion Path panel,
+// persisted in localStorage so bookmarked paths survive across projects, and
+// re-applied at boot.
+
+const MOTIONPATH_SNIPPETS_KEY = "vedit.motionpaths.snippets";
+
+export interface MotionPathSnippet {
+  id: string;
+  code: string;
+}
+
+export function listMotionPathSnippets(): MotionPathSnippet[] {
+  try {
+    const raw = localStorage.getItem(MOTIONPATH_SNIPPETS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (s): s is MotionPathSnippet =>
+        !!s && typeof s === "object" && typeof (s as MotionPathSnippet).id === "string" && typeof (s as MotionPathSnippet).code === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function persistMotionPathSnippets(list: MotionPathSnippet[]): void {
+  try {
+    localStorage.setItem(MOTIONPATH_SNIPPETS_KEY, JSON.stringify(list.slice(0, 30)));
+  } catch {
+    // quota — snippets stay for this session
+  }
+}
+
+/** Evaluate motion-path code live; on success persist it as a snippet. */
+export function saveMotionPathSnippet(code: string): { ok: boolean; error?: string; names: string[] } {
+  const before = new Set(listCustomMotionPaths().map((m) => m.id));
+  const result = runPluginCode(code, { reset: false });
+  if (!result.ok) return { ok: false, error: result.error, names: [] };
+  const added = listCustomMotionPaths()
+    .filter((m) => !before.has(m.id))
+    .map((m) => m.name);
+  const list = [
+    ...listMotionPathSnippets(),
+    {
+      id: `mpsnip_${Math.random().toString(36).slice(2, 9)}`,
+      code: code.trim(),
+    },
+  ];
+  persistMotionPathSnippets(list);
+  return { ok: true, error: undefined, names: added };
+}
+
+/** Remove a snippet and re-apply everything that remains. */
+export function removeMotionPathSnippet(id: string): void {
+  const list = listMotionPathSnippets().filter((s) => s.id !== id);
+  persistMotionPathSnippets(list);
+  resetCustomMotionPaths();
+  for (const snippet of list) {
+    const result = runPluginCode(snippet.code, { reset: false });
+    if (!result.ok) console.warn("[vedit] motion-path snippet failed:", result.error);
+  }
+  const stored = loadStoredPluginCode();
+  if (stored.trim()) {
+    const result = runPluginCode(stored, { reset: false });
+    if (!result.ok) console.warn("[vedit] stored plugin code failed:", result.error);
+  }
+}
+
+/** Boot: evaluate saved motion-path snippets (after animation snippets). */
+export function initCustomMotionPathSnippets(): void {
+  for (const snippet of listMotionPathSnippets()) {
+    const result = runPluginCode(snippet.code, { reset: false });
+    if (!result.ok) {
+      console.warn("[vedit] motion-path snippet failed:", result.error);
     }
   }
 }

@@ -3244,3 +3244,8 @@ canvas#stage {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.mp-save-wrap .mp-preset {
+  flex: 1;
+  min-width: 0;
+}

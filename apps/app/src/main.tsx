@@ -5,6 +5,7 @@ import { useEditor } from "./store";
 import {
   initCustomAnimationSnippets,
   initCustomBackgroundSnippets,
+  initCustomMotionPathSnippets,
   initCustomTransitionSnippets,
   initUserPlugins,
 } from "./lib/userPlugins";
@@ -25,6 +26,7 @@ void initUserPlugins().then(() => {
   initCustomBackgroundSnippets();
   initCustomTransitionSnippets();
   initCustomAnimationSnippets();
+  initCustomMotionPathSnippets();
   if (typeof document !== "undefined" && document.fonts?.ready) {
     void document.fonts.ready.then(() => {
       useEditor.setState((s) => ({ rev: s.rev + 1 }));
