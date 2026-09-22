@@ -27,6 +27,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const [qualityId, setQualityId] = useState("high");
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [doneMsg, setDoneMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -39,20 +40,25 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   async function onExport(): Promise<void> {
     if (!project || busy) return;
     setError(null);
+    setDoneMsg(null);
     setBusy(true);
     setProgress({ frame: 0, totalFrames, ratio: 0, elapsedMs: 0 });
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
-      const blob = await exportProjectToVideo(
+      const result = await exportProjectToVideo(
         project,
         { formatId, resolutionId, fps, qualityId },
         (p) => setProgress(p),
         ctrl.signal
       );
       const fmt = VIDEO_FORMATS.find((f) => f.id === formatId) ?? VIDEO_FORMATS[0]!;
-      downloadBlob(blob, defaultExportFilename(project.meta.name, fmt.extension));
-      onClose();
+      downloadBlob(result.blob, defaultExportFilename(project.meta.name, fmt.extension));
+      setDoneMsg(
+        result.audioIncluded
+          ? "Downloaded with timeline audio mixed in."
+          : "Downloaded without audio (no audible clips, or audio encoding unsupported here)."
+      );
     } catch (e) {
       if ((e as Error).message === "Export cancelled.") {
         setError("Export cancelled.");
@@ -147,8 +153,10 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             </div>
           )}
           {error && <p className="plugins-error">{error}</p>}
+          {doneMsg && <p className="plugins-ok">{doneMsg}</p>}
           <p className="dock-hint">
-            Exports the full timeline as a silent video (audio tracks are not mixed in yet).
+            Timeline audio clips (volume, speed, fades) are mixed into the file
+            when the browser supports audio encoding — video-only clips stay silent.
             Frames are timestamped exactly, so the output plays at true speed.
             Keep the tab visible until the download starts.
           </p>

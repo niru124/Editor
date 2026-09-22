@@ -1,0 +1,168 @@
+import type { Clip, Project } from "@vedit/schema";
+import { renderer } from "./render";
+import { ensureProcessedAudio, processedAudioKey } from "./noise";
+
+/** Common mix rate for export (Opus/AAC both accept 48 kHz). */
+export const MIX_RATE = 48000;
+
+export interface MixedAudio {
+  sampleRate: number;
+  left: Float32Array;
+  right: Float32Array;
+  durationSec: number;
+}
+
+export interface DecodedSource {
+  channels: Float32Array[];
+  duration: number;
+}
+
+export interface AudioDecoder {
+  decode(url: string): Promise<DecodedSource>;
+}
+
+export const browserDecoder: AudioDecoder = {
+  async decode(url: string): Promise<DecodedSource> {
+    const res = await fetch(url);
+    const bytes = await res.arrayBuffer();
+    // OfflineAudioContext resamples to its own rate on decode.
+    const ctx = new OfflineAudioContext(1, 1, MIX_RATE);
+    const buf = await ctx.decodeAudioData(bytes);
+    const channels: Float32Array[] = [];
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      channels.push(buf.getChannelData(c).slice());
+    }
+    return { channels, duration: buf.duration };
+  },
+};
+
+/** Linear fade envelope — mirrors the audio plugin's playback envelope. */
+export function fadeEnvelope(localTime: number, clipDuration: number, fadeIn: number, fadeOut: number): number {
+  let v = 1;
+  const fi = Math.max(0, fadeIn);
+  const fo = Math.max(0, fadeOut);
+  if (fi > 0 && localTime < fi) v *= localTime / fi;
+  if (fo > 0 && localTime > clipDuration - fo) {
+    v *= Math.max(0, (clipDuration - localTime) / fo);
+  }
+  return v;
+}
+
+function sampleLinear(channel: Float32Array, pos: number): number {
+  if (pos <= 0) return channel[0] ?? 0;
+  const i = Math.floor(pos);
+  if (i >= channel.length - 1) return channel[channel.length - 1] ?? 0;
+  const frac = pos - i;
+  return (channel[i] ?? 0) * (1 - frac) + (channel[i + 1] ?? 0) * frac;
+}
+
+export interface ClipRenderParams {
+  start: number;
+  duration: number;
+  sourceIn: number;
+  speed: number;
+  volume: number;
+  fadeIn: number;
+  fadeOut: number;
+}
+
+/** Render one clip's contribution into the master stereo pair (in place). */
+export function mixClipIntoMaster(
+  masterL: Float32Array,
+  masterR: Float32Array,
+  source: DecodedSource,
+  params: ClipRenderParams,
+  sampleRate: number
+): void {
+  const left = source.channels[0];
+  if (!left || left.length === 0) return;
+  const right = source.channels[1] ?? left;
+  const speed = Math.max(0.0625, params.speed);
+  const volume = Math.max(0, Math.min(2, params.volume));
+  if (volume <= 0) return;
+  const srcRate = sampleRate; // sources are decoded at the mix rate
+  const startSample = Math.max(0, Math.floor(params.start * sampleRate));
+  const endSample = Math.min(masterL.length, Math.ceil((params.start + params.duration) * sampleRate));
+  for (let n = startSample; n < endSample; n++) {
+    const localTime = n / sampleRate - params.start;
+    const srcPos = (params.sourceIn + localTime * speed) * srcRate;
+    if (srcPos < 0 || srcPos >= left.length) continue;
+    const gain = volume * fadeEnvelope(localTime, params.duration, params.fadeIn, params.fadeOut);
+    if (gain <= 0) continue;
+    masterL[n] = (masterL[n] ?? 0) + sampleLinear(left, srcPos) * gain;
+    masterR[n] = (masterR[n] ?? 0) + sampleLinear(right, srcPos) * gain;
+  }
+}
+
+function clipAudioUrl(project: Project, clip: Clip): string | null {
+  const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
+  if (!assetId) return null;
+  const pct = Math.round(Math.max(0, Math.min(2, Number(clip.props.denoise ?? 0))) * 100);
+  const el =
+    (pct > 0 ? renderer.assets.getAudio(processedAudioKey(assetId, pct)) : undefined) ??
+    renderer.assets.getAudio(assetId);
+  if (el && el.currentSrc) return el.currentSrc;
+  // Fallback: raw asset bytes (decoder handles data: URLs too).
+  return project.assets?.find((a) => a.id === assetId)?.src ?? null;
+}
+
+/**
+ * Offline mix of every audible audio.basic clip. Honors volume (incl. boost),
+ * speed, sourceIn trims, fades and baked noise-reduction variants.
+ * Returns null when there is nothing audible to mix.
+ */
+export async function mixTimelineAudio(
+  project: Project,
+  durationSec: number,
+  decoder: AudioDecoder = browserDecoder
+): Promise<MixedAudio | null> {
+  const clips: { clip: Clip; url: string }[] = [];
+  for (const track of project.tracks) {
+    for (const clip of track.clips) {
+      if (clip.plugin !== "audio.basic") continue;
+      if (Math.max(0, Math.min(2, Number(clip.props.volume ?? 1))) <= 0) continue;
+      // Make sure denoised variants are baked before we read them.
+      const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
+      const asset = project.assets?.find((a) => a.id === assetId);
+      const pct = Math.round(Math.max(0, Math.min(2, Number(clip.props.denoise ?? 0))) * 100);
+      if (asset && pct > 0) {
+        try {
+          await ensureProcessedAudio(asset, pct);
+        } catch {
+          /* fall back to the raw source below */
+        }
+      }
+      const url = clipAudioUrl(project, clip);
+      if (url) clips.push({ clip, url });
+    }
+  }
+  if (clips.length === 0) return null;
+
+  const totalSamples = Math.max(1, Math.ceil(durationSec * MIX_RATE));
+  const left = new Float32Array(totalSamples);
+  const right = new Float32Array(totalSamples);
+  for (const { clip, url } of clips) {
+    let source: DecodedSource;
+    try {
+      source = await decoder.decode(url);
+    } catch (e) {
+      console.warn(`[vedit] export: skipping undecodable audio (${String(clip.props.assetId ?? "?")}):`, e);
+      continue;
+    }
+    mixClipIntoMaster(left, right, source, {
+      start: Math.max(0, clip.start),
+      duration: clip.duration,
+      sourceIn: Math.max(0, Number(clip.props.sourceIn ?? 0)),
+      speed: Math.max(0.0625, Number(clip.props.speed ?? 1)),
+      volume: Math.max(0, Math.min(2, Number(clip.props.volume ?? 1))),
+      fadeIn: Math.max(0, Number(clip.props.fadeIn ?? 0)),
+      fadeOut: Math.max(0, Number(clip.props.fadeOut ?? 0)),
+    }, MIX_RATE);
+  }
+  // Hard-clip to valid PCM range (matches element distortion character).
+  for (let n = 0; n < totalSamples; n++) {
+    left[n] = Math.max(-1, Math.min(1, left[n] ?? 0));
+    right[n] = Math.max(-1, Math.min(1, right[n] ?? 0));
+  }
+  return { sampleRate: MIX_RATE, left, right, durationSec };
+}

@@ -3,6 +3,7 @@ import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target } from "mp4-muxer";
 import { Muxer as WebmMuxer, ArrayBufferTarget as WebmTarget } from "webm-muxer";
 import { renderer } from "./render";
 import { useEditor } from "../store";
+import { MIX_RATE, mixTimelineAudio, type MixedAudio } from "./exportAudio";
 
 /** Video container/codec choice shown in the export dialog. */
 export interface VideoFormatOption {
@@ -147,6 +148,90 @@ export interface ExportProgress {
   elapsedMs: number;
 }
 
+export interface ExportResult {
+  blob: Blob;
+  /** True when timeline audio was mixed into the file. */
+  audioIncluded: boolean;
+}
+
+type AudioCapableMuxer = Mp4Muxer<Mp4Target> | WebmMuxer<WebmTarget>;
+
+async function audioTrackSupported(codec: string): Promise<boolean> {
+  if (typeof AudioEncoder === "undefined" || typeof AudioData === "undefined") return false;
+  try {
+    return (
+      (await AudioEncoder.isConfigSupported({
+        codec,
+        sampleRate: MIX_RATE,
+        numberOfChannels: 2,
+        bitrate: 128_000,
+      })).supported ?? false
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Encode a finished stereo mix and mux it (progress via onFrac 0→1). */
+async function encodeAudioTrack(
+  muxer: AudioCapableMuxer,
+  codec: string,
+  mixed: MixedAudio,
+  signal: AbortSignal | undefined,
+  onFrac: (frac: number) => void
+): Promise<boolean> {
+  let encodeError: Error | null = null;
+  const encoder = new AudioEncoder({
+    output: (chunk, meta) => {
+      try {
+        muxer.addAudioChunk(chunk, meta);
+      } catch (e) {
+        encodeError = e instanceof Error ? e : new Error(String(e));
+      }
+    },
+    error: (e) => {
+      encodeError = e instanceof Error ? e : new Error(String(e));
+    },
+  });
+  encoder.configure({ codec, sampleRate: MIX_RATE, numberOfChannels: 2, bitrate: 128_000 });
+  const FRAMES_PER_CHUNK = 12_000; // 0.25 s slices
+  const total = mixed.left.length;
+  try {
+    for (let off = 0; off < total; off += FRAMES_PER_CHUNK) {
+      if (signal?.aborted) throw new Error("Export cancelled.");
+      if (encodeError) throw encodeError;
+      const n = Math.min(FRAMES_PER_CHUNK, total - off);
+      const data = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        data[i * 2] = mixed.left[off + i] ?? 0;
+        data[i * 2 + 1] = mixed.right[off + i] ?? 0;
+      }
+      encoder.encode(
+        new AudioData({
+          format: "f32",
+          sampleRate: MIX_RATE,
+          numberOfFrames: n,
+          numberOfChannels: 2,
+          timestamp: Math.round((off / MIX_RATE) * 1e6),
+          data,
+        })
+      );
+      onFrac(off / total);
+    }
+    await encoder.flush();
+    if (encodeError) throw encodeError;
+    return true;
+  } finally {
+    if (encoder.state !== "closed") {
+      try {
+        encoder.close();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => window.setTimeout(r, ms));
 }
@@ -289,7 +374,7 @@ async function encodeOffline(
   bitrate: number,
   onProgress?: (p: ExportProgress) => void,
   signal?: AbortSignal
-): Promise<Blob> {
+): Promise<ExportResult> {
   let supported = false;
   try {
     supported = (
@@ -311,17 +396,21 @@ async function encodeOffline(
   }
 
   const target = spec.container === "mp4" ? new Mp4Target() : new WebmTarget();
-  const muxer =
+  const audioCodec = spec.container === "mp4" ? "mp4a.40.2" : "opus";
+  const wantAudio = await audioTrackSupported(audioCodec);
+  const muxer: AudioCapableMuxer =
     spec.container === "mp4"
       ? new Mp4Muxer({
           target: target as Mp4Target,
           video: { codec: "avc", width: buf.outW, height: buf.outH },
+          ...(wantAudio ? { audio: { codec: "aac" as const, sampleRate: MIX_RATE, numberOfChannels: 2 as const } } : {}),
           fastStart: "in-memory",
           firstTimestampBehavior: "offset",
         })
       : new WebmMuxer({
           target: target as WebmTarget,
           video: { codec: spec.webmCodec!, width: buf.outW, height: buf.outH, frameRate: buf.fps },
+          ...(wantAudio ? { audio: { codec: "A_OPUS", sampleRate: MIX_RATE, numberOfChannels: 2 } } : {}),
           firstTimestampBehavior: "offset",
         });
 
@@ -350,6 +439,9 @@ async function encodeOffline(
   const frameDurUs = Math.round(1e6 / buf.fps);
   const keyFrameEvery = Math.max(1, Math.round(buf.fps * 5));
   const startedAt = performance.now();
+  const report = (frame: number, ratio: number): void => {
+    onProgress?.({ frame, totalFrames: buf.totalFrames, ratio, elapsedMs: performance.now() - startedAt });
+  };
   try {
     for (let i = 0; i < buf.totalFrames; i++) {
       if (signal?.aborted) throw new Error("Export cancelled.");
@@ -361,17 +453,37 @@ async function encodeOffline(
       });
       encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
       frame.close();
-      onProgress?.({
-        frame: i + 1,
-        totalFrames: buf.totalFrames,
-        ratio: (i + 1) / buf.totalFrames,
-        elapsedMs: performance.now() - startedAt,
-      });
+      // Video phase owns progress 0 → 0.9; audio owns the tail.
+      report(i + 1, ((i + 1) / buf.totalFrames) * 0.9);
     }
     await encoder.flush();
     if (encodeError) throw encodeError;
+
+    // --- Audio phase: mix timeline clips, encode, mux.
+    let audioIncluded = false;
+    if (wantAudio) {
+      let mixed: MixedAudio | null = null;
+      try {
+        mixed = await mixTimelineAudio(buf.project, buf.duration);
+      } catch (e) {
+        console.warn("[vedit] export: audio mix failed, continuing silent:", e);
+      }
+      report(buf.totalFrames, 0.92);
+      if (mixed) {
+        try {
+          audioIncluded = await encodeAudioTrack(muxer, audioCodec, mixed, signal, (frac) =>
+            report(buf.totalFrames, 0.92 + 0.08 * frac)
+          );
+        } catch (e) {
+          if (e instanceof Error && e.message === "Export cancelled.") throw e;
+          console.warn("[vedit] export: audio encode failed, continuing silent:", e);
+        }
+      }
+    }
+
     muxer.finalize();
-    return new Blob([target.buffer], { type: spec.mime });
+    report(buf.totalFrames, 1);
+    return { blob: new Blob([target.buffer], { type: spec.mime }), audioIncluded };
   } finally {
     if (encoder.state !== "closed") {
       try {
@@ -384,10 +496,10 @@ async function encodeOffline(
 }
 
 /**
- * Legacy path (no WebCodecs): realtime MediaRecorder capture. Pacing
- * subtracts the frame's own work time so output speed stays close to 1:1 —
- * though a slow seek can still stretch a frame, since the recorder clocks
- * wall time.
+ * Legacy path (no WebCodecs): realtime MediaRecorder capture, silent.
+ * Pacing subtracts the frame's own work time so output speed stays close to
+ * 1:1 — though a slow seek can still stretch a frame, since the recorder
+ * clocks wall time.
  */
 async function recordRealtime(
   buf: FrameBuffers,
@@ -395,7 +507,7 @@ async function recordRealtime(
   bitrate: number,
   onProgress?: (p: ExportProgress) => void,
   signal?: AbortSignal
-): Promise<Blob> {
+): Promise<ExportResult> {
   const stream = buf.exportCanvas.captureStream(buf.fps);
   const recorder = new MediaRecorder(stream, {
     mimeType,
@@ -436,7 +548,7 @@ async function recordRealtime(
     if (recorder.state !== "inactive") recorder.stop();
     stream.getTracks().forEach((tr) => tr.stop());
   }
-  return done;
+  return { blob: await done, audioIncluded: false };
 }
 
 export async function exportProjectToVideo(
@@ -444,7 +556,7 @@ export async function exportProjectToVideo(
   settings: ExportVideoSettings,
   onProgress?: (p: ExportProgress) => void,
   signal?: AbortSignal
-): Promise<Blob> {
+): Promise<ExportResult> {
   const duration = useEditor.getState().duration;
   if (!(duration > 0)) throw new Error("Nothing to export — the timeline is empty.");
   if (!webcodecsAvailable() && typeof MediaRecorder === "undefined") {
