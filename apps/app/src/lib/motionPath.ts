@@ -1,11 +1,18 @@
 import type { Clip } from "@vedit/schema";
 
-/** One motion-path waypoint: position (stage px) at clip-local time `t` (seconds). */
+/** One motion-path waypoint at clip-local time `t` (seconds). */
 export interface PathKey {
   t: number;
+  /** Stage px. */
   x: number;
   y: number;
   easing: string;
+  /** Zoom multiplier. Absent = this waypoint leaves scale untouched. */
+  scale?: number;
+  /** Degrees. Absent = this waypoint leaves rotation untouched. */
+  rotation?: number;
+  /** 0–1 multiplier. Absent = this waypoint leaves opacity untouched. */
+  opacity?: number;
 }
 
 export interface MoveEasing {
@@ -36,23 +43,41 @@ export const MOVE_EASINGS: MoveEasing[] = [
 
 const T_EPS = 1e-6;
 
-/** Merge the clip's x/y keyframe tracks into an ordered waypoint list. */
+/** Keyframe tracks the motion path owns (plain names; transform.* read as fallback). */
+export const PATH_TRACKS = ["x", "y", "scale", "rotation", "opacity"] as const;
+export type PathTrack = (typeof PATH_TRACKS)[number];
+
+function trackKeys(clip: Clip, prop: PathTrack) {
+  return clip.keyframes[prop] ?? clip.keyframes[`transform.${prop}`] ?? [];
+}
+
+/** Merge the clip's path keyframe tracks into an ordered waypoint list. */
 export function getPathKeys(clip: Clip): PathKey[] {
-  const xs = clip.keyframes["x"] ?? clip.keyframes["transform.x"] ?? [];
-  const ys = clip.keyframes["y"] ?? clip.keyframes["transform.y"] ?? [];
+  const tracks = PATH_TRACKS.map((p) => trackKeys(clip, p));
   const times: number[] = [];
-  for (const k of [...xs, ...ys]) {
-    if (!times.some((t) => Math.abs(t - k.t) < T_EPS)) times.push(k.t);
+  for (const keys of tracks) {
+    for (const k of keys) {
+      if (!times.some((t) => Math.abs(t - k.t) < T_EPS)) times.push(k.t);
+    }
   }
   times.sort((a, b) => a - b);
+  const at = (keys: { t: number; v: number; easing?: string }[], t: number) =>
+    keys.find((k) => Math.abs(k.t - t) < T_EPS);
+  const [xs, ys, ss, rs, os] = tracks;
   return times.map((t) => {
-    const xk = xs.find((k) => Math.abs(k.t - t) < T_EPS);
-    const yk = ys.find((k) => Math.abs(k.t - t) < T_EPS);
+    const xk = at(xs!, t);
+    const yk = at(ys!, t);
+    const sk = at(ss!, t);
+    const rk = at(rs!, t);
+    const ok = at(os!, t);
     return {
       t,
       x: xk ? xk.v : clip.transform.x,
       y: yk ? yk.v : clip.transform.y,
-      easing: xk?.easing ?? yk?.easing ?? "linear",
+      easing: xk?.easing ?? yk?.easing ?? sk?.easing ?? rk?.easing ?? ok?.easing ?? "linear",
+      ...(sk ? { scale: sk.v } : {}),
+      ...(rk ? { rotation: rk.v } : {}),
+      ...(ok ? { opacity: ok.v } : {}),
     };
   });
 }
@@ -67,16 +92,21 @@ export function easingLabel(id: string): string {
  * Throws a human-readable error for the panel to display.
  */
 export function sanitizePathKeys(raw: unknown, duration: number): PathKey[] {
-  if (!Array.isArray(raw)) throw new Error("build() must return an array of { t, x, y, easing? } waypoints.");
+  if (!Array.isArray(raw)) throw new Error("build() must return an array of { t, x, y, scale?, rotation?, opacity?, easing? } waypoints.");
   if (raw.length === 0) throw new Error("build() returned no waypoints.");
   if (raw.length > 64) throw new Error("build() returned too many waypoints (max 64).");
   const dur = Math.max(0.1, duration);
   const keys: PathKey[] = raw.map((w, i) => {
     if (!w || typeof w !== "object") throw new Error(`Waypoint ${i + 1}: expected an object.`);
-    const { t, x, y, easing } = w as Record<string, unknown>;
+    const { t, x, y, scale, rotation, opacity, easing } = w as Record<string, unknown>;
     for (const [k, v] of Object.entries({ t, x, y })) {
       if (typeof v !== "number" || !Number.isFinite(v)) {
         throw new Error(`Waypoint ${i + 1}: "${k}" must be a finite number.`);
+      }
+    }
+    for (const [k, v] of Object.entries({ scale, rotation, opacity })) {
+      if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v))) {
+        throw new Error(`Waypoint ${i + 1}: "${k}" must be a finite number when given.`);
       }
     }
     return {
@@ -84,6 +114,11 @@ export function sanitizePathKeys(raw: unknown, duration: number): PathKey[] {
       x: Math.round((x as number) * 10) / 10,
       y: Math.round((y as number) * 10) / 10,
       easing: typeof easing === "string" && easing ? easing : "linear",
+      ...(scale !== undefined ? { scale: Math.max(0.01, Math.round((scale as number) * 1000) / 1000) } : {}),
+      ...(rotation !== undefined ? { rotation: Math.round((rotation as number) * 10) / 10 } : {}),
+      ...(opacity !== undefined
+        ? { opacity: Math.max(0, Math.min(1, Math.round((opacity as number) * 1000) / 1000)) }
+        : {}),
     };
   });
   keys.sort((a, b) => a.t - b.t);

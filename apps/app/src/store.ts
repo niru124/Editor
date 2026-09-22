@@ -96,7 +96,7 @@ export interface EditorState {
   updateClipAnimParam: (clipId: string, animId: string, key: string, value: number) => void;
   updateClipAnimDuration: (clipId: string, animId: string, duration: number) => void;
   removeAnimationFromClip: (clipId: string, animId: string) => void;
-  /** Motion-path (right sidebar): waypoints live in the clip's x/y keyframes. */
+  /** Motion-path waypoints live in the clip's x/y/scale/rotation/opacity keyframes. */
   showMotionPath: boolean;
   setShowMotionPath: (v: boolean) => void;
   /** When armed, clicking the stage drops a waypoint instead of selecting. */
@@ -106,17 +106,24 @@ export interface EditorState {
   /** Index into the merged waypoint list, or null. */
   selectedPathKey: number | null;
   setSelectedPathKey: (v: number | null) => void;
-  addPathKey: (clipId: string, t: number, x: number, y: number, easing?: string) => void;
+  addPathKey: (
+    clipId: string,
+    t: number,
+    x: number,
+    y: number,
+    easing?: string,
+    extra?: { scale?: number; rotation?: number; opacity?: number }
+  ) => void;
   /** Hot-path friendly: does NOT push history (caller pushes once per gesture). */
   updatePathKey: (
     clipId: string,
     index: number,
-    patch: { t?: number; x?: number; y?: number; easing?: string }
+    patch: { t?: number; x?: number; y?: number; scale?: number; rotation?: number; opacity?: number; easing?: string }
   ) => void;
   removePathKey: (clipId: string, index: number) => void;
   setPathKeys: (
     clipId: string,
-    keys: { t: number; x: number; y: number; easing?: string }[]
+    keys: { t: number; x: number; y: number; scale?: number; rotation?: number; opacity?: number; easing?: string }[]
   ) => void;
   clearPathKeys: (clipId: string) => void;
   splitSelected: () => void;
@@ -198,18 +205,25 @@ function rid(prefix: string): string {
 
 const PATH_T_EPS = 1e-6;
 
-function trackOf(clip: Clip, prop: "x" | "y"): Keyframe[] {
+type PathProp = "x" | "y" | "scale" | "rotation" | "opacity";
+const PATH_PROPS: PathProp[] = ["x", "y", "scale", "rotation", "opacity"];
+
+function trackOf(clip: Clip, prop: PathProp): Keyframe[] {
   if (!clip.keyframes[prop]) clip.keyframes[prop] = [];
   return clip.keyframes[prop]!;
 }
 
-/** Ordered union of x/y keyframe times (the waypoint timeline). */
+function trackKeysOf(clip: Clip, prop: PathProp): Keyframe[] {
+  return clip.keyframes[prop] ?? clip.keyframes[`transform.${prop}`] ?? [];
+}
+
+/** Ordered union of path-track keyframe times (the waypoint timeline). */
 function mergedPathTimes(clip: Clip): number[] {
-  const xs = clip.keyframes["x"] ?? clip.keyframes["transform.x"] ?? [];
-  const ys = clip.keyframes["y"] ?? clip.keyframes["transform.y"] ?? [];
   const times: number[] = [];
-  for (const k of [...xs, ...ys]) {
-    if (!times.some((t) => Math.abs(t - k.t) < PATH_T_EPS)) times.push(k.t);
+  for (const prop of PATH_PROPS) {
+    for (const k of trackKeysOf(clip, prop)) {
+      if (!times.some((t) => Math.abs(t - k.t) < PATH_T_EPS)) times.push(k.t);
+    }
   }
   return times.sort((a, b) => a - b);
 }
@@ -218,7 +232,7 @@ function pathIndexOf(clip: Clip, t: number): number {
   return mergedPathTimes(clip).findIndex((v) => Math.abs(v - t) < 1e-4);
 }
 
-function upsertTrackKey(clip: Clip, prop: "x" | "y", t: number, v: number, easing?: string): void {
+function upsertTrackKey(clip: Clip, prop: PathProp, t: number, v: number, easing?: string): void {
   const track = trackOf(clip, prop);
   const existing = track.find((k) => Math.abs(k.t - t) < 1e-4);
   if (existing) {
@@ -237,7 +251,7 @@ function upsertTrackKey(clip: Clip, prop: "x" | "y", t: number, v: number, easin
   }
 }
 
-function setTrackValueAt(clip: Clip, prop: "x" | "y", t: number, v: number): void {
+function setTrackValueAt(clip: Clip, prop: PathProp, t: number, v: number): void {
   const track = trackOf(clip, prop);
   const existing = track.find((k) => Math.abs(k.t - t) < PATH_T_EPS);
   if (existing) existing.v = v;
@@ -247,7 +261,7 @@ function setTrackValueAt(clip: Clip, prop: "x" | "y", t: number, v: number): voi
   }
 }
 
-function setTrackEasingAt(clip: Clip, prop: "x" | "y", t: number, easing: string): void {
+function setTrackEasingAt(clip: Clip, prop: PathProp, t: number, easing: string): void {
   const track = trackOf(clip, prop);
   const existing = track.find((k) => Math.abs(k.t - t) < PATH_T_EPS);
   if (!existing) return;
@@ -255,7 +269,7 @@ function setTrackEasingAt(clip: Clip, prop: "x" | "y", t: number, easing: string
   else existing.easing = easing;
 }
 
-function moveTrackKey(clip: Clip, prop: "x" | "y", from: number, to: number): void {
+function moveTrackKey(clip: Clip, prop: PathProp, from: number, to: number): void {
   if (Math.abs(from - to) < PATH_T_EPS) return;
   const track = trackOf(clip, prop);
   const idx = track.findIndex((k) => Math.abs(k.t - from) < PATH_T_EPS);
@@ -273,7 +287,7 @@ function moveTrackKey(clip: Clip, prop: "x" | "y", from: number, to: number): vo
   track.sort((a, b) => a.t - b.t);
 }
 
-function deleteTrackKey(clip: Clip, prop: "x" | "y", t: number): void {
+function deleteTrackKey(clip: Clip, prop: PathProp, t: number): void {
   const track = clip.keyframes[prop];
   if (!track) return;
   clip.keyframes[prop] = track.filter((k) => Math.abs(k.t - t) >= PATH_T_EPS);
@@ -449,7 +463,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   selectedPathKey: null,
   setSelectedPathKey: (v) => set({ selectedPathKey: v }),
 
-  addPathKey: (clipId, t, x, y, easing) => {
+  addPathKey: (clipId, t, x, y, easing, extra) => {
     const p = get().project;
     if (!p) return;
     const found = findClip(p, clipId);
@@ -459,6 +473,15 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const tc = Math.max(0, Math.min(Number(t.toFixed(3)), Math.max(0, clip.duration - 1e-3)));
     upsertTrackKey(clip, "x", tc, Math.round(x * 10) / 10, easing);
     upsertTrackKey(clip, "y", tc, Math.round(y * 10) / 10, easing);
+    if (extra?.scale !== undefined) {
+      upsertTrackKey(clip, "scale", tc, Math.max(0.01, Math.round(extra.scale * 1000) / 1000), easing);
+    }
+    if (extra?.rotation !== undefined) {
+      upsertTrackKey(clip, "rotation", tc, Math.round(extra.rotation * 10) / 10, easing);
+    }
+    if (extra?.opacity !== undefined) {
+      upsertTrackKey(clip, "opacity", tc, Math.max(0, Math.min(1, Math.round(extra.opacity * 1000) / 1000)), easing);
+    }
     set({ selectedPathKey: pathIndexOf(clip, tc), rev: get().rev + 1 });
   },
 
@@ -472,15 +495,22 @@ export const useEditor = create<EditorState>()((set, get) => ({
     if (cur === undefined) return;
     if (patch.x !== undefined) setTrackValueAt(clip, "x", cur, Math.round(patch.x * 10) / 10);
     if (patch.y !== undefined) setTrackValueAt(clip, "y", cur, Math.round(patch.y * 10) / 10);
+    if (patch.scale !== undefined) {
+      setTrackValueAt(clip, "scale", cur, Math.max(0.01, Math.round(patch.scale * 1000) / 1000));
+    }
+    if (patch.rotation !== undefined) {
+      setTrackValueAt(clip, "rotation", cur, Math.round(patch.rotation * 10) / 10);
+    }
+    if (patch.opacity !== undefined) {
+      setTrackValueAt(clip, "opacity", cur, Math.max(0, Math.min(1, Math.round(patch.opacity * 1000) / 1000)));
+    }
     if (patch.easing !== undefined) {
-      setTrackEasingAt(clip, "x", cur, patch.easing);
-      setTrackEasingAt(clip, "y", cur, patch.easing);
+      for (const prop of PATH_PROPS) setTrackEasingAt(clip, prop, cur, patch.easing);
     }
     let nextIndex = index;
     if (patch.t !== undefined) {
       const tc = Math.max(0, Math.min(Number(patch.t.toFixed(3)), Math.max(0, clip.duration - 1e-3)));
-      moveTrackKey(clip, "x", cur, tc);
-      moveTrackKey(clip, "y", cur, tc);
+      for (const prop of PATH_PROPS) moveTrackKey(clip, prop, cur, tc);
       nextIndex = pathIndexOf(clip, tc);
     }
     set({ selectedPathKey: nextIndex, rev: get().rev + 1 });
@@ -494,8 +524,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const t = mergedPathTimes(found.clip)[index];
     if (t === undefined) return;
     get().pushHistory();
-    deleteTrackKey(found.clip, "x", t);
-    deleteTrackKey(found.clip, "y", t);
+    for (const prop of PATH_PROPS) deleteTrackKey(found.clip, prop, t);
     set({ selectedPathKey: null, rev: get().rev + 1 });
   },
 
@@ -506,21 +535,34 @@ export const useEditor = create<EditorState>()((set, get) => ({
     if (!found) return;
     get().pushHistory();
     const clip = found.clip;
+    // The motion path owns all five transform tracks: applying a preset
+    // replaces them wholesale (clearing removes them entirely).
     const rest = Object.fromEntries(
-      Object.entries(clip.keyframes).filter(([k]) => k !== "x" && k !== "y" && k !== "transform.x" && k !== "transform.y")
+      Object.entries(clip.keyframes).filter(([k]) => {
+        const base = k.replace(/^transform\./, "");
+        return !(PATH_PROPS as readonly string[]).includes(base);
+      })
     );
     const sorted = [...keys].sort((a, b) => a.t - b.t);
+    const easeOf = (k: (typeof sorted)[number]): Record<string, string> =>
+      k.easing && k.easing !== "linear" ? { easing: k.easing } : {};
     if (sorted.length > 0) {
-      rest["x"] = sorted.map((k) => ({
-        t: Number(k.t.toFixed(3)),
-        v: Math.round(k.x * 10) / 10,
-        ...(k.easing && k.easing !== "linear" ? { easing: k.easing } : {}),
-      }));
-      rest["y"] = sorted.map((k) => ({
-        t: Number(k.t.toFixed(3)),
-        v: Math.round(k.y * 10) / 10,
-        ...(k.easing && k.easing !== "linear" ? { easing: k.easing } : {}),
-      }));
+      const at = (pick: (k: (typeof sorted)[number]) => number | undefined, round: (v: number) => number) => {
+        const list = sorted.filter((k) => pick(k) !== undefined);
+        return list.length > 0
+          ? list.map((k) => ({ t: Number(k.t.toFixed(3)), v: round(pick(k)!), ...easeOf(k) }))
+          : undefined;
+      };
+      const tracks: Record<string, Keyframe[] | undefined> = {
+        x: at((k) => k.x, (v) => Math.round(v * 10) / 10),
+        y: at((k) => k.y, (v) => Math.round(v * 10) / 10),
+        scale: at((k) => k.scale, (v) => Math.max(0.01, Math.round(v * 1000) / 1000)),
+        rotation: at((k) => k.rotation, (v) => Math.round(v * 10) / 10),
+        opacity: at((k) => k.opacity, (v) => Math.max(0, Math.min(1, Math.round(v * 1000) / 1000))),
+      };
+      for (const [prop, list] of Object.entries(tracks)) {
+        if (list) rest[prop] = list;
+      }
     }
     clip.keyframes = rest;
     set({ selectedPathKey: null, rev: get().rev + 1 });

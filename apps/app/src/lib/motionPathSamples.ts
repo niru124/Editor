@@ -9,15 +9,17 @@
  *     id: "my-sine",          // unique
  *     name: "My Sine Wave",   // preset button label
  *     desc: "Weaves across",  // tooltip (optional)
- *     build(baseX, baseY, duration, stageW, stageH) {
- *       // baseX/baseY = the object's current spot (stage px)
- *       // duration = clip length in seconds; stageW/stageH = canvas size
- *       // return [{ t, x, y, easing? }] — t in clip-local seconds,
- *       // easing = how it travels toward the NEXT point
- *       // ("linear", "easeInOut", "easeOutBack" overshoot, "hold"…)
- *       return [{ t: 0, x: baseX, y: baseY, easing: "easeInOut" }];
- *     },
- *   });
+ *   build(baseX, baseY, duration, stageW, stageH) {
+ *     // baseX/baseY = the object's current spot (stage px)
+ *     // duration = clip length in seconds; stageW/stageH = canvas size
+ *     // return [{ t, x, y, scale?, rotation?, opacity?, easing? }] —
+ *     // t in clip-local seconds, easing = how it travels toward the NEXT
+ *     // point ("linear", "easeInOut", "easeOutBack" overshoot, "hold"…).
+ *     // scale/rotation/opacity are optional per waypoint: set them to zoom,
+ *     // spin or fade along the path, omit them to leave that prop alone.
+ *     return [{ t: 0, x: baseX, y: baseY, easing: "easeInOut" }];
+ *   },
+ * });
  */
 
 export interface MotionPathSample {
@@ -148,6 +150,25 @@ vedit.registerMotionPath({
       { t: 0, x: baseX - stageW * 0.35, y: baseY + 60, easing: "easeIn" },
       { t: duration * 0.7, x: baseX + 90, y: baseY - 40, easing: "easeOutBack" },
       { t: duration, x: baseX, y: baseY, easing: "linear" },
+    ];
+  },
+});`,
+  },
+  {
+    id: "zoom-fade-sweep",
+    name: "Zoom + fade sweep",
+    code: `// Move, zoom and fade in one path: optional scale/rotation/opacity
+// per waypoint ride the same segment easings as the position.
+// Omit a prop to leave it exactly as it is.
+vedit.registerMotionPath({
+  id: "my-zoom-fade-sweep",
+  name: "My Zoom Fade Sweep",
+  desc: "Sweeps in while zooming and fading up",
+  build(baseX, baseY, duration, stageW) {
+    return [
+      { t: 0, x: baseX - stageW * 0.3, y: baseY + 80, scale: 0.4, opacity: 0, easing: "easeOut" },
+      { t: duration * 0.6, x: baseX + 60, y: baseY - 30, scale: 1.1, rotation: -8, opacity: 1, easing: "easeInOut" },
+      { t: duration, x: baseX, y: baseY, scale: 1, rotation: 0, opacity: 1, easing: "linear" },
     ];
   },
 });`,

@@ -3164,6 +3164,14 @@ canvas#stage {
   border-color: var(--accent);
 }
 
+.mp-key-grid label.mp-dim {
+  opacity: 0.55;
+}
+
+.mp-key-grid label.mp-dim:focus-within {
+  opacity: 1;
+}
+
 .mp-ease {
   margin: 0;
 }

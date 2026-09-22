@@ -20,8 +20,10 @@ Overshoot/spring easings can briefly leave the drawn line — expected.
   canvas. Waypoints can also be dropped with **Point at playhead**.
 - **Presets** — Slide in ←/→, Rise, Drop, Diagonal, Arc hop, Zigzag, Circle
   loop, Gentle drift, built around the object's current spot.
-- **Waypoint list** — select (highlights on canvas), edit time/x/y, change
-  the outgoing easing, delete. Drag dots on the canvas to move them;
+- **Waypoint list** — select (highlights on canvas), edit time/x/y plus
+  zoom, rotation and opacity per waypoint (dimmed fields inherit the base
+  transform — touch one to animate that prop), change the outgoing easing,
+  delete. Drag dots on the canvas to move them;
   double-click a dot to delete it. Green = start, red = end, ghost ring =
   position at the playhead.
 
@@ -39,7 +41,10 @@ vedit.registerMotionPath({
   desc: "Weaves across",   // optional tooltip
   build(baseX, baseY, duration, stageW, stageH) {
     // baseX/baseY = object's current spot (stage px)
-    // return [{ t, x, y, easing? }] — t in clip-local seconds
+    // return [{ t, x, y, scale?, rotation?, opacity?, easing? }] —
+    // t in clip-local seconds. scale/rotation/opacity are optional per
+    // waypoint: set them to zoom, spin or fade along the path, or omit
+    // them to leave that prop exactly as it is.
     return [{ t: 0, x: baseX, y: baseY, easing: "easeInOut" }];
   },
 });

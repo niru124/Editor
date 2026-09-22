@@ -15,6 +15,12 @@ export interface MotionPathWaypoint {
   y: number;
   /** Segment easing leaving this waypoint (any easing id, default linear). */
   easing?: string;
+  /** Zoom multiplier at this waypoint (omit = leave scale untouched). */
+  scale?: number;
+  /** Degrees at this waypoint (omit = leave rotation untouched). */
+  rotation?: number;
+  /** 0–1 multiplier at this waypoint (omit = leave opacity untouched). */
+  opacity?: number;
 }
 
 export interface CustomMotionPath {

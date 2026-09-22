@@ -125,6 +125,7 @@ export default function MotionPathSection({ clip }: { clip: Clip }) {
             stageW={stageW}
             stageH={stageH}
             duration={Math.max(0.2, clip.duration)}
+            base={{ scale: clip.transform.scale, rotation: clip.transform.rotation, opacity: clip.transform.opacity }}
           />
         </div>
       )}
@@ -158,6 +159,12 @@ export default function MotionPathSection({ clip }: { clip: Clip }) {
               t={k.t}
               x={k.x}
               y={k.y}
+              scale={k.scale ?? clip.transform.scale}
+              rotation={k.rotation ?? clip.transform.rotation}
+              opacity={k.opacity ?? clip.transform.opacity}
+              hasScale={k.scale !== undefined}
+              hasRotation={k.rotation !== undefined}
+              hasOpacity={k.opacity !== undefined}
               easing={k.easing}
               selected={selKey === i}
               isLast={i === keys.length - 1}
@@ -175,6 +182,12 @@ function WaypointRow(props: {
   t: number;
   x: number;
   y: number;
+  scale: number;
+  rotation: number;
+  opacity: number;
+  hasScale: boolean;
+  hasRotation: boolean;
+  hasOpacity: boolean;
   easing: string;
   selected: boolean;
   isLast: boolean;
@@ -184,8 +197,11 @@ function WaypointRow(props: {
   const [tDraft, setTDraft] = useState<string | null>(null);
   const [xDraft, setXDraft] = useState<string | null>(null);
   const [yDraft, setYDraft] = useState<string | null>(null);
+  const [sDraft, setSDraft] = useState<string | null>(null);
+  const [rDraft, setRDraft] = useState<string | null>(null);
+  const [oDraft, setODraft] = useState<string | null>(null);
 
-  const commit = (patch: { t?: number; x?: number; y?: number }): void => {
+  const commit = (patch: { t?: number; x?: number; y?: number; scale?: number; rotation?: number; opacity?: number }): void => {
     if (!dirty.current) {
       dirty.current = true;
       st.pushHistory();
@@ -197,8 +213,39 @@ function WaypointRow(props: {
     setTDraft(null);
     setXDraft(null);
     setYDraft(null);
+    setSDraft(null);
+    setRDraft(null);
+    setODraft(null);
     dirty.current = false;
   };
+
+  const num = (
+    label: string,
+    display: string,
+    setDraft: (v: string) => void,
+    apply: (v: number) => void,
+    step: number,
+    min?: number,
+    max?: number,
+    active?: boolean
+  ): React.ReactNode => (
+    <label className={active === false ? "mp-dim" : undefined}>
+      <span>{label}{active === false ? " ·" : ""}</span>
+      <input
+        type="number"
+        step={step}
+        min={min}
+        max={max}
+        value={display}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const v = Number(e.target.value);
+          if (Number.isFinite(v)) apply(v);
+        }}
+        onBlur={blur}
+      />
+    </label>
+  );
 
   return (
     <li className={`mp-key${props.selected ? " sel" : ""}`}>
@@ -211,49 +258,12 @@ function WaypointRow(props: {
         <span>{props.t.toFixed(2)}s</span>
       </button>
       <div className="mp-key-grid">
-        <label>
-          <span>t</span>
-          <input
-            type="number"
-            step={0.05}
-            min={0}
-            value={tDraft ?? props.t.toFixed(2)}
-            onChange={(e) => {
-              setTDraft(e.target.value);
-              const v = Number(e.target.value);
-              if (Number.isFinite(v)) commit({ t: Math.max(0, v) });
-            }}
-            onBlur={blur}
-          />
-        </label>
-        <label>
-          <span>x</span>
-          <input
-            type="number"
-            step={1}
-            value={xDraft ?? String(Math.round(props.x))}
-            onChange={(e) => {
-              setXDraft(e.target.value);
-              const v = Number(e.target.value);
-              if (Number.isFinite(v)) commit({ x: v });
-            }}
-            onBlur={blur}
-          />
-        </label>
-        <label>
-          <span>y</span>
-          <input
-            type="number"
-            step={1}
-            value={yDraft ?? String(Math.round(props.y))}
-            onChange={(e) => {
-              setYDraft(e.target.value);
-              const v = Number(e.target.value);
-              if (Number.isFinite(v)) commit({ y: v });
-            }}
-            onBlur={blur}
-          />
-        </label>
+        {num("t", tDraft ?? props.t.toFixed(2), setTDraft, (v) => commit({ t: Math.max(0, v) }), 0.05, 0)}
+        {num("x", xDraft ?? String(Math.round(props.x)), setXDraft, (v) => commit({ x: v }), 1)}
+        {num("y", yDraft ?? String(Math.round(props.y)), setYDraft, (v) => commit({ y: v }), 1)}
+        {num("zoom", sDraft ?? String(Math.round(props.scale * 100) / 100), setSDraft, (v) => commit({ scale: Math.max(0.01, v) }), 0.05, 0.01, undefined, props.hasScale)}
+        {num("rot°", rDraft ?? String(Math.round(props.rotation)), setRDraft, (v) => commit({ rotation: v }), 1, undefined, undefined, props.hasRotation)}
+        {num("op%", oDraft ?? String(Math.round(props.opacity * 100)), setODraft, (v) => commit({ opacity: Math.max(0, Math.min(100, v)) / 100 }), 1, 0, 100, props.hasOpacity)}
       </div>
       {props.isLast ? (
         <p className="mp-seg-hint">End of path — no outgoing segment.</p>
