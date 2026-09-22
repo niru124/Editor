@@ -10,7 +10,6 @@ import { useEditor } from "../store";
 import { ensureProcessedAudio, isProcessingAudio, processedAudioKey } from "../lib/noise";
 import { ColorField } from "./ColorPicker";
 import AdvancedEasing from "./animations/AdvancedEasing";
-import MotionPathSection from "./motionpath/MotionPathSection";
 
 export default function RightDock() {
   const open = useEditor((s) => s.rightDockOpen);
@@ -291,11 +290,6 @@ function ClipInspector() {
       )}
 
       <StyleSection clip={clip} />
-      {clip.plugin !== "audio.basic" && (
-        <Section title="Motion path">
-          <MotionPathSection clip={clip} />
-        </Section>
-      )}
       {clip.plugin === "text.basic" && <TextAnimSection clip={clip} />}
       {clip.plugin.startsWith("bg.") && <BgSection clip={clip} />}
     </>

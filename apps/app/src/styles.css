@@ -3227,3 +3227,20 @@ canvas#stage {
   height: 100%;
   display: block;
 }
+
+.mp-panel-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mp-clip-name {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--subtext0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

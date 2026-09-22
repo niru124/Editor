@@ -446,6 +446,7 @@ export function buildCommands(): Command[] {
         ["media", "Media", "library assets"],
         ["templates", "Templates", "template layout preset scene structure quick start"],
         ["animations", "Animations", "presets motion batch curve"],
+        ["motion", "Motion Path", "motion path waypoint keyframe move point curve"],
         ["text", "Text", "titles typography captions"],
         ["shape", "Shapes", "rect circle vector"],
         ["backgrounds", "Background", "background gradient solid animated aurora bubbles stars"],

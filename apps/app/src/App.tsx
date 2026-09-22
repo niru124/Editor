@@ -9,6 +9,7 @@ import RightDock from "./components/RightDock";
 import Timeline from "./components/timeline/Timeline";
 import HomeScreen from "./components/HomeScreen";
 import AnimationsPanel from "./components/animations/AnimationsPanel";
+import MotionPathPanel from "./components/motionpath/MotionPathPanel";
 import TextPanel from "./components/text/TextPanel";
 import ShapesPanel from "./components/shapes/ShapesPanel";
 import BackgroundsPanel from "./components/backgrounds/BackgroundsPanel";
@@ -169,6 +170,7 @@ function LeftDock({ panel }: { panel: PanelId }) {
   if (panel === "media") return <MediaDock onClose={close} />;
   if (panel === "templates") return <TemplatesPanel onClose={close} />;
   if (panel === "animations") return <AnimationsPanel onClose={close} />;
+  if (panel === "motion") return <MotionPathPanel onClose={close} />;
   if (panel === "text") return <TextPanel onClose={close} />;
   if (panel === "shape") return <ShapesPanel onClose={close} />;
   if (panel === "backgrounds") return <BackgroundsPanel onClose={close} />;
