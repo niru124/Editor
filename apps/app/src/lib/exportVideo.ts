@@ -163,8 +163,38 @@ function once(el: HTMLVideoElement, event: "seeked" | "canplay"): Promise<void> 
 }
 
 /**
+ * Resolve once the video actually has its current frame decoded
+ * (HAVE_CURRENT_DATA). Export is offline so — unlike realtime capture — we
+ * can afford to wait instead of baking the pink "decoding…" placeholder
+ * into the file. Always resolves (after `timeoutMs` at the latest) so a
+ * stuck video can't hang the export.
+ */
+function waitForDecodedFrame(video: HTMLVideoElement, timeoutMs = 2500): Promise<void> {
+  return new Promise((resolve) => {
+    if (video.readyState >= 2 && !video.seeking) {
+      resolve();
+      return;
+    }
+    const start = performance.now();
+    const tick = (): void => {
+      if (video.readyState >= 2 && !video.seeking) {
+        resolve();
+        return;
+      }
+      if (performance.now() - start >= timeoutMs) {
+        resolve();
+        return;
+      }
+      window.setTimeout(tick, 25);
+    };
+    tick();
+  });
+}
+
+/**
  * Seek every video element used by the project to its frame-accurate target
- * for timeline time `t`, awaiting seeks so the drawn frame is exact.
+ * for timeline time `t`, awaiting seeks AND decoded frames so the drawn
+ * frame is exact (no "decoding…" placeholders in the output).
  */
 async function seekVideosTo(project: Project, t: number): Promise<void> {
   const jobs: Promise<void>[] = [];
@@ -192,7 +222,11 @@ async function seekVideosTo(project: Project, t: number): Promise<void> {
           } catch {
             /* ignore — draw current frame */
           }
-          jobs.push(p);
+          jobs.push(p.then(() => waitForDecodedFrame(video)));
+        } else {
+          // No seek needed, but the current frame may still be decoding
+          // (slow source, first frames) — wait for it briefly.
+          jobs.push(waitForDecodedFrame(video, 800));
         }
       } catch {
         /* ignore seek errors */
