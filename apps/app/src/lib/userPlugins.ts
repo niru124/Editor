@@ -9,6 +9,11 @@ import {
   resetCustomTransitions,
   wrapAsTransitionPlugin,
   customTransitionPluginId,
+  listCustomAnimations,
+  registerCustomAnimation,
+  resetCustomAnimations,
+  wrapAsAnimationPlugin,
+  customAnimationPluginId,
 } from "@vedit/plugins-core";
 import { registry as engineRegistry } from "./render";
 
@@ -51,7 +56,9 @@ export function resetPlugins(): void {
   pluginPresets.clear();
   resetCustomBackgrounds();
   resetCustomTransitions();
+  resetCustomAnimations();
   syncCustomTransitionsToRegistry();
+  syncCustomAnimationsToRegistry();
 }
 
 interface RegisterFontStack {
@@ -156,6 +163,10 @@ function registerTransition(arg: unknown): void {
   registerCustomTransition(arg as Parameters<typeof registerCustomTransition>[0]);
 }
 
+function registerAnimation(arg: unknown): void {
+  registerCustomAnimation(arg as Parameters<typeof registerCustomAnimation>[0]);
+}
+
 /**
  * Mirror the custom-transition map into the engine registry so user
  * transitions behave exactly like built-ins (categories, panel cards,
@@ -189,6 +200,39 @@ export function syncCustomTransitionsToRegistry(): void {
   }
 }
 
+/**
+ * Mirror the custom-animation map into the engine registry so user
+ * animations behave exactly like built-ins (groups, panel cards, previews,
+ * batch apply). Removes stale "user.*" entries after resets/deletions.
+ */
+export function syncCustomAnimationsToRegistry(): void {
+  const wanted = new Map(
+    listCustomAnimations().map((def) => [customAnimationPluginId(def.id), wrapAsAnimationPlugin(def)])
+  );
+  for (const existing of engineRegistry.listAnimations()) {
+    if (existing.id.startsWith("user.") && !wanted.has(existing.id)) {
+      engineRegistry.unregisterAnimation(existing.id);
+    }
+  }
+  for (const [id, plugin] of wanted) {
+    if (!engineRegistry.getAnimation(id)) {
+      try {
+        engineRegistry.registerAnimation(plugin);
+      } catch (e) {
+        console.warn("[vedit] registering user animation failed:", e);
+      }
+    } else {
+      // Replace in place (definition may have changed).
+      engineRegistry.unregisterAnimation(id);
+      try {
+        engineRegistry.registerAnimation(plugin);
+      } catch (e) {
+        console.warn("[vedit] re-registering user animation failed:", e);
+      }
+    }
+  }
+}
+
 export interface PluginRunResult {
   ok: boolean;
   error?: string;
@@ -213,9 +257,11 @@ export function runPluginCode(
       registerTextStyle,
       registerBackground,
       registerTransition,
+      registerAnimation,
     };
     new Function("vedit", `"use strict";\n${code}`)(api);
     syncCustomTransitionsToRegistry();
+    syncCustomAnimationsToRegistry();
     return { ok: true, fonts: pluginFonts.size, presets: pluginPresets.size };
   } catch (e) {
     return {
@@ -437,6 +483,88 @@ export function initCustomTransitionSnippets(): void {
     const result = runPluginCode(snippet.code, { reset: false });
     if (!result.ok) {
       console.warn("[vedit] transition snippet failed:", result.error);
+    }
+  }
+}
+
+// ── Custom animation snippets ────────────────────────────────────────────────
+// Same model as transition snippets: raw user code (typically calling
+// vedit.registerAnimation) pasted/uploaded in the Animations panel, persisted
+// in localStorage so bookmarked animations survive across projects, and
+// re-applied at boot.
+
+const ANIM_SNIPPETS_KEY = "vedit.animations.snippets";
+
+export interface AnimationSnippet {
+  id: string;
+  code: string;
+}
+
+export function listAnimationSnippets(): AnimationSnippet[] {
+  try {
+    const raw = localStorage.getItem(ANIM_SNIPPETS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (s): s is AnimationSnippet =>
+        !!s && typeof s === "object" && typeof (s as AnimationSnippet).id === "string" && typeof (s as AnimationSnippet).code === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function persistAnimationSnippets(list: AnimationSnippet[]): void {
+  try {
+    localStorage.setItem(ANIM_SNIPPETS_KEY, JSON.stringify(list.slice(0, 30)));
+  } catch {
+    // quota — snippets stay for this session
+  }
+}
+
+/** Evaluate animation code live; on success persist it as a snippet. */
+export function saveAnimationSnippet(code: string): { ok: boolean; error?: string; names: string[] } {
+  const before = new Set(listCustomAnimations().map((a) => a.id));
+  const result = runPluginCode(code, { reset: false });
+  if (!result.ok) return { ok: false, error: result.error, names: [] };
+  const added = listCustomAnimations()
+    .filter((a) => !before.has(a.id))
+    .map((a) => a.name);
+  const list = [
+    ...listAnimationSnippets(),
+    {
+      id: `anisnip_${Math.random().toString(36).slice(2, 9)}`,
+      code: code.trim(),
+    },
+  ];
+  persistAnimationSnippets(list);
+  return { ok: true, error: undefined, names: added };
+}
+
+/** Remove a snippet and re-apply everything that remains. */
+export function removeAnimationSnippet(id: string): void {
+  const list = listAnimationSnippets().filter((s) => s.id !== id);
+  persistAnimationSnippets(list);
+  resetCustomAnimations();
+  syncCustomAnimationsToRegistry();
+  for (const snippet of list) {
+    const result = runPluginCode(snippet.code, { reset: false });
+    if (!result.ok) console.warn("[vedit] animation snippet failed:", result.error);
+  }
+  const stored = loadStoredPluginCode();
+  if (stored.trim()) {
+    const result = runPluginCode(stored, { reset: false });
+    if (!result.ok) console.warn("[vedit] stored plugin code failed:", result.error);
+  }
+}
+
+/** Boot: evaluate saved animation snippets (after plugin + bg + transition snippets). */
+export function initCustomAnimationSnippets(): void {
+  for (const snippet of listAnimationSnippets()) {
+    const result = runPluginCode(snippet.code, { reset: false });
+    if (!result.ok) {
+      console.warn("[vedit] animation snippet failed:", result.error);
     }
   }
 }

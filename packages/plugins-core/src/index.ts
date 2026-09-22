@@ -151,6 +151,15 @@ export {
   customTransitionPluginId,
   type CustomTransition,
 } from "./customTransitions.js";
+export {
+  registerCustomAnimation,
+  listCustomAnimations,
+  getCustomAnimation,
+  resetCustomAnimations,
+  wrapAsAnimationPlugin,
+  customAnimationPluginId,
+  type CustomAnimation,
+} from "./customAnimations.js";
 export { rectPlugin, type RectProps } from "./rect.js";
 export { circlePlugin, type CircleProps } from "./circle.js";
 export { imagePlugin, type ImageProps } from "./image.js";

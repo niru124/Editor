@@ -4,6 +4,8 @@ import type { AnimationAmount } from "@vedit/engine";
 import { registry } from "../../lib/render";
 import { useEditor } from "../../store";
 import { addPresetToClip, BATCH_SCOPES, resolveBatchScope, type BatchScope } from "../../lib/batch";
+import { listAnimationSnippets, removeAnimationSnippet, saveAnimationSnippet } from "../../lib/userPlugins";
+import { ANIMATION_SAMPLES } from "../../lib/animationSamples";
 import CurveEditor from "./CurveEditor";
 import AnimationPreview from "./AnimationPreview";
 
@@ -17,6 +19,7 @@ const GROUPS = [
   { id: "in", label: "In" },
   { id: "out", label: "Out" },
   { id: "loop", label: "Loop" },
+  { id: "custom", label: "Custom (code)" },
 ] as const;
 
 const RECORD_MS = 3000;
@@ -48,6 +51,9 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
   const [recording, setRecording] = useState(false);
   const [recordLeft, setRecordLeft] = useState(0);
   const [editingDef, setEditingDef] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
   const samplesRef = useRef<{ t: number; x: number; y: number }[]>([]);
   const rafRef = useRef<number | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
@@ -163,6 +169,50 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
     });
   }
 
+  /** Delete a user-authored code animation from its owning snippet, with confirmation. */
+  function deleteUserAnimation(pluginId: string, label: string): void {
+    const bareId = pluginId.slice("user.".length);
+    const owning = listAnimationSnippets().find((s) =>
+      new RegExp(`id\\s*:\\s*["']${bareId}["']`).test(s.code)
+    );
+    if (!owning) {
+      window.alert(
+        `"${label}" is registered by plugin code (vedit.plugins.js or the plugins editor) — remove it there instead.`
+      );
+      return;
+    }
+    if (
+      !window.confirm(
+        `Really delete the animation "${label}"?\n\nIt disappears from the panel. Clips already using it keep their saved settings but will play without it.`
+      )
+    ) {
+      return;
+    }
+    removeAnimationSnippet(owning.id);
+    useEditor.setState((s) => ({ rev: s.rev + 1 }));
+  }
+
+  function runCustomCode(raw: string): void {
+    if (!raw.trim()) return;
+    const result = saveAnimationSnippet(raw);
+    if (result.ok) {
+      setCode("");
+      setCodeError(null);
+      useEditor.setState((s) => ({ rev: s.rev + 1 }));
+    } else {
+      setCodeError(result.error ?? "Unknown error");
+    }
+  }
+
+  function uploadCustomCode(files: FileList | null): void {
+    if (!files || files.length === 0) return;
+    void (async () => {
+      for (const file of Array.from(files)) {
+        runCustomCode(await file.text());
+      }
+    })();
+  }
+
   const clipDur = selectedClip?.duration ?? 0;
 
   return (
@@ -186,31 +236,47 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
 
         {GROUPS.map((g) => {
           const anims = registry.listAnimations().filter((a) => a.group === g.id);
+          if (anims.length === 0) return null;
           return (
             <section key={g.id} className="anim-group">
               <header className="group-title">{g.label}</header>
               <div className="bg-grid tr-grid">
-                {anims.map((a) => (
-                  <div key={a.id} className="tr-card-wrap">
-                    <button
-                      className={`bg-card tr-card${selectedClipId ? "" : " disabled"}`}
-                      disabled={!selectedClipId}
-                      title={`Add ${a.label}`}
-                      onClick={() => addPreset(a.id, a.label, g.id)}
-                    >
-                      <AnimationPreview id={a.id} />
-                      <strong>{a.label}</strong>
-                      {a.loop ? <em>loops</em> : null}
-                    </button>
-                  </div>
-                ))}
+                {anims.map((a) => {
+                  const isUser = a.id.startsWith("user.");
+                  return (
+                    <div key={a.id} className="tr-card-wrap">
+                      <button
+                        className={`bg-card tr-card${selectedClipId ? "" : " disabled"}`}
+                        disabled={!selectedClipId}
+                        title={`Add ${a.label}${isUser ? " (your code — saved across projects)" : ""}`}
+                        onClick={() => addPreset(a.id, a.label, g.id)}
+                      >
+                        <AnimationPreview id={a.id} />
+                        <strong>{a.label}</strong>
+                        {a.loop ? <em>loops</em> : null}
+                      </button>
+                      {isUser && (
+                        <button
+                          className="tstyle-del bg-bookmark"
+                          title={`Delete "${a.label}" (removes its saved code)`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteUserAnimation(a.id, a.label);
+                          }}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </section>
           );
         })}
 
         <section className="anim-group">
-          <header className="group-title">Custom</header>
+          <header className="group-title">Recorded (mouse)</header>
           <div className="anim-custom-actions">
             {!recording ? (
               <button disabled={!selectedClipId} onClick={startRecording}>
@@ -275,6 +341,68 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
               onChange={(next: CustomAnim) => useEditor.getState().updateCustomAnim(next)}
             />
           )}
+        </section>
+
+        <section className="anim-group">
+          <header className="group-title">Custom (code)</header>
+          <input
+            ref={codeRef}
+            type="file"
+            accept=".js,text/javascript"
+            multiple
+            hidden
+            onChange={(e) => {
+              void uploadCustomCode(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <button className="seg-btn shape-import-btn" onClick={() => codeRef.current?.click()}>
+            Upload .js file…
+          </button>
+          <textarea
+            className="shape-paste plugins-code-inline"
+            rows={9}
+            spellCheck={false}
+            placeholder="…or paste vedit.registerAnimation({ id, name, apply }) code — pick a Samples example below to start"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <button
+            className="seg-btn"
+            disabled={!code.trim()}
+            title="Run now and keep for all projects"
+            onClick={() => runCustomCode(code)}
+          >
+            Run &amp; save
+          </button>
+          <label className="field">
+            <span>Samples</span>
+            <select
+              value=""
+              onChange={(e) => {
+                const sample = ANIMATION_SAMPLES.find((s) => s.id === e.target.value);
+                if (sample) {
+                  setCode(sample.code);
+                  setCodeError(null);
+                }
+                e.target.value = "";
+              }}
+            >
+              <option value="">Load an example…</option>
+              {ANIMATION_SAMPLES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {codeError && <p className="plugins-error">{codeError}</p>}
+          <p className="anim-hint">
+            apply(p, params, target) moves target.x / target.y / target.scale /
+            target.rotation / target.opacity with p sweeping 0→1. Saved snippets
+            persist across projects and appear above with live previews — hover a
+            card to delete it.
+          </p>
         </section>
 
         <section className="anim-group">

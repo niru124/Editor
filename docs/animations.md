@@ -53,6 +53,42 @@ Three ways to create one, all saved with the project (`customAnims` in the
 2. **Graph editor** — press `Graph` on any custom animation.
 3. Applied entries also expose the generic Length slider in "Applied".
 
+## Custom animations (code)
+
+Anyone can add animations with JavaScript — same trust model as custom
+backgrounds/transitions. In the Animations panel's **Custom (code)** section,
+pick a **Samples** example (float-up, overshoot pop, heartbeat, orbit drift,
+glitch shake, swirl-out), tweak it, and **Run & save** — or upload a `.js`
+file. The API:
+
+```js
+vedit.registerAnimation({
+  id: "my-float-up",
+  name: "My Float Up",
+  group: "in",              // quick | in | out | loop | custom
+  loop: false,              // true = repeats while the clip plays
+  amount: { key: "distance", label: "Distance", min: 0, max: 400, step: 5, unit: "px" },
+  defaults: { distance: 120 },
+  apply(p, params, target) {
+    // p — eased 0→1 across the animation's duration
+    // target.x / target.y (px) add; target.scale / target.opacity multiply;
+    // target.rotation adds degrees. Keep apply() pure in p so scrubbing and
+    // export stay deterministic (no Math.random — derive noise from p).
+    target.y -= params.distance * (1 - p);
+    target.opacity *= Math.min(1, p * 2);
+  },
+});
+```
+
+Snippets persist in localStorage and re-run at boot (alongside
+`vedit.plugins.js`, background and transition snippets), so bookmarked
+animations are available in every project. User animations register as
+first-class plugins under `user.*` ids — they show up in their group with
+live previews, expose their `amount` slider plus length controls, work with
+batch apply and easing overrides, round-trip through `.vproj`, and throwing
+user code is contained per-frame. Hover a user card to delete its snippet
+(animations registered by plugin code must be removed there instead).
+
 ## Curve editor (fine tuning)
 
 ToonSquid-style value-over-time graph per track: `x`, `y`, `scale`,

@@ -3,6 +3,7 @@ import App from "./App";
 import "./styles.css";
 import { useEditor } from "./store";
 import {
+  initCustomAnimationSnippets,
   initCustomBackgroundSnippets,
   initCustomTransitionSnippets,
   initUserPlugins,
@@ -23,6 +24,7 @@ void initSvgRaster();
 void initUserPlugins().then(() => {
   initCustomBackgroundSnippets();
   initCustomTransitionSnippets();
+  initCustomAnimationSnippets();
   if (typeof document !== "undefined" && document.fonts?.ready) {
     void document.fonts.ready.then(() => {
       useEditor.setState((s) => ({ rev: s.rev + 1 }));

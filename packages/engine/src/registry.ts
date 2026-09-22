@@ -31,6 +31,11 @@ export class Registry {
     return this.animations.get(id);
   }
 
+  /** Used by the custom-animation sync when user snippets change. */
+  unregisterAnimation(id: string): void {
+    this.animations.delete(id);
+  }
+
   listAnimations(): AnimationPlugin[] {
     return [...this.animations.values()];
   }
