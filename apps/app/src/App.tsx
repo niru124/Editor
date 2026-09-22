@@ -78,6 +78,11 @@ function EditorScreen() {
         void saveCurrent();
         return;
       }
+      if (mod && e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("vedit:open-export"));
+        return;
+      }
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       const st = useEditor.getState();
       if (mod && !e.shiftKey && e.key.toLowerCase() === "z") {

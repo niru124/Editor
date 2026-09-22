@@ -276,6 +276,14 @@ export function buildCommands(): Command[] {
       run: () => void saveProjectFile(),
     },
     {
+      id: "export.video",
+      title: "Export video… (MP4 / WebM)",
+      category: "Export",
+      keywords: "export video render mp4 webm movie download share",
+      shortcut: "Ctrl+E",
+      run: () => window.dispatchEvent(new CustomEvent("vedit:open-export")),
+    },
+    {
       id: "project.home",
       title: "Back to projects home",
       category: "Project",
