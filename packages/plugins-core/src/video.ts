@@ -11,6 +11,30 @@ export interface VideoProps extends BlurProps {
   speed?: number;
   /** Corner radius in px for rounded-corner clipping. */
   radius?: number;
+  /**
+   * Clip audio level; 1 = 100%, may exceed 1 for boost (WebAudio gain).
+   * Defaults to 0 (muted) — raise it to hear the video's own sound.
+   */
+  volume?: number;
+  /** Seconds of linear audio fade from silence at the clip's head. */
+  fadeIn?: number;
+  /** Seconds of linear audio fade to silence at the clip's tail. */
+  fadeOut?: number;
+}
+
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+function audioEnvelope(localTime: number, clipDuration: number, fadeIn: number, fadeOut: number): number {
+  // Fade envelope only; the base volume is applied on top so boosts (>100%)
+  // keep their headroom while fades still ramp from true silence.
+  let v = 1;
+  const fi = Math.max(0, fadeIn);
+  const fo = Math.max(0, fadeOut);
+  if (fi > 0 && localTime < fi) v *= localTime / fi;
+  if (fo > 0 && localTime > clipDuration - fo) {
+    v *= Math.max(0, (clipDuration - localTime) / fo);
+  }
+  return v;
 }
 
 function traceRoundedRect(
@@ -47,6 +71,9 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
     sourceIn: 0,
     speed: 1,
     radius: 0,
+    volume: 0,
+    fadeIn: 0,
+    fadeOut: 0,
   },
   fields: [
     { key: "assetId", label: "Asset id", type: "string" },
@@ -55,6 +82,9 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
     { key: "sourceIn", label: "Source in (s)", type: "number", min: 0 },
     { key: "speed", label: "Speed", type: "number", min: 0.25, step: 0.05 },
     { key: "radius", label: "Radius", type: "number", min: 0 },
+    { key: "volume", label: "Volume", type: "number", min: 0, max: 2, step: 0.05 },
+    { key: "fadeIn", label: "Fade in (s)", type: "number", min: 0, step: 0.1 },
+    { key: "fadeOut", label: "Fade out (s)", type: "number", min: 0, step: 0.1 },
   ],
   bounds(props: VideoProps): { w: number; h: number } {
     return { w: props.width, h: props.height };
@@ -86,6 +116,26 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
       const sourceIn = Math.max(0, props.sourceIn ?? 0);
       const speed = Math.max(0.0625, props.speed ?? 1);
       const target = Math.min(localTime * speed + sourceIn, Math.max(sourceIn, dur - 0.001));
+      const volume = Math.max(0, Math.min(2, props.volume ?? 0));
+      const env = audioEnvelope(
+        localTime,
+        frame.clipDuration,
+        props.fadeIn ?? 0,
+        props.fadeOut ?? 0
+      );
+
+      // Clip audio: unmute only while audible — the element stays muted at
+      // load (autoplay-safe) and while scrubbed/paused, exactly like the
+      // audio plugin's element handling.
+      const audible = volume > 0 && frame.playing;
+      video.muted = !audible;
+      const gain = assets.audioGain(video);
+      if (gain) {
+        gain.gain.value = audible ? Math.max(0, volume * env) : 0;
+        video.volume = 1;
+      } else {
+        video.volume = audible ? clamp01(Math.min(1, volume) * env) : 0;
+      }
 
       if (frame.playing) {
         video.playbackRate = speed;

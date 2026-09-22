@@ -115,18 +115,18 @@ export class AssetStore {
   private audios = new Map<string, HTMLAudioElement>();
   private objectUrls = new Map<string, string>();
   private audioCtx: AudioContext | null = null;
-  private audioGains = new Map<HTMLAudioElement, GainNode>();
+  private audioGains = new Map<HTMLMediaElement, GainNode>();
 
   has(assetId: string): boolean {
     return this.images.has(assetId) || this.videos.has(assetId) || this.audios.has(assetId);
   }
 
   /**
-   * Routes an audio element through a WebAudio gain node so volume can
+   * Routes an audio/video element through a WebAudio gain node so volume can
    * exceed the element's hard 0–1 cap (boost up to ~2×). Returns undefined
    * when WebAudio is unavailable — callers fall back to el.volume.
    */
-  audioGain(el: HTMLAudioElement): GainNode | undefined {
+  audioGain(el: HTMLMediaElement): GainNode | undefined {
     try {
       if (!this.audioCtx) {
         const Ctor =

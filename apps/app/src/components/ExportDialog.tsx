@@ -156,9 +156,9 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
           {doneMsg && <p className="plugins-ok">{doneMsg}</p>}
           <p className="dock-hint">
             Timeline audio clips (volume, speed, fades) are mixed into the file
-            when the browser supports audio encoding — video-only clips stay silent.
-            Frames are timestamped exactly, so the output plays at true speed.
-            Keep the tab visible until the download starts.
+            when the browser supports audio encoding — unmuted video clips join
+            the mix too. Frames are timestamped exactly, so the output plays at
+            true speed. Keep the tab visible until the download starts.
           </p>
         </div>
         <footer className="builder-foot">

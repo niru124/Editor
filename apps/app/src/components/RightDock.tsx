@@ -710,6 +710,52 @@ function StyleSection({ clip }: { clip: Clip }) {
               min={0}
               onCommit={commitNum("sourceIn")}
             />
+            <RangeField
+              label="Clip volume"
+              value={Number(clip.props.volume ?? 0)}
+              min={0}
+              max={2}
+              step={0.01}
+              format={(v) => `${Math.round(v * 100)}%`}
+              onCommit={(v) => update({ volume: v })}
+            />
+            <div className="grid-2">
+              <NumField
+                label="Vol %"
+                value={Number(clip.props.volume ?? 0) * 100}
+                step={5}
+                min={0}
+                max={200}
+                onCommit={(v) => update({ volume: Math.max(0, Math.min(200, v)) / 100 })}
+              />
+              <button
+                className={`seg-btn${Number(clip.props.volume ?? 0) > 0 ? " active" : ""}`}
+                title={Number(clip.props.volume ?? 0) > 0 ? "Mute this clip's own sound" : "Hear this clip's own sound"}
+                onClick={() => {
+                  useEditor.getState().pushHistory();
+                  update({ volume: Number(clip.props.volume ?? 0) > 0 ? 0 : 1 });
+                }}
+              >
+                {Number(clip.props.volume ?? 0) > 0 ? "Mute" : "Unmute"}
+              </button>
+            </div>
+            <div className="grid-2">
+              <NumField
+                label="Fade in (s)"
+                value={Number(clip.props.fadeIn ?? 0)}
+                step={0.1}
+                min={0}
+                onCommit={commitNum("fadeIn")}
+              />
+              <NumField
+                label="Fade out (s)"
+                value={Number(clip.props.fadeOut ?? 0)}
+                step={0.1}
+                min={0}
+                onCommit={commitNum("fadeOut")}
+              />
+            </div>
+            <p className="dock-hint">Video clips start muted — raise the volume or Unmute to hear them.</p>
           </>
         )}
         <p className="dock-hint">0 = natural size</p>

@@ -107,9 +107,10 @@ function clipAudioUrl(project: Project, clip: Clip): string | null {
 }
 
 /**
- * Offline mix of every audible audio.basic clip. Honors volume (incl. boost),
- * speed, sourceIn trims, fades and baked noise-reduction variants.
- * Returns null when there is nothing audible to mix.
+ * Offline mix of every audible clip: audio.basic tracks plus video.basic
+ * clips opted in via volume > 0 (video clips start muted). Honors volume
+ * (incl. boost), speed, sourceIn trims, fades and baked noise-reduction
+ * variants. Returns null when there is nothing audible to mix.
  */
 export async function mixTimelineAudio(
   project: Project,
@@ -119,12 +120,14 @@ export async function mixTimelineAudio(
   const clips: { clip: Clip; url: string }[] = [];
   for (const track of project.tracks) {
     for (const clip of track.clips) {
-      if (clip.plugin !== "audio.basic") continue;
-      if (Math.max(0, Math.min(2, Number(clip.props.volume ?? 1))) <= 0) continue;
-      // Make sure denoised variants are baked before we read them.
+      const isVideo = clip.plugin === "video.basic";
+      if (clip.plugin !== "audio.basic" && !isVideo) continue;
+      const defaultVolume = isVideo ? 0 : 1;
+      if (Math.max(0, Math.min(2, Number(clip.props.volume ?? defaultVolume))) <= 0) continue;
+      // Make sure denoised variants are baked before we read them (audio only).
       const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
       const asset = project.assets?.find((a) => a.id === assetId);
-      const pct = Math.round(Math.max(0, Math.min(2, Number(clip.props.denoise ?? 0))) * 100);
+      const pct = !isVideo ? Math.round(Math.max(0, Math.min(2, Number(clip.props.denoise ?? 0))) * 100) : 0;
       if (asset && pct > 0) {
         try {
           await ensureProcessedAudio(asset, pct);
@@ -154,7 +157,7 @@ export async function mixTimelineAudio(
       duration: clip.duration,
       sourceIn: Math.max(0, Number(clip.props.sourceIn ?? 0)),
       speed: Math.max(0.0625, Number(clip.props.speed ?? 1)),
-      volume: Math.max(0, Math.min(2, Number(clip.props.volume ?? 1))),
+      volume: Math.max(0, Math.min(2, Number(clip.props.volume ?? (clip.plugin === "video.basic" ? 0 : 1)))),
       fadeIn: Math.max(0, Number(clip.props.fadeIn ?? 0)),
       fadeOut: Math.max(0, Number(clip.props.fadeOut ?? 0)),
     }, MIX_RATE);
