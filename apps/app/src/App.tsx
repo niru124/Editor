@@ -108,6 +108,10 @@ function EditorScreen() {
         st.toggleCropMode();
         return;
       }
+      if (e.key === "p" || e.key === "P") {
+        if (st.selectedClipId) st.togglePathTool();
+        return;
+      }
       if (e.key === "Delete" || e.key === "Backspace") {
         st.deleteSelected();
       }

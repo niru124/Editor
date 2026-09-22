@@ -20,6 +20,7 @@ import {
 } from "../lib/align";
 import { buildClipMenuItems } from "../lib/clipMenu";
 import ContextMenu, { type MenuState } from "./timeline/ClipContextMenu";
+import MotionPathOverlay from "./motionpath/MotionPathOverlay";
 
 const SNAP_PX = 8;
 /** Plugins whose props carry explicit width/height, so corners can free-resize. */
@@ -428,6 +429,7 @@ export default function StageView({ canvasRef }: Props) {
           onContextMenu={onContextMenu}
         />
         <canvas className="stage-overlay" ref={overlayRef} />
+        <MotionPathOverlay canvasRef={canvasRef} />
         {editClip && (
           <TextStageEditor clip={editClip} canvasRef={canvasRef} onClose={() => useEditor.getState().setTextEditClipId(null)} />
         )}

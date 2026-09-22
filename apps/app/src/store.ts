@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Asset, Clip, Crop, CustomAnim, Project, Transform } from "@vedit/schema";
+import type { Asset, Clip, Crop, CustomAnim, Keyframe, Project, Transform } from "@vedit/schema";
 import { DEFAULT_CROP } from "@vedit/schema";
 import { projectDuration } from "@vedit/engine";
 import { getTextPreset } from "./lib/textStyles";
@@ -96,6 +96,29 @@ export interface EditorState {
   updateClipAnimParam: (clipId: string, animId: string, key: string, value: number) => void;
   updateClipAnimDuration: (clipId: string, animId: string, duration: number) => void;
   removeAnimationFromClip: (clipId: string, animId: string) => void;
+  /** Motion-path (right sidebar): waypoints live in the clip's x/y keyframes. */
+  showMotionPath: boolean;
+  setShowMotionPath: (v: boolean) => void;
+  /** When armed, clicking the stage drops a waypoint instead of selecting. */
+  pathTool: boolean;
+  setPathTool: (v: boolean) => void;
+  togglePathTool: () => void;
+  /** Index into the merged waypoint list, or null. */
+  selectedPathKey: number | null;
+  setSelectedPathKey: (v: number | null) => void;
+  addPathKey: (clipId: string, t: number, x: number, y: number, easing?: string) => void;
+  /** Hot-path friendly: does NOT push history (caller pushes once per gesture). */
+  updatePathKey: (
+    clipId: string,
+    index: number,
+    patch: { t?: number; x?: number; y?: number; easing?: string }
+  ) => void;
+  removePathKey: (clipId: string, index: number) => void;
+  setPathKeys: (
+    clipId: string,
+    keys: { t: number; x: number; y: number; easing?: string }[]
+  ) => void;
+  clearPathKeys: (clipId: string) => void;
   splitSelected: () => void;
   duplicateSelected: () => void;
   fitClipToCanvas: (
@@ -171,6 +194,90 @@ export function findClip(
 
 function rid(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+const PATH_T_EPS = 1e-6;
+
+function trackOf(clip: Clip, prop: "x" | "y"): Keyframe[] {
+  if (!clip.keyframes[prop]) clip.keyframes[prop] = [];
+  return clip.keyframes[prop]!;
+}
+
+/** Ordered union of x/y keyframe times (the waypoint timeline). */
+function mergedPathTimes(clip: Clip): number[] {
+  const xs = clip.keyframes["x"] ?? clip.keyframes["transform.x"] ?? [];
+  const ys = clip.keyframes["y"] ?? clip.keyframes["transform.y"] ?? [];
+  const times: number[] = [];
+  for (const k of [...xs, ...ys]) {
+    if (!times.some((t) => Math.abs(t - k.t) < PATH_T_EPS)) times.push(k.t);
+  }
+  return times.sort((a, b) => a - b);
+}
+
+function pathIndexOf(clip: Clip, t: number): number {
+  return mergedPathTimes(clip).findIndex((v) => Math.abs(v - t) < 1e-4);
+}
+
+function upsertTrackKey(clip: Clip, prop: "x" | "y", t: number, v: number, easing?: string): void {
+  const track = trackOf(clip, prop);
+  const existing = track.find((k) => Math.abs(k.t - t) < 1e-4);
+  if (existing) {
+    existing.v = v;
+    if (easing !== undefined) {
+      if (easing === "linear") delete existing.easing;
+      else existing.easing = easing;
+    }
+  } else {
+    track.push({
+      t,
+      v,
+      ...(easing && easing !== "linear" ? { easing } : {}),
+    });
+    track.sort((a, b) => a.t - b.t);
+  }
+}
+
+function setTrackValueAt(clip: Clip, prop: "x" | "y", t: number, v: number): void {
+  const track = trackOf(clip, prop);
+  const existing = track.find((k) => Math.abs(k.t - t) < PATH_T_EPS);
+  if (existing) existing.v = v;
+  else {
+    track.push({ t, v });
+    track.sort((a, b) => a.t - b.t);
+  }
+}
+
+function setTrackEasingAt(clip: Clip, prop: "x" | "y", t: number, easing: string): void {
+  const track = trackOf(clip, prop);
+  const existing = track.find((k) => Math.abs(k.t - t) < PATH_T_EPS);
+  if (!existing) return;
+  if (easing === "linear") delete existing.easing;
+  else existing.easing = easing;
+}
+
+function moveTrackKey(clip: Clip, prop: "x" | "y", from: number, to: number): void {
+  if (Math.abs(from - to) < PATH_T_EPS) return;
+  const track = trackOf(clip, prop);
+  const idx = track.findIndex((k) => Math.abs(k.t - from) < PATH_T_EPS);
+  if (idx < 0) return;
+  const [moved] = track.splice(idx, 1);
+  if (!moved) return;
+  moved.t = to;
+  const clash = track.find((k) => Math.abs(k.t - to) < 1e-4);
+  if (clash) {
+    clash.v = moved.v;
+    if (moved.easing !== undefined) clash.easing = moved.easing;
+  } else {
+    track.push(moved);
+  }
+  track.sort((a, b) => a.t - b.t);
+}
+
+function deleteTrackKey(clip: Clip, prop: "x" | "y", t: number): void {
+  const track = clip.keyframes[prop];
+  if (!track) return;
+  clip.keyframes[prop] = track.filter((k) => Math.abs(k.t - t) >= PATH_T_EPS);
+  if (clip.keyframes[prop]!.length === 0) delete clip.keyframes[prop];
 }
 
 function buildClip(
@@ -334,6 +441,95 @@ export const useEditor = create<EditorState>()((set, get) => ({
     set({ rev: get().rev + 1 });
   },
 
+  showMotionPath: true,
+  setShowMotionPath: (v) => set({ showMotionPath: v }),
+  pathTool: false,
+  setPathTool: (v) => set({ pathTool: v }),
+  togglePathTool: () => set((s) => ({ pathTool: !s.pathTool })),
+  selectedPathKey: null,
+  setSelectedPathKey: (v) => set({ selectedPathKey: v }),
+
+  addPathKey: (clipId, t, x, y, easing) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    const clip = found.clip;
+    const tc = Math.max(0, Math.min(Number(t.toFixed(3)), Math.max(0, clip.duration - 1e-3)));
+    upsertTrackKey(clip, "x", tc, Math.round(x * 10) / 10, easing);
+    upsertTrackKey(clip, "y", tc, Math.round(y * 10) / 10, easing);
+    set({ selectedPathKey: pathIndexOf(clip, tc), rev: get().rev + 1 });
+  },
+
+  updatePathKey: (clipId, index, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const clip = found.clip;
+    const cur = mergedPathTimes(clip)[index];
+    if (cur === undefined) return;
+    if (patch.x !== undefined) setTrackValueAt(clip, "x", cur, Math.round(patch.x * 10) / 10);
+    if (patch.y !== undefined) setTrackValueAt(clip, "y", cur, Math.round(patch.y * 10) / 10);
+    if (patch.easing !== undefined) {
+      setTrackEasingAt(clip, "x", cur, patch.easing);
+      setTrackEasingAt(clip, "y", cur, patch.easing);
+    }
+    let nextIndex = index;
+    if (patch.t !== undefined) {
+      const tc = Math.max(0, Math.min(Number(patch.t.toFixed(3)), Math.max(0, clip.duration - 1e-3)));
+      moveTrackKey(clip, "x", cur, tc);
+      moveTrackKey(clip, "y", cur, tc);
+      nextIndex = pathIndexOf(clip, tc);
+    }
+    set({ selectedPathKey: nextIndex, rev: get().rev + 1 });
+  },
+
+  removePathKey: (clipId, index) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const t = mergedPathTimes(found.clip)[index];
+    if (t === undefined) return;
+    get().pushHistory();
+    deleteTrackKey(found.clip, "x", t);
+    deleteTrackKey(found.clip, "y", t);
+    set({ selectedPathKey: null, rev: get().rev + 1 });
+  },
+
+  setPathKeys: (clipId, keys) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    const clip = found.clip;
+    const rest = Object.fromEntries(
+      Object.entries(clip.keyframes).filter(([k]) => k !== "x" && k !== "y" && k !== "transform.x" && k !== "transform.y")
+    );
+    const sorted = [...keys].sort((a, b) => a.t - b.t);
+    if (sorted.length > 0) {
+      rest["x"] = sorted.map((k) => ({
+        t: Number(k.t.toFixed(3)),
+        v: Math.round(k.x * 10) / 10,
+        ...(k.easing && k.easing !== "linear" ? { easing: k.easing } : {}),
+      }));
+      rest["y"] = sorted.map((k) => ({
+        t: Number(k.t.toFixed(3)),
+        v: Math.round(k.y * 10) / 10,
+        ...(k.easing && k.easing !== "linear" ? { easing: k.easing } : {}),
+      }));
+    }
+    clip.keyframes = rest;
+    set({ selectedPathKey: null, rev: get().rev + 1 });
+  },
+
+  clearPathKeys: (clipId) => {
+    get().setPathKeys(clipId, []);
+  },
+
   pushHistory(): void {
     const p = get().project;
     if (!p) return;
@@ -345,7 +541,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   setPlaying: (v) => set({ playing: v }),
   togglePlay: () => set((s) => ({ playing: !s.playing })),
   select: (id) => {
-    set({ selectedClipId: id, selectedClipIds: id ? [id] : [] });
+    set({ selectedClipId: id, selectedClipIds: id ? [id] : [], selectedPathKey: null });
   },
 
   toggleClipSelect: (id) => {
@@ -377,6 +573,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       playing: false,
       selectedClipId: null,
       selectedClipIds: [],
+      selectedPathKey: null,
       past: [],
       future: [],
       storageId: opts?.storageId ?? null,

@@ -39,6 +39,23 @@ const builtins: Record<string, EasingFn> = {
     const c3 = c1 + 1;
     return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
   },
+  easeInBack: (t) => {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return c3 * t * t * t - c1 * t * t;
+  },
+  easeInOutBack: (t) => {
+    const c1 = 1.70158 * 1.525;
+    const c2 = c1 + 1;
+    if (t < 0.5) return (Math.pow(2 * t, 2) * ((c2 + 1) * 2 * t - c2)) / 2;
+    return (Math.pow(2 * t - 2, 2) * ((c2 + 1) * (t * 2 - 2) + c2) + 2) / 2;
+  },
+  easeInElastic: (t) => {
+    const c4 = (2 * Math.PI) / 3;
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    return -Math.pow(2, 10 * t - 10) * Math.sin((t * 10 - 10.75) * c4);
+  },
   easeOutElastic: (t) => {
     const c4 = (2 * Math.PI) / 3;
     if (t <= 0) return 0;

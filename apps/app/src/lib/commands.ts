@@ -284,6 +284,18 @@ export function buildCommands(): Command[] {
       run: () => window.dispatchEvent(new CustomEvent("vedit:open-export")),
     },
     {
+      id: "motionpath.tool",
+      title: "Toggle motion-path point tool",
+      category: "Motion path",
+      keywords: "motion path waypoint keyframe move animate point tool",
+      shortcut: "P",
+      run: () => {
+        const s = st();
+        if (!s.selectedClipId) return;
+        s.togglePathTool();
+      },
+    },
+    {
       id: "project.home",
       title: "Back to projects home",
       category: "Project",

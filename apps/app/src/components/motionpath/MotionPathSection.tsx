@@ -1,0 +1,241 @@
+import { useRef, useState } from "react";
+import type { Clip } from "@vedit/schema";
+import { useEditor } from "../../store";
+import { renderer } from "../../lib/render";
+import {
+  MOVE_EASINGS,
+  PATH_PRESETS,
+  easingLabel,
+  getPathKeys,
+} from "../../lib/motionPath";
+
+function localTimeOf(clip: Clip): number {
+  const t = useEditor.getState().time - clip.start;
+  return Math.max(0, Math.min(t, Math.max(0, clip.duration - 1e-3)));
+}
+
+export default function MotionPathSection({ clip }: { clip: Clip }) {
+  const rev = useEditor((s) => s.rev);
+  const time = useEditor((s) => s.time);
+  void rev;
+  const st = useEditor.getState();
+  const showPath = useEditor((s) => s.showMotionPath);
+  const pathTool = useEditor((s) => s.pathTool);
+  const selKey = useEditor((s) => s.selectedPathKey);
+
+  const keys = getPathKeys(clip);
+  const local = Math.max(0, Math.min(time - clip.start, clip.duration));
+  const inRange = time >= clip.start && time <= clip.start + clip.duration;
+
+  function addAtPlayhead(): void {
+    const lt = localTimeOf(clip);
+    const tr = renderer.evaluateTransform(clip, lt);
+    st.addPathKey(clip.id, lt, tr.x, tr.y, "easeInOut");
+  }
+
+  function applyPreset(id: string): void {
+    const preset = PATH_PRESETS.find((p) => p.id === id);
+    const project = st.project;
+    if (!preset || !project) return;
+    st.setPathKeys(
+      clip.id,
+      preset.build(clip.transform.x, clip.transform.y, clip.duration, project.meta.width, project.meta.height)
+    );
+  }
+
+  return (
+    <div className="mp-section">
+      <div className="mp-toggles">
+        <label className="mp-check">
+          <input
+            type="checkbox"
+            checked={showPath}
+            onChange={(e) => st.setShowMotionPath(e.target.checked)}
+          />
+          Show path
+        </label>
+        <button
+          className={`seg-btn${pathTool ? " active" : ""}`}
+          title="Click the canvas to drop waypoints at the playhead"
+          onClick={() => st.togglePathTool()}
+        >
+          {pathTool ? "● Add points: on" : "＋ Add points"}
+        </button>
+      </div>
+
+      {keys.length === 0 ? (
+        <p className="dock-hint">
+          No motion path yet — pick a preset below, or arm “Add points” and click
+          the canvas. Waypoint times follow the playhead, so scrub first, then click.
+        </p>
+      ) : (
+        <p className="dock-hint">
+          {keys.length} waypoint{keys.length === 1 ? "" : "s"} · drag points on the
+          canvas{inRange ? " · playhead is on this clip" : " · move the playhead over this clip to preview"}.
+        </p>
+      )}
+
+      <div className="mp-presets">
+        {PATH_PRESETS.map((p) => (
+          <button key={p.id} className="mp-preset" title={p.desc} onClick={() => applyPreset(p.id)}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mp-actions">
+        <button
+          title="Drop a waypoint at the playhead using the object's current position"
+          onClick={addAtPlayhead}
+        >
+          ＋ Point at playhead ({local.toFixed(2)}s)
+        </button>
+        {keys.length > 0 && (
+          <button
+            title="Remove the whole path (object stays where it is)"
+            onClick={() => {
+              if (window.confirm("Remove the motion path from this clip?")) st.clearPathKeys(clip.id);
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      {keys.length > 0 && (
+        <ol className="mp-keys">
+          {keys.map((k, i) => (
+            <WaypointRow
+              key={`${k.t.toFixed(3)}-${i}`}
+              clipId={clip.id}
+              index={i}
+              t={k.t}
+              x={k.x}
+              y={k.y}
+              easing={k.easing}
+              selected={selKey === i}
+              isLast={i === keys.length - 1}
+            />
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function WaypointRow(props: {
+  clipId: string;
+  index: number;
+  t: number;
+  x: number;
+  y: number;
+  easing: string;
+  selected: boolean;
+  isLast: boolean;
+}) {
+  const st = useEditor.getState();
+  const dirty = useRef(false);
+  const [tDraft, setTDraft] = useState<string | null>(null);
+  const [xDraft, setXDraft] = useState<string | null>(null);
+  const [yDraft, setYDraft] = useState<string | null>(null);
+
+  const commit = (patch: { t?: number; x?: number; y?: number }): void => {
+    if (!dirty.current) {
+      dirty.current = true;
+      st.pushHistory();
+    }
+    st.updatePathKey(props.clipId, props.index, patch);
+  };
+
+  const blur = (): void => {
+    setTDraft(null);
+    setXDraft(null);
+    setYDraft(null);
+    dirty.current = false;
+  };
+
+  return (
+    <li className={`mp-key${props.selected ? " sel" : ""}`}>
+      <button
+        className="mp-key-head"
+        title="Select this waypoint (highlights it on the canvas)"
+        onClick={() => st.setSelectedPathKey(props.selected ? null : props.index)}
+      >
+        <strong>{props.index + 1}</strong>
+        <span>{props.t.toFixed(2)}s</span>
+      </button>
+      <div className="mp-key-grid">
+        <label>
+          <span>t</span>
+          <input
+            type="number"
+            step={0.05}
+            min={0}
+            value={tDraft ?? props.t.toFixed(2)}
+            onChange={(e) => {
+              setTDraft(e.target.value);
+              const v = Number(e.target.value);
+              if (Number.isFinite(v)) commit({ t: Math.max(0, v) });
+            }}
+            onBlur={blur}
+          />
+        </label>
+        <label>
+          <span>x</span>
+          <input
+            type="number"
+            step={1}
+            value={xDraft ?? String(Math.round(props.x))}
+            onChange={(e) => {
+              setXDraft(e.target.value);
+              const v = Number(e.target.value);
+              if (Number.isFinite(v)) commit({ x: v });
+            }}
+            onBlur={blur}
+          />
+        </label>
+        <label>
+          <span>y</span>
+          <input
+            type="number"
+            step={1}
+            value={yDraft ?? String(Math.round(props.y))}
+            onChange={(e) => {
+              setYDraft(e.target.value);
+              const v = Number(e.target.value);
+              if (Number.isFinite(v)) commit({ y: v });
+            }}
+            onBlur={blur}
+          />
+        </label>
+      </div>
+      {props.isLast ? (
+        <p className="mp-seg-hint">End of path — no outgoing segment.</p>
+      ) : (
+        <label className="field mp-ease">
+          <span>Move → {props.index + 2}: {easingLabel(props.easing)}</span>
+          <select
+            value={MOVE_EASINGS.some((e) => e.id === props.easing) ? props.easing : "linear"}
+            onChange={(e) => {
+              st.pushHistory();
+              st.updatePathKey(props.clipId, props.index, { easing: e.target.value });
+            }}
+          >
+            {MOVE_EASINGS.map((e) => (
+              <option key={e.id} value={e.id} title={e.hint}>
+                {e.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button
+        className="mp-del"
+        title="Delete this waypoint"
+        onClick={() => st.removePathKey(props.clipId, props.index)}
+      >
+        ×
+      </button>
+    </li>
+  );
+}
