@@ -4,6 +4,7 @@ import { LABELS } from "./IconRail";
 const DESCRIPTIONS: Record<Exclude<PanelId, "media" | "templates" | "effects">, string> = {
   animations: "Presets, mouse recording and a curve graph editor.",
   motion: "Canvas motion paths with waypoints and movement styles.",
+  voiceover: "Record narration straight onto the timeline.",
   text: "Preset title styles, animated captions and typography controls.",
   shape: "Rectangles, circles, lines and editable vector shapes.",
   backgrounds: "Solid, gradient, animated and media backdrops with scopes.",

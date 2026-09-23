@@ -3260,3 +3260,44 @@ canvas#stage {
   background: var(--crust);
   display: block;
 }
+
+/* --- Voiceover studio ------------------------------------------------------- */
+
+.vo-meter {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--crust);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.vo-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--green);
+  transition: width 0.05s linear;
+}
+
+.vo-record {
+  font-size: 14px;
+  padding: 9px 12px;
+}
+
+.vo-count {
+  font-size: 56px;
+  font-weight: 800;
+  text-align: center;
+  color: var(--red);
+  line-height: 1.4;
+}
+
+.vo-elapsed {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  color: var(--subtext0);
+  text-align: center;
+}
+
+.vo-preview {
+  width: 100%;
+}

@@ -324,6 +324,17 @@ export function buildCommands(): Command[] {
       run: () => void importFolderDialog(),
     },
     {
+      id: "voiceover.open",
+      title: "Open voiceover recorder",
+      category: "Media",
+      keywords: "mic record narration voice voiceover audio",
+      shortcut: "V",
+      run: () => {
+        st().setActivePanel("voiceover");
+        st().setLeftPanelOpen(true);
+      },
+    },
+    {
       id: "text.add",
       title: "Add styled text (open Text panel)",
       category: "Text",
@@ -444,6 +455,7 @@ export function buildCommands(): Command[] {
     ...(
       [
         ["media", "Media", "library assets"],
+        ["voiceover", "Voiceover", "mic record narration voiceover audio"],
         ["templates", "Templates", "template layout preset scene structure quick start"],
         ["animations", "Animations", "presets motion batch curve"],
         ["motion", "Motion Path", "motion path waypoint keyframe move point curve"],

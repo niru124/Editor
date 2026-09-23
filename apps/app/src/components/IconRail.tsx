@@ -1,10 +1,16 @@
-export type PanelId = "media" | "templates" | "animations" | "motion" | "text" | "shape" | "backgrounds" | "transitions" | "lottie";
+export type PanelId = "media" | "voiceover" | "templates" | "animations" | "motion" | "text" | "shape" | "backgrounds" | "transitions" | "lottie";
 
 const ICONS: Record<PanelId, React.ReactNode> = {
   media: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" />
+    </>
+  ),
+  voiceover: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" />
     </>
   ),
   templates: (
@@ -60,6 +66,7 @@ const ICONS: Record<PanelId, React.ReactNode> = {
 
 const LABELS: Record<PanelId, string> = {
   media: "Media",
+  voiceover: "Voiceover",
   templates: "Templates",
   animations: "Animations",
   motion: "Motion Path",
@@ -77,7 +84,7 @@ export default function IconRail({
   active: PanelId;
   onSelect: (id: PanelId) => void;
 }) {
-  const order: PanelId[] = ["media", "templates", "animations", "motion", "text", "shape", "backgrounds", "transitions", "lottie"];
+  const order: PanelId[] = ["media", "voiceover", "templates", "animations", "motion", "text", "shape", "backgrounds", "transitions", "lottie"];
   return (
     <nav className="rail">
       {order.map((id) => (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Topbar from "./components/Topbar";
 import MediaDock from "./components/MediaDock";
+import VoiceoverPanel from "./components/voiceover/VoiceoverPanel";
 import PlaceholderPanel from "./components/PlaceholderPanel";
 import CommandPalette from "./components/CommandPalette";
 import IconRail, { LABELS, type PanelId } from "./components/IconRail";
@@ -113,6 +114,11 @@ function EditorScreen() {
         if (st.selectedClipId) st.togglePathTool();
         return;
       }
+      if (e.key === "v" || e.key === "V") {
+        st.setActivePanel("voiceover");
+        st.setLeftPanelOpen(true);
+        return;
+      }
       if (e.key === "Delete" || e.key === "Backspace") {
         st.deleteSelected();
       }
@@ -168,6 +174,7 @@ function LeftDock({ panel }: { panel: PanelId }) {
   }
 
   if (panel === "media") return <MediaDock onClose={close} />;
+  if (panel === "voiceover") return <VoiceoverPanel onClose={close} />;
   if (panel === "templates") return <TemplatesPanel onClose={close} />;
   if (panel === "animations") return <AnimationsPanel onClose={close} />;
   if (panel === "motion") return <MotionPathPanel onClose={close} />;
