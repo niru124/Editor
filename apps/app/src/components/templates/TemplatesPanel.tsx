@@ -63,6 +63,8 @@ function SlotRect({ slot, def }: { slot: TemplateSlot; def: TemplateDef }) {
 }
 
 function templateCard(def: TemplateDef, onApply: () => void, actions?: React.ReactNode) {
+  const withTransition = def.slots.filter((s) => s.transition).length;
+  const withMotion = def.slots.filter((s) => s.keyframes && Object.keys(s.keyframes).length > 0).length;
   return (
     <div key={def.id} className="bg-card-wrap">
       <button className="bg-card tpl-card" title={`Apply "${def.name}" at the playhead`} onClick={onApply}>
@@ -71,6 +73,8 @@ function templateCard(def: TemplateDef, onApply: () => void, actions?: React.Rea
         {def.description && <em>{def.description}</em>}
         <span className="tpl-meta">
           {def.slots.length} slots · {def.duration}s{def.background ? " · bg" : ""}
+          {withTransition > 0 ? ` · ${withTransition} transition${withTransition === 1 ? "" : "s"}` : ""}
+          {withMotion > 0 ? ` · ${withMotion} motion` : ""}
         </span>
       </button>
       {actions}
@@ -256,8 +260,9 @@ export default function TemplatesPanel({ onClose }: { onClose?: () => void }) {
             }}
           />
           <p className="anim-hint">
-            Saving captures every clip as a slot — placement, text content, shape styling and any
-            animations — plus a full-frame background when one exists on track 0.
+            Saving captures every clip as a slot — placement, text content, shape styling, any
+            animations, plus applied transitions and motion paths — and a full-frame
+            background when one exists on track 0.
           </p>
         </section>
 

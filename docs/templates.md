@@ -28,6 +28,8 @@ interface TemplateSlot {
   text?:  {…};          // text.basic props for text slots
   shape?: {…};          // element props for shape slots
   animations?: TemplateAnim[];   // predefined motion applied to whatever lands here
+  transition?: {…};        // clip transitionIn (presentation, duration, direction, easing, params)
+  keyframes?: {…};         // motion-path / transform keyframes in design coordinates
 }
 ```
 
@@ -49,21 +51,25 @@ the playhead:
   (videos prefer video slots); with nothing available they become dim
   placeholder rects named "Image/Video — drop media here".
 - Predefined slot animations are attached to the created clips.
+- Applied **transitions** (`transitionIn`) and **motion paths** (keyframes)
+  round-trip too: x/y keyframes are stored in design coordinates and
+  re-scaled onto the project canvas like placements; everything else
+  (times, easings, scale/rotation/opacity values) carries over untouched.
 
 ### Filling placeholders
 
 Drag any image/video from the Media panel onto a placeholder clip in the
-timeline: it is replaced in place — same window, same preset animations.
-Placeholders can also be restyled or deleted like ordinary rect clips.
+timeline: it is replaced in place — same window, same preset animations,
+transition and motion path. Placeholders can also be restyled or deleted like ordinary rect clips.
 
 ## Saving & sharing
 
 - **Save timeline…** serializes the current project into a template: every
-  clip becomes a slot (media clips keep kind + placement + animations, text
-  clips also capture their content/styling, a full-frame clip or known
-  `bg.*` plugin on track 0 becomes the background recipe). Saved into
-  IndexedDB (`vedit-db` → elements store, kind `template`) and listed under
-  *My templates* across projects.
+  clip becomes a slot (media clips keep kind + placement + animations +
+  transitions + motion paths, text clips also capture their content/styling,
+  a full-frame clip or known `bg.*` plugin on track 0 becomes the background
+  recipe). Saved into IndexedDB (`vedit-db` → elements store, kind `template`)
+  and listed under *My templates* across projects.
 - **Import/export `.vtemplate`** files share templates between machines;
   imports are structurally validated before storage.
 

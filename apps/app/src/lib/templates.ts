@@ -23,6 +23,15 @@ export interface TemplateAnim {
   easing?: string;
 }
 
+/** Incoming-clip transition, as attached to the owning clip. */
+export interface TemplateTransition {
+  presentation: string;
+  duration: number;
+  direction?: string;
+  easing?: string;
+  params?: Record<string, unknown>;
+}
+
 export interface TemplateSlot {
   id: string;
   name: string;
@@ -42,6 +51,10 @@ export interface TemplateSlot {
   /** Element props captured for shape slots (fill, radius, svg id…). */
   shape?: Record<string, unknown>;
   animations?: TemplateAnim[];
+  /** Clip transitionIn (blends from the previous clip on its track). */
+  transition?: TemplateTransition;
+  /** Motion-path / transform keyframes in template design coordinates. */
+  keyframes?: Clip["keyframes"];
 }
 
 export interface TemplateDef {
@@ -185,6 +198,21 @@ export function templateFromProject(
               easing: a.easing !== "linear" ? a.easing : undefined,
             }))
           : undefined,
+      transition: clip.transitionIn
+        ? {
+            presentation: clip.transitionIn.presentation,
+            duration: clip.transitionIn.duration,
+            ...(clip.transitionIn.direction ? { direction: clip.transitionIn.direction } : {}),
+            ...(clip.transitionIn.easing && clip.transitionIn.easing !== "easeInOut"
+              ? { easing: clip.transitionIn.easing }
+              : {}),
+            ...(Object.keys(clip.transitionIn.params).length > 0
+              ? { params: structuredClone(clip.transitionIn.params) }
+              : {}),
+          }
+        : undefined,
+      keyframes:
+        Object.keys(clip.keyframes).length > 0 ? structuredClone(clip.keyframes) : undefined,
     };
     if (kind === "text") slot.text = props;
     else if (kind === "shape") slot.shape = props;
@@ -304,6 +332,33 @@ export function buildTemplateApply(
       duration: a.duration,
       easing: a.easing ?? "linear",
     }));
+    // Transition: seconds carry over unscaled; easeInOut is the store default.
+    const transitionIn = slot.transition
+      ? {
+          presentation: slot.transition.presentation,
+          duration: slot.transition.duration,
+          ...(slot.transition.direction ? { direction: slot.transition.direction } : {}),
+          easing: slot.transition.easing ?? "easeInOut",
+          params: { ...(slot.transition.params ?? {}) },
+        }
+      : undefined;
+    // Motion: x/y keyframes live in design coordinates — scale + offset them
+    // onto the project canvas like placements. Times are clip-local and the
+    // slot keeps the source duration, so they carry over untouched.
+    const keyframes: Clip["keyframes"] = {};
+    for (const [key, list] of Object.entries(slot.keyframes ?? {})) {
+      const base = key.replace(/^transform\./, "");
+      keyframes[key] = list.map((k) => ({
+        t: k.t,
+        v:
+          base === "x"
+            ? Math.round(ox + k.v * s)
+            : base === "y"
+              ? Math.round(oy + k.v * s)
+              : k.v,
+        ...(k.easing ? { easing: k.easing } : {}),
+      }));
+    }
 
     let clip: Clip;
     let assetId: string | undefined;
@@ -318,7 +373,8 @@ export function buildTemplateApply(
         props: { ...(slot.text ?? {}) },
         transform,
         animations,
-        keyframes: {},
+        keyframes: structuredClone(keyframes),
+        ...(transitionIn ? { transitionIn: structuredClone(transitionIn) } : {}),
         crop: { ...DEFAULT_CROP },
       };
     } else if (slot.kind === "shape") {
@@ -335,7 +391,8 @@ export function buildTemplateApply(
         props,
         transform,
         animations,
-        keyframes: {},
+        keyframes: structuredClone(keyframes),
+        ...(transitionIn ? { transitionIn: structuredClone(transitionIn) } : {}),
         crop: { ...DEFAULT_CROP },
       };
     } else {
@@ -364,7 +421,8 @@ export function buildTemplateApply(
           },
           transform,
           animations,
-          keyframes: {},
+          keyframes: structuredClone(keyframes),
+          ...(transitionIn ? { transitionIn: structuredClone(transitionIn) } : {}),
           crop: { ...DEFAULT_CROP },
         };
       } else {
@@ -383,7 +441,8 @@ export function buildTemplateApply(
           },
           transform: { ...transform, opacity: Math.min(transform.opacity, 0.6) },
           animations,
-          keyframes: {},
+          keyframes: structuredClone(keyframes),
+          ...(transitionIn ? { transitionIn: structuredClone(transitionIn) } : {}),
           crop: { ...DEFAULT_CROP },
         };
       }
@@ -402,8 +461,8 @@ export function isPlaceholderClip(clip: Clip): boolean {
 
 /**
  * Replace a placeholder clip with real media, keeping its window,
- * animations and placement. Returns the new clip definition (the caller
- * commits it into the project).
+ * animations, transition, motion path and placement. Returns the new clip
+ * definition (the caller commits it into the project).
  */
 export function mediaClipForPlaceholder(
   placeholder: Clip,
