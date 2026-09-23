@@ -154,10 +154,24 @@ export function recordVoice(
     signal.addEventListener(
       "abort",
       () => {
-        if (rec.state !== "inactive") rec.stop();
+        try {
+          if (rec.state !== "inactive") rec.stop();
+          else reject(new Error("The recorder never started."));
+        } catch (e) {
+          reject(e instanceof Error ? e : new Error("Could not stop recording."));
+        }
       },
       { once: true }
     );
+    if (signal.aborted) {
+      reject(new Error("Recording cancelled."));
+      return;
+    }
+    try {
+      rec.start(250);
+    } catch (e) {
+      reject(new Error(e instanceof Error ? e.message : "Could not start recording."));
+    }
   });
   return {
     promise,
