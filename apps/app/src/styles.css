@@ -3278,6 +3278,32 @@ canvas#stage {
   transition: width 0.05s linear;
 }
 
+.vo-wave-wrap {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--crust);
+  overflow: hidden;
+}
+
+.vo-wave {
+  display: block;
+  width: 100%;
+  height: 64px;
+}
+
+.vo-db {
+  position: absolute;
+  right: 8px;
+  bottom: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: var(--subtext0);
+  background: rgba(17, 17, 27, 0.7);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
 .vo-record {
   font-size: 14px;
   padding: 9px 12px;

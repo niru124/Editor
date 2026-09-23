@@ -55,9 +55,20 @@ export default function VoiceoverPanel({ onClose }: { onClose?: () => void }) {
   const recRef = useRef<{ pause: () => void; resume: () => void; stop: () => void } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const timers = useRef<number[]>([]);
-  const meterRef = useRef<HTMLDivElement>(null);
+  const waveRef = useRef<HTMLCanvasElement>(null);
+  const dbRef = useRef<HTMLSpanElement>(null);
+  const histRef = useRef<{ peak: number; rms: number }[]>([]);
+  const quietRun = useRef(0);
+  const clipHold = useRef(0);
+  const lastDb = useRef(0);
   const phaseRef = useRef<Phase>("idle");
   phaseRef.current = phase;
+
+  function resetWave(): void {
+    histRef.current = [];
+    quietRun.current = 0;
+    clipHold.current = 0;
+  }
 
   function later(fn: () => void, ms: number): void {
     timers.current.push(window.setTimeout(fn, ms));
@@ -89,12 +100,73 @@ export default function VoiceoverPanel({ onClose }: { onClose?: () => void }) {
   // Release the mic if the panel unmounts mid-anything.
   useEffect(() => () => teardown(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function drawMeter(level: number): void {
-    const el = meterRef.current;
-    if (!el) return;
-    el.style.width = `${Math.round(Math.min(1, Math.max(0, level)) * 100)}%`;
-    el.style.background =
-      level > 0.92 ? "var(--red)" : level > 0.7 ? "var(--yellow)" : "var(--green)";
+  /** Scrolling waveform strip: loud vs silence at a glance, no re-renders. */
+  function drawWave(frame: { rms: number; peak: number }): void {
+    const cv = waveRef.current;
+    if (!cv) return;
+    const W = 260;
+    const H = 64;
+    if (cv.width !== W || cv.height !== H) {
+      cv.width = W;
+      cv.height = H;
+    }
+    const hist = histRef.current;
+    hist.push({ peak: Math.min(1, frame.peak), rms: Math.min(1, frame.rms) });
+    const MAX_COLS = 200;
+    while (hist.length > MAX_COLS) hist.shift();
+
+    // Silence / clipping trackers (drawn, not state, to avoid render storms).
+    if (frame.rms < 0.006) quietRun.current += 1;
+    else quietRun.current = 0;
+    if (frame.peak >= 0.99) clipHold.current = 60;
+    else if (clipHold.current > 0) clipHold.current -= 1;
+
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, W, H);
+    // Silence-threshold line (-45 dB, display-gained like the bars).
+    const thrY = H / 2 - 0.0056 * 3 * (H / 2 - 2);
+    ctx.strokeStyle = "rgba(205,214,244,0.25)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(0, thrY);
+    ctx.lineTo(W, thrY);
+    ctx.moveTo(0, H - thrY);
+    ctx.lineTo(W, H - thrY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // History bars, mirrored around the center.
+    const colW = W / MAX_COLS;
+    hist.forEach((h, i) => {
+      const v = Math.min(1, h.peak * 3);
+      const bh = Math.max(1, v * (H / 2 - 2));
+      ctx.fillStyle = h.peak >= 0.99 ? "#f38ba8" : v > 0.7 ? "#f9e2af" : "#a6e3a1";
+      ctx.fillRect(i * colW, H / 2 - bh, Math.max(1, colW - 0.5), bh * 2);
+    });
+    // Live edge cursor.
+    ctx.fillStyle = "rgba(137,180,250,0.9)";
+    ctx.fillRect(W - 2, 0, 2, H);
+    // Status tags.
+    ctx.font = "700 10px Inter, system-ui, sans-serif";
+    ctx.textBaseline = "top";
+    if (clipHold.current > 0) {
+      ctx.fillStyle = "#f38ba8";
+      ctx.fillText("CLIP — back off", 6, 4);
+    } else if (quietRun.current > 30) {
+      ctx.fillStyle = "#6c7086";
+      ctx.fillText("silence", 6, 4);
+    }
+    // dB readout (throttled DOM write, no react state).
+    const now = performance.now();
+    if (now - lastDb.current > 200) {
+      lastDb.current = now;
+      const el = dbRef.current;
+      if (el) {
+        el.textContent =
+          frame.rms <= 0.0001 ? "−∞ dB" : `${Math.max(-60, 20 * Math.log10(frame.rms)).toFixed(0)} dB`;
+      }
+    }
   }
 
   async function enableMic(nextDevice?: string): Promise<void> {
@@ -107,7 +179,8 @@ export default function VoiceoverPanel({ onClose }: { onClose?: () => void }) {
       setDevices(mics);
       const active = stream.getAudioTracks()[0]?.getSettings?.().deviceId ?? "";
       setDeviceId(nextDevice ?? active ?? mics[0]?.deviceId ?? "");
-      monitorRef.current = monitorLevels(stream, drawMeter);
+      monitorRef.current = monitorLevels(stream, drawWave);
+      resetWave();
       setPhase("ready");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -149,6 +222,7 @@ export default function VoiceoverPanel({ onClose }: { onClose?: () => void }) {
     abortRef.current = ctrl;
     const ctl = recordVoice(stream, ctrl.signal);
     recRef.current = ctl;
+    resetWave();
     setElapsed(0);
     setPaused(false);
     setPhase("recording");
@@ -308,8 +382,9 @@ export default function VoiceoverPanel({ onClose }: { onClose?: () => void }) {
                   ))}
                 </select>
               </label>
-              <div className="vo-meter" title="Input level — aim for green/yellow, avoid red">
-                <div className="vo-meter-fill" ref={meterRef} />
+              <div className="vo-wave-wrap" title="Live input — tall bars are loud, flat stretches are silence">
+                <canvas className="vo-wave" ref={waveRef} />
+                <span className="vo-db" ref={dbRef}>−∞ dB</span>
               </div>
 
               {phase === "ready" && (

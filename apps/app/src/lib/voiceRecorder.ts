@@ -46,8 +46,14 @@ export interface MonitorHandle {
   stop(): void;
 }
 
-/** Meter-only monitoring (no passthrough, so no feedback). Levels are 0–1 RMS. */
-export function monitorLevels(stream: MediaStream, onLevel: (rms01: number) => void): MonitorHandle {
+/** Per-frame analysis: raw RMS loudness plus raw peak (both 0–1, no gain). */
+export interface MonitorFrame {
+  rms: number;
+  peak: number;
+}
+
+/** Meter-only monitoring (no passthrough, so no feedback). */
+export function monitorLevels(stream: MediaStream, onFrame: (frame: MonitorFrame) => void): MonitorHandle {
   const Ctor =
     window.AudioContext ??
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -64,8 +70,14 @@ export function monitorLevels(stream: MediaStream, onLevel: (rms01: number) => v
     if (stopped) return;
     analyser.getFloatTimeDomainData(buf);
     let sum = 0;
-    for (let i = 0; i < buf.length; i++) sum += (buf[i] ?? 0) * (buf[i] ?? 0);
-    onLevel(Math.min(1, Math.sqrt(sum / buf.length) * 3));
+    let peak = 0;
+    for (let i = 0; i < buf.length; i++) {
+      const v = buf[i] ?? 0;
+      sum += v * v;
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+    }
+    onFrame({ rms: Math.sqrt(sum / buf.length), peak: Math.min(1, peak) });
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
