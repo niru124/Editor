@@ -24,6 +24,60 @@ export function probeImage(url: string): Promise<{ width: number; height: number
   });
 }
 
+/**
+ * Recorded/streamed files (MediaRecorder webm, screen captures, phone clips)
+ * often report `Infinity` in metadata. Seeking near the end forces the
+ * browser to resolve the true duration — the standard workaround. Always
+ * settles (fallback at the latest) so imports can't hang.
+ */
+export function resolveFiniteDuration(
+  el: HTMLMediaElement,
+  fallback: number
+): Promise<number> {
+  return new Promise((resolve) => {
+    const finish = (v: number): void => {
+      el.onseeked = null;
+      el.ondurationchange = null;
+      try {
+        el.currentTime = 0;
+      } catch {
+        /* probe element is discarded anyway */
+      }
+      resolve(v);
+    };
+    const d = el.duration;
+    if (Number.isFinite(d) && d > 0) {
+      finish(d);
+      return;
+    }
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        finish(fallback);
+      }
+    }, 4000);
+    const check = (): void => {
+      if (settled) return;
+      const cur = el.duration;
+      if (Number.isFinite(cur) && cur > 0) {
+        settled = true;
+        window.clearTimeout(timer);
+        finish(cur);
+      }
+    };
+    el.onseeked = check;
+    el.ondurationchange = check;
+    try {
+      el.currentTime = 1e7; // clamps to EOF, resolving the real duration
+    } catch {
+      settled = true;
+      window.clearTimeout(timer);
+      finish(fallback);
+    }
+  });
+}
+
 export function probeVideo(
   url: string
 ): Promise<{ width: number; height: number; duration: number }> {
@@ -31,12 +85,15 @@ export function probeVideo(
     const video = document.createElement("video");
     video.muted = true;
     video.preload = "metadata";
-    video.onloadedmetadata = () =>
-      resolve({
-        width: video.videoWidth || 640,
-        height: video.videoHeight || 360,
-        duration: Number.isFinite(video.duration) ? video.duration : 5,
-      });
+    video.onloadedmetadata = () => {
+      void resolveFiniteDuration(video, 5).then((duration) =>
+        resolve({
+          width: video.videoWidth || 640,
+          height: video.videoHeight || 360,
+          duration,
+        })
+      );
+    };
     video.onerror = () => resolve({ width: 640, height: 360, duration: 5 });
     video.src = url;
   });
@@ -46,8 +103,9 @@ export function probeAudio(url: string): Promise<{ duration: number }> {
   return new Promise((resolve) => {
     const audio = document.createElement("audio");
     audio.preload = "metadata";
-    audio.onloadedmetadata = () =>
-      resolve({ duration: Number.isFinite(audio.duration) ? audio.duration : 5 });
+    audio.onloadedmetadata = () => {
+      void resolveFiniteDuration(audio, 5).then((duration) => resolve({ duration }));
+    };
     audio.onerror = () => resolve({ duration: 5 });
     audio.src = url;
   });
