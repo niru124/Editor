@@ -254,8 +254,8 @@ export default function MotionPathOverlay({
               strokeWidth={2 * u}
             />
             <text
-              x={(bbox.x0 + bbox.x1) / 2}
-              y={bbox.y0 - 9 * u}
+              x={W / 2}
+              y={H - 12 * u}
               textAnchor="middle"
               fontSize={11 * u}
               fontWeight={700}
