@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Clip } from "@vedit/schema";
 import { useEditor } from "../store";
-import { renderer } from "../lib/render";
+import { renderer, resizeCanvas } from "../lib/render";
 import {
   applyGesture,
   cornerCenter,
@@ -41,6 +41,24 @@ export default function StageView({ canvasRef }: Props) {
   const textEditClipId = useEditor((s) => s.textEditClipId);
   const project = useEditor((s) => s.project);
   const time = useEditor((s) => s.time);
+  // Subscribe to the numbers themselves rather than the project object: if the
+  // project size is ever changed in place (and a store update follows), the
+  // stage must still notice and resize. A 16:9 fallback is used when no
+  // project is loaded yet.
+  const stageW = useEditor((s) => s.project?.meta.width ?? 16);
+  const stageH = useEditor((s) => s.project?.meta.height ?? 9);
+
+  // The drawing buffer must match the project aspect — otherwise a 9:16
+  // project renders into the previous 16:9 canvas and looks stretched.
+  // Layout effect so the backing store is correct before the first paint.
+  useLayoutEffect(() => {
+    resizeCanvas();
+  }, [stageW, stageH]);
+
+  const stageStyle = {
+    "--stage-ar": String(stageW / stageH),
+    "--stage-aspect": `${stageW} / ${stageH}`,
+  } as React.CSSProperties;
   const editClip = textEditClipId
     ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === textEditClipId) ?? null
     : null;
@@ -417,7 +435,7 @@ export default function StageView({ canvasRef }: Props) {
         }
       }}
     >
-      <div className="stage-frame">
+      <div className="stage-frame" style={stageStyle}>
         <canvas
           id="stage"
           ref={canvasRef}

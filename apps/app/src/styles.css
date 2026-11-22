@@ -503,7 +503,9 @@ button:disabled {
 
 .stage-frame {
   width: 100%;
-  max-width: calc((100vh - 340px) * 1.7778);
+  /* Follow the project's aspect ratio (portrait/square/landscape) instead of
+     always reserving a 16:9 box. --stage-ar is width/height, set by StageView. */
+  max-width: calc((100vh - 340px) * var(--stage-ar, 1.7778));
   position: relative;
 }
 
@@ -517,7 +519,7 @@ button:disabled {
 
 canvas#stage {
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--stage-aspect, 16 / 9);
   display: block;
   background: var(--crust);
   border-radius: 8px;
