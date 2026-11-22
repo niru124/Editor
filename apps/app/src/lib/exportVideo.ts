@@ -1,9 +1,18 @@
 import type { Project } from "@vedit/schema";
-import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target } from "mp4-muxer";
-import { Muxer as WebmMuxer, ArrayBufferTarget as WebmTarget } from "webm-muxer";
+import { projectDuration } from "@vedit/engine";
+import {
+  Muxer as Mp4Muxer,
+  ArrayBufferTarget as Mp4Target,
+  FileSystemWritableFileStreamTarget as Mp4FileTarget,
+} from "mp4-muxer";
+import {
+  Muxer as WebmMuxer,
+  ArrayBufferTarget as WebmTarget,
+  FileSystemWritableFileStreamTarget as WebmFileTarget,
+} from "webm-muxer";
 import { renderer } from "./render";
 import { useEditor } from "../store";
-import { MIX_RATE, mixTimelineAudio, type MixedAudio } from "./exportAudio";
+import { MIX_RATE, clipRenderParams, decodeTimelineAudio, mixClipWindow } from "./exportAudio";
 
 /** Video container/codec choice shown in the export dialog. */
 export interface VideoFormatOption {
@@ -94,26 +103,36 @@ export function listSupportedFormats(): ResolvedFormat[] {
 export interface ResolutionPreset {
   id: string;
   label: string;
-  /** Long-edge target; "original" keeps project size. */
-  targetW: number;
-  targetH: number;
+  /**
+   * Target size of the *shorter* edge; 0 keeps the project size. Presets are
+   * orientation-independent, so a vertical project gets 1080×1920 at 1080p
+   * instead of being squeezed into a landscape 1920×1080 box.
+   */
+  shortSide: number;
 }
 
 export const RESOLUTION_PRESETS: ResolutionPreset[] = [
-  { id: "original", label: "Original", targetW: 0, targetH: 0 },
-  { id: "1080p", label: "1080p HD", targetW: 1920, targetH: 1080 },
-  { id: "720p", label: "720p HD", targetW: 1280, targetH: 720 },
-  { id: "480p", label: "480p", targetW: 854, targetH: 480 },
-  { id: "360p", label: "360p (small)", targetW: 640, targetH: 360 },
+  { id: "original", label: "Original", shortSide: 0 },
+  { id: "1080p", label: "1080p HD", shortSide: 1080 },
+  { id: "720p", label: "720p HD", shortSide: 720 },
+  { id: "480p", label: "480p", shortSide: 480 },
+  { id: "360p", label: "360p (small)", shortSide: 360 },
 ];
 
-/** Fit project aspect into the preset box (never exceed preset, may upscale only for 1080p/720p). */
+/**
+ * Scale the project to the preset's short edge while keeping its exact aspect
+ * ratio — landscape stays 16:9, vertical stays 9:16, square stays 1:1.
+ * Dimensions are rounded to even numbers because H.264/VP9 want that.
+ */
 export function resolveResolution(presetId: string, srcW: number, srcH: number): { width: number; height: number } {
   const preset = RESOLUTION_PRESETS.find((p) => p.id === presetId) ?? RESOLUTION_PRESETS[0]!;
-  if (preset.id === "original") return { width: srcW, height: srcH };
-  const scale = Math.min(preset.targetW / srcW, preset.targetH / srcH);
-  const width = Math.max(2, Math.round((srcW * scale) / 2) * 2);
-  const height = Math.max(2, Math.round((srcH * scale) / 2) * 2);
+  if (preset.id === "original" || preset.shortSide <= 0) return { width: srcW, height: srcH };
+  const aspect = srcW / srcH;
+  const short = preset.shortSide;
+  const rawW = aspect >= 1 ? short * aspect : short;
+  const rawH = aspect >= 1 ? short : short / aspect;
+  const width = Math.max(2, Math.round(rawW / 2) * 2);
+  const height = Math.max(2, Math.round(rawH / 2) * 2);
   return { width, height };
 }
 
@@ -149,12 +168,113 @@ export interface ExportProgress {
 }
 
 export interface ExportResult {
-  blob: Blob;
+  /** Set only when there was no writable file sink (in-memory fallback). */
+  blob: Blob | null;
   /** True when timeline audio was mixed into the file. */
   audioIncluded: boolean;
+  /** True when the file was streamed straight to disk instead of a Blob. */
+  writtenToDisk: boolean;
 }
 
-type AudioCapableMuxer = Mp4Muxer<Mp4Target> | WebmMuxer<WebmTarget>;
+/** Where encoded bytes go: straight to disk, or held in RAM. */
+export type ExportMemoryMode = "disk" | "memory" | "recorder";
+
+export function exportMemoryMode(writable?: FileSystemWritableFileStream): ExportMemoryMode {
+  if (!webcodecsAvailable()) return "recorder";
+  if (writable) return "disk";
+  return typeof window !== "undefined" && typeof window.showSaveFilePicker === "function" ? "disk" : "memory";
+}
+
+interface PerfMemory {
+  usedJSHeapSize: number;
+  jsHeapSizeLimit: number;
+}
+
+/** Chrome-only JS heap reading; other browsers return null. */
+function heapLabel(): string {
+  const m = (performance as Performance & { memory?: PerfMemory }).memory;
+  if (!m) return "heap n/a";
+  return `heap ${(m.usedJSHeapSize / 1048576).toFixed(0)}MB/${(m.jsHeapSizeLimit / 1048576).toFixed(0)}MB`;
+}
+
+/** The subset of the muxer API the encoder needs, independent of target type. */
+interface MuxerSink {
+  addVideoChunk(chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata): void;
+  addAudioChunk(chunk: EncodedAudioChunk, meta?: EncodedAudioChunkMetadata): void;
+  finalize(): void;
+  /** Only present for in-memory targets. */
+  toBlob?: () => Blob;
+}
+
+/**
+ * Build a muxer writing either into RAM (fallback) or straight to a
+ * user-chosen file. The file path keeps only a few 16 MiB muxer chunks in
+ * memory, so output size is no longer limited by available RAM.
+ */
+function createMuxerSink(
+  spec: EncoderSpec,
+  buf: { outW: number; outH: number; fps: number },
+  wantAudio: boolean,
+  writable?: FileSystemWritableFileStream
+): MuxerSink {
+  if (spec.container === "mp4") {
+    const base = {
+      video: { codec: "avc" as const, width: buf.outW, height: buf.outH },
+      ...(wantAudio
+        ? { audio: { codec: "aac" as const, sampleRate: MIX_RATE, numberOfChannels: 2 as const } }
+        : {}),
+      firstTimestampBehavior: "offset" as const,
+    };
+    if (writable) {
+      const muxer = new Mp4Muxer({
+        target: new Mp4FileTarget(writable),
+        ...base,
+        // "in-memory" would buffer every encoded chunk; write the moov at the
+        // end instead (still a normal, seekable MP4).
+        fastStart: false,
+      });
+      return {
+        addVideoChunk: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        addAudioChunk: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+        finalize: () => muxer.finalize(),
+      };
+    }
+    const target = new Mp4Target();
+    // `false` (moov at the end) lets the writer store each chunk once. The
+    // "in-memory" mode also retains every encoded sample until finalize.
+    const muxer = new Mp4Muxer({ ...base, target, fastStart: false });
+    return {
+      addVideoChunk: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+      addAudioChunk: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+      finalize: () => muxer.finalize(),
+      toBlob: () => new Blob([target.buffer], { type: spec.mime }),
+    };
+  }
+
+  const base = {
+    video: { codec: spec.webmCodec!, width: buf.outW, height: buf.outH, frameRate: buf.fps },
+    ...(wantAudio
+      ? { audio: { codec: "A_OPUS" as const, sampleRate: MIX_RATE, numberOfChannels: 2 as const } }
+      : {}),
+    firstTimestampBehavior: "offset" as const,
+  };
+  if (writable) {
+    const muxer = new WebmMuxer({ target: new WebmFileTarget(writable), ...base });
+    return {
+      addVideoChunk: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+      addAudioChunk: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+      finalize: () => muxer.finalize(),
+    };
+  }
+  const target = new WebmTarget();
+  const muxer = new WebmMuxer({ target, ...base });
+  return {
+    addVideoChunk: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    addAudioChunk: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+    finalize: () => muxer.finalize(),
+    toBlob: () => new Blob([target.buffer], { type: spec.mime }),
+  };
+}
 
 async function audioTrackSupported(codec: string): Promise<boolean> {
   if (typeof AudioEncoder === "undefined" || typeof AudioData === "undefined") return false;
@@ -172,19 +292,49 @@ async function audioTrackSupported(codec: string): Promise<boolean> {
   }
 }
 
-/** Encode a finished stereo mix and mux it (progress via onFrac 0→1). */
+/** Keep the encoder queue shallow so encoded chunks can't pile up in RAM. */
+async function drainEncoder(
+  encoder: { encodeQueueSize: number },
+  max: number,
+  failed: () => boolean,
+  signal?: AbortSignal
+): Promise<void> {
+  while (encoder.encodeQueueSize > max) {
+    // A failed encoder may never drain; let the main loop surface the error.
+    if (failed() || signal?.aborted) return;
+    await sleep(4);
+  }
+}
+
+/**
+ * Decode the audible clips, then mix + encode one short window at a time.
+ * This avoids allocating a timeline-length stereo master (and its clipped
+ * copy) while still honoring volume, speed, fades and trims.
+ */
 async function encodeAudioTrack(
-  muxer: AudioCapableMuxer,
+  sink: MuxerSink,
   codec: string,
-  mixed: MixedAudio,
+  project: Project,
+  durationSec: number,
   signal: AbortSignal | undefined,
   onFrac: (frac: number) => void
 ): Promise<boolean> {
+  const clips = await decodeTimelineAudio(project);
+  let decodedSamples = 0;
+  for (const { source } of clips) {
+    decodedSamples += source.channels[0]?.length ?? 0;
+    decodedSamples += source.channels[1]?.length ?? source.channels[0]?.length ?? 0;
+  }
+  console.info(
+    `[vedit] export: audio decoded ${clips.length} clip(s), ~${((decodedSamples * 4) / 1048576).toFixed(0)}MB PCM | ${heapLabel()}`
+  );
+  if (clips.length === 0) return false;
+
   let encodeError: Error | null = null;
   const encoder = new AudioEncoder({
     output: (chunk, meta) => {
       try {
-        muxer.addAudioChunk(chunk, meta);
+        sink.addAudioChunk(chunk, meta);
       } catch (e) {
         encodeError = e instanceof Error ? e : new Error(String(e));
       }
@@ -194,17 +344,24 @@ async function encodeAudioTrack(
     },
   });
   encoder.configure({ codec, sampleRate: MIX_RATE, numberOfChannels: 2, bitrate: 128_000 });
-  const FRAMES_PER_CHUNK = 12_000; // 0.25 s slices
-  const total = mixed.left.length;
+  const FRAMES_PER_WINDOW = 12_000; // 0.25 s slices
+  const total = Math.max(1, Math.ceil(durationSec * MIX_RATE));
+  const logEvery = Math.max(1, Math.floor(total / FRAMES_PER_WINDOW / 10));
+  let windowIndex = 0;
   try {
-    for (let off = 0; off < total; off += FRAMES_PER_CHUNK) {
+    for (let off = 0; off < total; off += FRAMES_PER_WINDOW) {
       if (signal?.aborted) throw new Error("Export cancelled.");
       if (encodeError) throw encodeError;
-      const n = Math.min(FRAMES_PER_CHUNK, total - off);
+      const n = Math.min(FRAMES_PER_WINDOW, total - off);
+      const left = new Float32Array(n);
+      const right = new Float32Array(n);
+      for (const { clip, source } of clips) {
+        mixClipWindow(left, right, off, source, clipRenderParams(clip), MIX_RATE);
+      }
       const data = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) {
-        data[i * 2] = mixed.left[off + i] ?? 0;
-        data[i * 2 + 1] = mixed.right[off + i] ?? 0;
+        data[i * 2] = Math.max(-1, Math.min(1, left[i] ?? 0));
+        data[i * 2 + 1] = Math.max(-1, Math.min(1, right[i] ?? 0));
       }
       encoder.encode(
         new AudioData({
@@ -216,7 +373,14 @@ async function encodeAudioTrack(
           data,
         })
       );
-      onFrac(off / total);
+      await drainEncoder(encoder, 8, () => encodeError !== null, signal);
+      if (windowIndex % logEvery === 0) {
+        console.info(
+          `[vedit] export: audio ${(Math.min(1, (off + n) / total) * 100).toFixed(0)}% queue=${encoder.encodeQueueSize} | ${heapLabel()}`
+        );
+      }
+      windowIndex++;
+      onFrac(Math.min(1, (off + n) / total));
     }
     await encoder.flush();
     if (encodeError) throw encodeError;
@@ -372,6 +536,7 @@ async function encodeOffline(
   buf: FrameBuffers,
   spec: EncoderSpec,
   bitrate: number,
+  writable?: FileSystemWritableFileStream,
   onProgress?: (p: ExportProgress) => void,
   signal?: AbortSignal
 ): Promise<ExportResult> {
@@ -395,30 +560,19 @@ async function encodeOffline(
     );
   }
 
-  const target = spec.container === "mp4" ? new Mp4Target() : new WebmTarget();
   const audioCodec = spec.container === "mp4" ? "mp4a.40.2" : "opus";
   const wantAudio = await audioTrackSupported(audioCodec);
-  const muxer: AudioCapableMuxer =
-    spec.container === "mp4"
-      ? new Mp4Muxer({
-          target: target as Mp4Target,
-          video: { codec: "avc", width: buf.outW, height: buf.outH },
-          ...(wantAudio ? { audio: { codec: "aac" as const, sampleRate: MIX_RATE, numberOfChannels: 2 as const } } : {}),
-          fastStart: "in-memory",
-          firstTimestampBehavior: "offset",
-        })
-      : new WebmMuxer({
-          target: target as WebmTarget,
-          video: { codec: spec.webmCodec!, width: buf.outW, height: buf.outH, frameRate: buf.fps },
-          ...(wantAudio ? { audio: { codec: "A_OPUS", sampleRate: MIX_RATE, numberOfChannels: 2 } } : {}),
-          firstTimestampBehavior: "offset",
-        });
+  const sink = createMuxerSink(spec, buf, wantAudio, writable);
+  console.info(
+    `[vedit] export: encode ${spec.label} ${buf.outW}x${buf.outH}@${buf.fps} frames=${buf.totalFrames} ` +
+      `path=${writable ? "disk-stream" : "in-memory"} audio=${wantAudio ? "on" : "off"} | ${heapLabel()}`
+  );
 
   let encodeError: Error | null = null;
   const encoder = new VideoEncoder({
     output: (chunk, meta) => {
       try {
-        muxer.addVideoChunk(chunk, meta);
+        sink.addVideoChunk(chunk, meta);
       } catch (e) {
         encodeError = e instanceof Error ? e : new Error(String(e));
       }
@@ -443,6 +597,7 @@ async function encodeOffline(
     onProgress?.({ frame, totalFrames: buf.totalFrames, ratio, elapsedMs: performance.now() - startedAt });
   };
   try {
+    const logEvery = Math.max(1, Math.floor(buf.totalFrames / 12));
     for (let i = 0; i < buf.totalFrames; i++) {
       if (signal?.aborted) throw new Error("Export cancelled.");
       if (encodeError) throw encodeError;
@@ -453,37 +608,37 @@ async function encodeOffline(
       });
       encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
       frame.close();
+      await drainEncoder(encoder, 2, () => encodeError !== null, signal);
+      if ((i + 1) % logEvery === 0 || i + 1 === buf.totalFrames) {
+        console.info(
+          `[vedit] export: video ${i + 1}/${buf.totalFrames} queue=${encoder.encodeQueueSize} | ${heapLabel()}`
+        );
+      }
       // Video phase owns progress 0 → 0.9; audio owns the tail.
       report(i + 1, ((i + 1) / buf.totalFrames) * 0.9);
     }
     await encoder.flush();
     if (encodeError) throw encodeError;
+    console.info(`[vedit] export: video flushed | ${heapLabel()}`);
 
-    // --- Audio phase: mix timeline clips, encode, mux.
+    // --- Audio phase: stream short mix windows straight into the encoder.
     let audioIncluded = false;
     if (wantAudio) {
-      let mixed: MixedAudio | null = null;
-      try {
-        mixed = await mixTimelineAudio(buf.project, buf.duration);
-      } catch (e) {
-        console.warn("[vedit] export: audio mix failed, continuing silent:", e);
-      }
       report(buf.totalFrames, 0.92);
-      if (mixed) {
-        try {
-          audioIncluded = await encodeAudioTrack(muxer, audioCodec, mixed, signal, (frac) =>
-            report(buf.totalFrames, 0.92 + 0.08 * frac)
-          );
-        } catch (e) {
-          if (e instanceof Error && e.message === "Export cancelled.") throw e;
-          console.warn("[vedit] export: audio encode failed, continuing silent:", e);
-        }
+      try {
+        audioIncluded = await encodeAudioTrack(sink, audioCodec, buf.project, buf.duration, signal, (frac) =>
+          report(buf.totalFrames, 0.92 + 0.08 * frac)
+        );
+      } catch (e) {
+        if (e instanceof Error && e.message === "Export cancelled.") throw e;
+        console.warn("[vedit] export: audio encode failed, continuing silent:", e);
       }
     }
 
-    muxer.finalize();
+    sink.finalize();
+    console.info(`[vedit] export: finalized audio=${audioIncluded ? "yes" : "no"} | ${heapLabel()}`);
     report(buf.totalFrames, 1);
-    return { blob: new Blob([target.buffer], { type: spec.mime }), audioIncluded };
+    return { blob: sink.toBlob?.() ?? null, audioIncluded, writtenToDisk: !!writable };
   } finally {
     if (encoder.state !== "closed") {
       try {
@@ -548,16 +703,20 @@ async function recordRealtime(
     if (recorder.state !== "inactive") recorder.stop();
     stream.getTracks().forEach((tr) => tr.stop());
   }
-  return { blob: await done, audioIncluded: false };
+  return { blob: await done, audioIncluded: false, writtenToDisk: false };
 }
 
 export async function exportProjectToVideo(
   project: Project,
   settings: ExportVideoSettings,
   onProgress?: (p: ExportProgress) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  writable?: FileSystemWritableFileStream
 ): Promise<ExportResult> {
-  const duration = useEditor.getState().duration;
+  // Derive the length from the project being exported, not from whatever the
+  // editor currently has loaded. This keeps exports correct when called right
+  // after loading a project (before store state settles) or from a script.
+  const duration = projectDuration(project);
   if (!(duration > 0)) throw new Error("Nothing to export — the timeline is empty.");
   if (!webcodecsAvailable() && typeof MediaRecorder === "undefined") {
     throw new Error("This browser cannot export video (no WebCodecs or MediaRecorder). Try Chrome or Edge.");
@@ -572,6 +731,22 @@ export async function exportProjectToVideo(
   const fps = settings.fps;
   const { width: outW, height: outH } = resolveResolution(settings.resolutionId, project.meta.width, project.meta.height);
   const totalFrames = Math.max(1, Math.ceil(duration * fps));
+
+  const assetBytes = project.assets.reduce((n, a) => n + (a.src?.length ?? 0), 0);
+  let audioClips = 0;
+  let videoClips = 0;
+  for (const track of project.tracks) {
+    for (const clip of track.clips) {
+      if (clip.plugin === "audio.basic") audioClips++;
+      else if (clip.plugin === "video.basic") videoClips++;
+    }
+  }
+  console.info(
+    `[vedit] export: start ${outW}x${outH}@${fps} frames=${totalFrames} duration=${duration.toFixed(1)}s ` +
+      `format=${resolved.option.id} mode=${writable ? "disk-stream" : webcodecsAvailable() ? "in-memory" : "recorder"} ` +
+      `assets=${project.assets.length} (~${(assetBytes / 1048576).toFixed(0)}MB embedded) ` +
+      `audioClips=${audioClips} videoClips=${videoClips} tracks=${project.tracks.length} | ${heapLabel()}`
+  );
 
   // Render at project size, then scale-blit onto the export canvas so
   // transitions (which snapshot the stage) stay frame-exact.
@@ -599,14 +774,45 @@ export async function exportProjectToVideo(
   };
 
   const wasPlaying = useEditor.getState().playing;
+  useEditor.getState().setExporting(true);
   useEditor.getState().setPlaying(false);
   try {
     if (webcodecsAvailable()) {
-      return await encodeOffline(buf, encoderSpecFor(resolved.option.id), quality.bitsPerSecond, onProgress, signal);
+      try {
+        const result = await encodeOffline(
+          buf,
+          encoderSpecFor(resolved.option.id),
+          quality.bitsPerSecond,
+          writable,
+          onProgress,
+          signal
+        );
+        if (writable) await writable.close();
+        return result;
+      } catch (e) {
+        if (writable) {
+          try {
+            await writable.abort();
+          } catch {
+            /* already closed/errored */
+          }
+        }
+        throw e;
+      }
     }
     if (!resolved.mimeType) throw new Error("No supported video MIME type found in this browser.");
+    // MediaRecorder can only hand back Blobs; discard any reserved file so the
+    // caller's fallback download isn't left with an empty file behind it.
+    if (writable) {
+      try {
+        await writable.abort();
+      } catch {
+        /* ignore */
+      }
+    }
     return await recordRealtime(buf, resolved.mimeType, quality.bitsPerSecond, onProgress, signal);
   } finally {
+    useEditor.getState().setExporting(false);
     if (wasPlaying) useEditor.getState().setPlaying(true);
   }
 }

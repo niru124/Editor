@@ -54,11 +54,14 @@ function EditorScreen() {
     window.addEventListener("drop", onDrop);
 
     const autosave = useEditor.subscribe((s) => {
-      if (s.screen !== "editor" || !s.storageId || !s.project) return;
+      if (s.screen !== "editor" || s.exporting || !s.storageId || !s.project) return;
       const id = s.storageId;
       window.clearTimeout(autosaveTimer);
       autosaveTimer = window.setTimeout(() => {
         const cur = useEditor.getState();
+        // Stringifying a project with embedded media costs hundreds of MB;
+        // never do it while an export needs that headroom.
+        if (cur.exporting) return;
         if (cur.project && cur.storageId === id) {
           void captureStageThumbnail().then((thumb) =>
             saveProjectToStorage(cur.project!, id, thumb)

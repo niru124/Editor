@@ -8,8 +8,10 @@ import {
   defaultExportFilename,
   downloadBlob,
   exportProjectToVideo,
+  exportMemoryMode,
   listSupportedFormats,
   resolveResolution,
+  webcodecsAvailable,
   type ExportProgress,
 } from "../lib/exportVideo";
 
@@ -18,6 +20,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const duration = useEditor((s) => s.duration);
   const supported = useMemo(() => listSupportedFormats(), []);
   const supportedIds = useMemo(() => new Set(supported.map((s) => s.option.id)), [supported]);
+  const memoryMode = useMemo(() => exportMemoryMode(), []);
 
   const [formatId, setFormatId] = useState(
     supported.some((s) => s.option.id === "mp4-h264") ? "mp4-h264" : (supported[0]?.option.id ?? "webm-vp9")
@@ -41,6 +44,36 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
     if (!project || busy) return;
     setError(null);
     setDoneMsg(null);
+
+    const fmt = VIDEO_FORMATS.find((f) => f.id === formatId) ?? VIDEO_FORMATS[0]!;
+    const filename = defaultExportFilename(project.meta.name, fmt.extension);
+
+    // Stream straight to a user-chosen file when the browser allows it: the
+    // muxer then only keeps a few small chunks in RAM, so long/high-quality
+    // exports no longer scale their memory use with the output size.
+    let writable: FileSystemWritableFileStream | undefined;
+    let savedName = filename;
+    if (webcodecsAvailable() && typeof window.showSaveFilePicker === "function") {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: filename,
+          types: [
+            {
+              description: fmt.extension === "mp4" ? "MP4 video" : "WebM video",
+              accept: { [fmt.extension === "mp4" ? "video/mp4" : "video/webm"]: [`.${fmt.extension}`] },
+            },
+          ],
+        });
+        savedName = handle.name;
+        writable = await handle.createWritable();
+      } catch (e) {
+        // The user dismissed the picker — nothing to do.
+        if ((e as { name?: string } | null)?.name === "AbortError") return;
+        // Any other picker failure: fall back to the in-memory download.
+        console.warn("[vedit] export: save picker failed, falling back to in-memory:", e);
+      }
+    }
+
     setBusy(true);
     setProgress({ frame: 0, totalFrames, ratio: 0, elapsedMs: 0 });
     const ctrl = new AbortController();
@@ -50,14 +83,17 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
         project,
         { formatId, resolutionId, fps, qualityId },
         (p) => setProgress(p),
-        ctrl.signal
+        ctrl.signal,
+        writable
       );
-      const fmt = VIDEO_FORMATS.find((f) => f.id === formatId) ?? VIDEO_FORMATS[0]!;
-      downloadBlob(result.blob, defaultExportFilename(project.meta.name, fmt.extension));
+      if (result.blob) downloadBlob(result.blob, filename);
+      const audio = result.audioIncluded ? "with timeline audio mixed in" : "without audio";
       setDoneMsg(
-        result.audioIncluded
-          ? "Downloaded with timeline audio mixed in."
-          : "Downloaded without audio (no audible clips, or audio encoding unsupported here)."
+        result.writtenToDisk
+          ? `Saved ${savedName} (${audio}).`
+          : result.audioIncluded
+            ? "Downloaded with timeline audio mixed in."
+            : "Downloaded without audio (no audible clips, or audio encoding unsupported here)."
       );
     } catch (e) {
       if ((e as Error).message === "Export cancelled.") {
@@ -66,6 +102,16 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
         setError(e instanceof Error ? e.message : String(e));
       }
     } finally {
+      // On success the muxer already closed this stream; on any early error
+      // (unsupported format, empty timeline, cancel) this releases the file
+      // handle so the placeholder file is not left locked.
+      if (writable) {
+        try {
+          await writable.abort();
+        } catch {
+          /* already closed */
+        }
+      }
       setBusy(false);
       setProgress(null);
       abortRef.current = null;
@@ -145,6 +191,14 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             <span>·</span>
             <span>≈{estSeconds.toFixed(1)}s video</span>
           </div>
+          <p className="dock-hint">
+            Memory:{" "}
+            {memoryMode === "disk"
+              ? "streams straight to disk (no full-file buffering)."
+              : memoryMode === "memory"
+                ? "the whole encoded file is held in RAM — this browser has no file-streaming sink."
+                : "the legacy recorder holds the whole encoded file in RAM."}
+          </p>
 
           {progress && (
             <div className="export-progress">
@@ -158,7 +212,9 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             Timeline audio clips (volume, speed, fades) are mixed into the file
             when the browser supports audio encoding — unmuted video clips join
             the mix too. Frames are timestamped exactly, so the output plays at
-            true speed. Keep the tab visible until the download starts.
+            true speed. In Chrome/Edge you pick a save location and the video is
+            written straight to disk, so long exports stay light on RAM; other
+            browsers buffer in memory. Keep the tab visible until the export finishes.
           </p>
         </div>
         <footer className="builder-foot">

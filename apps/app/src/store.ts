@@ -36,6 +36,8 @@ export interface EditorState {
   duration: number;
   time: number;
   playing: boolean;
+  /** True while a video export is running; suppresses heavy autosave churn. */
+  exporting: boolean;
   selectedClipId: string | null;
   selectedClipIds: string[];
   toggleClipSelect: (id: string) => void;
@@ -60,6 +62,7 @@ export interface EditorState {
 
   setTime: (t: number) => void;
   setPlaying: (v: boolean) => void;
+  setExporting: (v: boolean) => void;
   togglePlay: () => void;
   select: (id: string | null) => void;
   setZoom: (px: number) => void;
@@ -363,6 +366,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   duration: 0,
   time: 0,
   playing: false,
+  exporting: false,
   selectedClipId: null,
   selectedClipIds: [],
   pxPerSec: 60,
@@ -582,6 +586,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
 
   setTime: (t) => set({ time: t }),
   setPlaying: (v) => set({ playing: v }),
+  setExporting: (v) => set({ exporting: v }),
   togglePlay: () => set((s) => ({ playing: !s.playing })),
   select: (id) => {
     set({ selectedClipId: id, selectedClipIds: id ? [id] : [], selectedPathKey: null });
