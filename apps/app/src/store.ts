@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { Asset, Clip, Crop, CustomAnim, Keyframe, Project, Transform } from "@vedit/schema";
 import { DEFAULT_CROP } from "@vedit/schema";
 import { projectDuration } from "@vedit/engine";
+import { cloneProject } from "./lib/cloneProject";
 import { getTextPreset } from "./lib/textStyles";
 import type { TextPreset } from "./lib/textStyles";
 import {
@@ -575,7 +576,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   pushHistory(): void {
     const p = get().project;
     if (!p) return;
-    const past = [...get().past, structuredClone(p)].slice(-HISTORY_LIMIT);
+    const past = [...get().past, cloneProject(p)].slice(-HISTORY_LIMIT);
     set({ past, future: [] });
   },
 
@@ -1411,7 +1412,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     set({
       project: previous,
       past: past.slice(0, -1),
-      future: [...future, structuredClone(project)].slice(-HISTORY_LIMIT),
+      future: [...future, cloneProject(project)].slice(-HISTORY_LIMIT),
       duration: projectDuration(previous),
       selectedClipId: null,
       selectedClipIds: [],
@@ -1425,7 +1426,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const next = future[future.length - 1]!;
     set({
       project: next,
-      past: [...past, structuredClone(project)].slice(-HISTORY_LIMIT),
+      past: [...past, cloneProject(project)].slice(-HISTORY_LIMIT),
       future: future.slice(0, -1),
       duration: projectDuration(next),
       selectedClipId: null,
