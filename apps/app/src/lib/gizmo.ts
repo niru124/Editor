@@ -96,7 +96,7 @@ export function localToStage(
   };
 }
 
-export function handlePositions(g: GizmoState): HandlePositions {
+export function handlePositions(g: GizmoState, uiUnit = 1): HandlePositions {
   const { transform: tr, full, crop } = g;
   // Visible window in anchor-local source coords (crop-aware).
   const u0 = (tr.anchor === "center" ? -full.w / 2 : 0) + crop.left;
@@ -110,7 +110,7 @@ export function handlePositions(g: GizmoState): HandlePositions {
       localToStage(tr, u0, v1),
       localToStage(tr, u1, v1),
     ],
-    rotate: localToStage(tr, (u0 + u1) / 2, v0 - 26 / Math.max(0.01, tr.scale)),
+    rotate: localToStage(tr, (u0 + u1) / 2, v0 - (30 * uiUnit) / Math.max(0.01, tr.scale)),
     cropEdges: [
       { edge: "top", ...localToStage(tr, (u0 + u1) / 2, v0) },
       { edge: "bottom", ...localToStage(tr, (u0 + u1) / 2, v1) },
@@ -125,9 +125,10 @@ export function pickHandle(
   p: { x: number; y: number },
   hitRadius: number,
   cropMode: boolean,
-  freeResize = true
+  freeResize = true,
+  uiUnit = 1
 ): { mode: GizmoMode; cropEdge?: CropEdge; corner?: number; side?: Side } | null {
-  const { corners, rotate, cropEdges } = handlePositions(g);
+  const { corners, rotate, cropEdges } = handlePositions(g, uiUnit);
   if (rotate && Math.hypot(p.x - rotate.x, p.y - rotate.y) <= hitRadius) {
     return { mode: "rotate" };
   }

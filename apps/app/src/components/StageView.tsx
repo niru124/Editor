@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Clip } from "@vedit/schema";
 import { useEditor } from "../store";
 import { renderer, resizeCanvas } from "../lib/render";
+import { stageUiMetrics } from "../lib/stageUi";
 import {
   applyGesture,
   cornerCenter,
@@ -141,9 +142,13 @@ export default function StageView({ canvasRef }: Props) {
     if (!snap) return;
 
     const k = pxPerUnit();
+    // Snap guides use the same adaptive multiplier as the gizmo so they stay
+    // proportionate on small vertical/square stages and large displays.
+    const project = useEditor.getState().project;
+    const uiPx = project ? stageUiMetrics(stage, project.meta.width).scale : 1;
     ctx.strokeStyle = "#f38ba8";
     ctx.fillStyle = "#f38ba8";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1 * uiPx;
 
     for (const gx of snap.guidesX) {
       const x = Math.round(gx * k) + 0.5;
@@ -181,7 +186,7 @@ export default function StageView({ canvasRef }: Props) {
     if (snap.peerBox) {
       const p = snap.peerBox;
       ctx.strokeStyle = "#cba6f7";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 * uiPx;
       ctx.strokeRect(
         (p.cx - p.w / 2) * k,
         (p.cy - p.h / 2) * k,
@@ -198,14 +203,14 @@ export default function StageView({ canvasRef }: Props) {
       const cxp = g.cx * k;
       const cyp = g.cy * k;
       ctx.strokeStyle = "#f38ba8";
-      ctx.setLineDash([6, 5]);
+      ctx.setLineDash([6 * uiPx, 5 * uiPx]);
       ctx.beginPath();
       ctx.moveTo(cxp - Math.cos(rad) * len * k, cyp - Math.sin(rad) * len * k);
       ctx.lineTo(cxp + Math.cos(rad) * len * k, cyp + Math.sin(rad) * len * k);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.font = "11px ui-monospace, monospace";
-      ctx.fillText(`${Math.round(((g.angleDeg % 360) + 360) % 360)}°`, cxp + 8, cyp - 8);
+      ctx.font = `${11 * uiPx}px ui-monospace, monospace`;
+      ctx.fillText(`${Math.round(((g.angleDeg % 360) + 360) % 360)}°`, cxp + 8 * uiPx, cyp - 8 * uiPx);
     }
   }
 
@@ -223,8 +228,8 @@ export default function StageView({ canvasRef }: Props) {
     if (e.button !== 0) return;
     const p = toStage(e);
     if (!p) return;
-    const rect = canvas.getBoundingClientRect();
-    const hitR = 12 * (st.project.meta.width / rect.width);
+    const ui = stageUiMetrics(canvas, st.project.meta.width);
+    const hitR = Math.max(12, 11 * ui.scale) * ui.unitsPerPx;
 
     const g = st.selectedClipId
       ? getGizmoState(renderer, st.project, st.time, st.selectedClipId)
@@ -235,7 +240,7 @@ export default function StageView({ canvasRef }: Props) {
         .flatMap((t) => t.clips)
         .find((c) => c.id === st.selectedClipId);
       const capFree = !!clip && FREE_RESIZE.has(clip.plugin);
-      const handle = pickHandle(g, p, hitR, st.gizmoCropMode, capFree);
+      const handle = pickHandle(g, p, hitR, st.gizmoCropMode, capFree, ui.uiUnit);
       if (handle) {
         st.pushHistory();
         let mode: string;
@@ -284,15 +289,15 @@ export default function StageView({ canvasRef }: Props) {
     if (!dg) {
       const p = toStage(e);
       if (!p || !st.project) return;
-      const rect = canvas.getBoundingClientRect();
-      const hitR = 12 * (st.project.meta.width / rect.width);
+      const ui = stageUiMetrics(canvas, st.project.meta.width);
+      const hitR = Math.max(12, 11 * ui.scale) * ui.unitsPerPx;
       let handle = null;
       let hoveredClip = false;
       if (st.selectedClipId) {
         const g = getGizmoState(renderer, st.project, st.time, st.selectedClipId);
         if (g) {
           const clip = st.project.tracks.flatMap((t) => t.clips).find((c) => c.id === st.selectedClipId);
-          handle = pickHandle(g, p, hitR, st.gizmoCropMode, !!clip && FREE_RESIZE.has(clip.plugin));
+          handle = pickHandle(g, p, hitR, st.gizmoCropMode, !!clip && FREE_RESIZE.has(clip.plugin), ui.uiUnit);
         }
       }
       if (!handle) {

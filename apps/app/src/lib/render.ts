@@ -1,6 +1,7 @@
 import { createRegistry, Renderer } from "@vedit/engine";
 import { registerCorePlugins } from "@vedit/plugins-core";
 import { useEditor } from "../store";
+import { stageUiMetrics } from "./stageUi";
 
 export const registry = createRegistry();
 registerCorePlugins(registry);
@@ -35,12 +36,17 @@ function loop(ts: number): void {
       if (state.duration > 0 && t >= state.duration) t = 0;
       useEditor.setState({ time: t });
     }
+    // One scaled UI pixel expressed in project units. The multiplier grows
+    // with the displayed stage size, so handles stay proportionate for
+    // landscape, square and vertical projects alike.
+    const uiScale = stageUiMetrics(ctx.canvas, state.project.meta.width).uiUnit;
     renderer.renderFrame(ctx, state.project, useEditor.getState().time, {
       playing: state.playing,
       selectedClipId: state.selectedClipId,
       selectedClipIds: state.selectedClipIds,
       cropMode: state.gizmoCropMode,
       hiddenClipId: state.textEditClipId ?? undefined,
+      uiScale,
     });
     for (const warning of renderer.takeWarnings()) console.warn(warning);
   }

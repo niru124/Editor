@@ -127,9 +127,17 @@ export class Renderer {
       hiddenClipId?: string | null;
       /** Extra multi-selected clips — drawn as dashed boxes on the stage. */
       selectedClipIds?: string[];
+      /**
+       * Project units per CSS pixel of the on-screen stage. Editor overlays
+       * (selection handles, crop handles, multi-select boxes) are sized in
+       * CSS pixels, so they stay legible and clickable at any stage size or
+       * aspect ratio. Leave at 1 for offscreen/export rendering.
+       */
+      uiScale?: number;
     }
   ): void {
     const playing = opts?.playing ?? false;
+    const uiScale = opts?.uiScale && opts.uiScale > 0 ? opts.uiScale : 1;
     const { width, height, background } = project.meta;
     ctx.save();
     ctx.fillStyle = background;
@@ -166,10 +174,10 @@ export class Renderer {
     // Ctrl/Cmd/Shift-click selections are visible on the canvas.
     const extraIds = (opts?.selectedClipIds ?? []).filter((id) => id && id !== selectedId);
     for (const id of extraIds) {
-      this.renderMultiBox(ctx, project, t, id);
+      this.renderMultiBox(ctx, project, t, id, uiScale);
     }
     if (selectedId) {
-      this.renderSelection(ctx, project, t, selectedId, opts?.cropMode ?? false);
+      this.renderSelection(ctx, project, t, selectedId, opts?.cropMode ?? false, uiScale);
     }
   }
 
@@ -178,7 +186,8 @@ export class Renderer {
     ctx: CanvasRenderingContext2D,
     project: Project,
     t: number,
-    clipId: string
+    clipId: string,
+    uiScale: number
   ): void {
     const active = clipsAtTime(project, t).find((a) => a.clip.id === clipId);
     if (!active) return;
@@ -198,8 +207,8 @@ export class Renderer {
     if (tr.rotation !== 0) ctx.rotate((tr.rotation * Math.PI) / 180);
     ctx.scale(tr.scale, tr.scale);
     ctx.strokeStyle = "#cba6f7";
-    ctx.lineWidth = 1.5 / tr.scale;
-    ctx.setLineDash([5 / tr.scale, 4 / tr.scale]);
+    ctx.lineWidth = (1.6 * uiScale) / tr.scale;
+    ctx.setLineDash([(5 * uiScale) / tr.scale, (4 * uiScale) / tr.scale]);
     const ox = tr.anchor === "center" ? -size.w / 2 : 0;
     const oy = tr.anchor === "center" ? -size.h / 2 : 0;
     ctx.strokeRect(ox, oy, size.w, size.h);
@@ -320,7 +329,8 @@ export class Renderer {
     project: Project,
     t: number,
     clipId: string,
-    cropMode: boolean
+    cropMode: boolean,
+    uiScale: number
   ): void {
     const gizmo = this.getGizmoState(project, t, clipId);
     if (!gizmo) return;
@@ -343,12 +353,12 @@ export class Renderer {
     ctx.scale(tr.scale, tr.scale);
 
     ctx.strokeStyle = "#89b4fa";
-    ctx.lineWidth = 2 / tr.scale;
-    ctx.setLineDash([6 / tr.scale, 4 / tr.scale]);
+    ctx.lineWidth = (2 * uiScale) / tr.scale;
+    ctx.setLineDash([(6 * uiScale) / tr.scale, (4 * uiScale) / tr.scale]);
     ctx.strokeRect(ox, oy, size.w, size.h);
     ctx.setLineDash([]);
 
-    const hs = 9 / tr.scale;
+    const hs = (10 * uiScale) / tr.scale;
     ctx.fillStyle = "#89b4fa";
     for (const [cx, cy] of [
       [ox, oy],
@@ -359,21 +369,21 @@ export class Renderer {
       ctx.fillRect(cx - hs / 2, cy - hs / 2, hs, hs);
     }
 
-    const stemLen = 26 / tr.scale;
+    const stemLen = (30 * uiScale) / tr.scale;
     const topMidX = ox + size.w / 2;
     ctx.beginPath();
     ctx.moveTo(topMidX, oy);
     ctx.lineTo(topMidX, oy - stemLen);
     ctx.strokeStyle = "#a6e3a1";
-    ctx.lineWidth = 2 / tr.scale;
+    ctx.lineWidth = (2 * uiScale) / tr.scale;
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(topMidX, oy - stemLen, 7 / tr.scale, 0, Math.PI * 2);
+    ctx.arc(topMidX, oy - stemLen, (8 * uiScale) / tr.scale, 0, Math.PI * 2);
     ctx.fillStyle = "#a6e3a1";
     ctx.fill();
 
     if (cropMode) {
-      const cs = 10 / tr.scale;
+      const cs = (11 * uiScale) / tr.scale;
       ctx.fillStyle = "#94e2d5";
       for (const [cx, cy] of [
         [topMidX, oy],

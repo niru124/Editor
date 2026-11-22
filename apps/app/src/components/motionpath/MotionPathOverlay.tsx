@@ -1,7 +1,8 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Clip } from "@vedit/schema";
 import { useEditor } from "../../store";
 import { renderer } from "../../lib/render";
+import { stageUiMetrics, type StageUiMetrics } from "../../lib/stageUi";
 import { getPathKeys } from "../../lib/motionPath";
 
 /**
@@ -22,6 +23,29 @@ export default function MotionPathOverlay({
   const pathTool = useEditor((s) => s.pathTool);
   const selKey = useEditor((s) => s.selectedPathKey);
   const dragIdx = useRef<number | null>(null);
+  // Motion-path affordances are sized in CSS pixels and scaled with the
+  // stage's short edge, so waypoints stay legible but don't overwhelm a small
+  // vertical/square canvas or vanish on a large landscape one.
+  const [metrics, setMetrics] = useState<StageUiMetrics | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const canvas = canvasRef.current;
+      const p = useEditor.getState().project;
+      if (!canvas || !p) return;
+      setMetrics(stageUiMetrics(canvas, p.meta.width));
+    };
+    measure();
+    const canvas = canvasRef.current;
+    const ro = canvas && typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (ro && canvas) ro.observe(canvas);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+    // Project resolution matters too: a 1080p and a 4K project can share the
+    // exact same stage box, but units-per-pixel differs, so re-measure.
+  }, [canvasRef, project?.meta.width, project?.meta.height]);
   void rev;
 
   if (!project || !selectedClipId || !showPath) return null;
@@ -91,6 +115,12 @@ export default function MotionPathOverlay({
   }
 
   const line = keys.map((k) => `${k.x.toFixed(1)},${k.y.toFixed(1)}`).join(" ");
+  // Scaled UI pixels converted into project units for the stretched SVG.
+  const u = metrics?.uiUnit ?? Math.max(1, W / 640);
+  const unitsPerPx = metrics?.unitsPerPx ?? Math.max(1, W / 640);
+  // Hit targets stay generous but stop growing once the stage is large.
+  const hitR = Math.min(22, 18 * (metrics?.scale ?? 1)) * unitsPerPx;
+  const stroke = 2 * u;
 
   return (
     <div
@@ -100,7 +130,7 @@ export default function MotionPathOverlay({
     >
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <defs>
-          <marker id="mp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <marker id="mp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1 L 9 5 L 0 9 z" fill="#a6e3a1" />
           </marker>
         </defs>
@@ -109,31 +139,32 @@ export default function MotionPathOverlay({
             points={line}
             fill="none"
             stroke="#89b4fa"
-            strokeWidth={Math.max(2, W / 640)}
+            strokeWidth={stroke}
             strokeLinejoin="round"
             strokeLinecap="round"
-            strokeDasharray={pathTool ? "none" : `${Math.max(6, W / 200)} ${Math.max(4, W / 320)}`}
+            strokeDasharray={pathTool ? "none" : `${6 * u} ${4 * u}`}
             markerEnd="url(#mp-arrow)"
             opacity={0.9}
           />
         )}
         {ghost && (
           <g opacity={0.85}>
-            <circle cx={ghost.x} cy={ghost.y} r={Math.max(6, W / 160)} fill="none" stroke="#a6e3a1" strokeWidth={Math.max(2, W / 640)} strokeDasharray={`${Math.max(4, W / 320)} ${Math.max(3, W / 480)}`} />
+            <circle cx={ghost.x} cy={ghost.y} r={8 * u} fill="none" stroke="#a6e3a1" strokeWidth={stroke} strokeDasharray={`${5 * u} ${4 * u}`} />
           </g>
         )}
         {keys.map((k, i) => {
           const isStart = i === 0;
           const isEnd = i === keys.length - 1;
           const fill = selKey === i ? "#f9e2af" : isStart ? "#a6e3a1" : isEnd ? "#f38ba8" : "#89b4fa";
-          const r = selKey === i ? Math.max(10, W / 110) : Math.max(8, W / 140);
+          const r = (selKey === i ? 8.5 : 6.5) * u;
+          const labelY = Math.max(12 * u, k.y - r - 6 * u);
           return (
             <g key={`${k.t.toFixed(3)}-${i}`}>
               <circle
                 data-mp-dot={i}
                 cx={k.x}
                 cy={k.y}
-                r={r * 2.2}
+                r={hitR}
                 fill="transparent"
                 style={{ cursor: "move", pointerEvents: "all" }}
                 onPointerDown={(e) => onDotDown(e, i)}
@@ -152,18 +183,18 @@ export default function MotionPathOverlay({
                 r={r}
                 fill={fill}
                 stroke="#11111b"
-                strokeWidth={Math.max(2, W / 640)}
+                strokeWidth={stroke}
                 style={{ pointerEvents: "none" }}
               />
               <text
                 x={k.x}
-                y={k.y - r - 6}
+                y={labelY}
                 textAnchor="middle"
-                fontSize={Math.max(20, W / 70)}
+                fontSize={11.5 * u}
                 fontWeight={700}
                 fill={selKey === i ? "#f9e2af" : "#cdd6f4"}
                 stroke="#11111b"
-                strokeWidth={4}
+                strokeWidth={3 * u}
                 paintOrder="stroke"
                 style={{ pointerEvents: "none", userSelect: "none" }}
               >
