@@ -89,12 +89,16 @@ export default function MotionPathOverlay({
     st.addPathKey(clip.id, lt, p.x, p.y, "easeInOut");
   }
 
-  function onDotDown(e: React.PointerEvent, index: number): void {
+  function onDotDown(e: React.PointerEvent, index: number, off: boolean, display: { x: number; y: number }): void {
     e.stopPropagation();
     e.preventDefault();
     const st = useEditor.getState();
     st.setSelectedPathKey(index);
     st.pushHistory();
+    // An off-canvas waypoint's handle is drawn at the stage edge. Grabbing it
+    // pulls the real waypoint to that spot so it can never be stuck outside
+    // the picture with no way to grab it.
+    if (off) st.updatePathKey(clip.id, index, { x: display.x, y: display.y });
     dragIdx.current = index;
     (e.target as Element).setPointerCapture?.(e.pointerId);
   }
@@ -121,6 +125,24 @@ export default function MotionPathOverlay({
   // Hit targets stay generous but stop growing once the stage is large.
   const hitR = Math.min(22, 18 * (metrics?.scale ?? 1)) * unitsPerPx;
   const stroke = 2 * u;
+  // Waypoints may legitimately sit outside the canvas (presets such as
+  // "Slide in" start offscreen), but an SVG clips everything outside its
+  // viewBox, making those dots impossible to see or grab. Draw their handles
+  // at the nearest on-canvas edge instead, with a dashed ring marking them as
+  // off-canvas; dragging one snaps it back inside. Bounds follow the current
+  // project size, so this works for landscape, square and vertical stages.
+  const pad = Math.min(hitR + 2 * u, Math.min(W, H) / 4);
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const displayKeys = keys.map((k) => {
+    const off = k.x < 0 || k.x > W || k.y < 0 || k.y > H;
+    return {
+      off,
+      x: off ? clamp(k.x, pad, W - pad) : k.x,
+      y: off ? clamp(k.y, pad, H - pad) : k.y,
+      dirX: k.x < 0 ? -1 : k.x > W ? 1 : 0,
+      dirY: k.y < 0 ? -1 : k.y > H ? 1 : 0,
+    };
+  });
 
   return (
     <div
@@ -153,21 +175,25 @@ export default function MotionPathOverlay({
           </g>
         )}
         {keys.map((k, i) => {
+          const d = displayKeys[i]!;
           const isStart = i === 0;
           const isEnd = i === keys.length - 1;
-          const fill = selKey === i ? "#f9e2af" : isStart ? "#a6e3a1" : isEnd ? "#f38ba8" : "#89b4fa";
+          const fill = selKey === i ? "#f9e2af" : d.off ? "#fab387" : isStart ? "#a6e3a1" : isEnd ? "#f38ba8" : "#89b4fa";
           const r = (selKey === i ? 8.5 : 6.5) * u;
-          const labelY = Math.max(12 * u, k.y - r - 6 * u);
+          const labelY = Math.max(12 * u, d.y - r - 6 * u);
+          const arrow = d.dirY < 0 ? (d.dirX < 0 ? "↖" : d.dirX > 0 ? "↗" : "↑")
+            : d.dirY > 0 ? (d.dirX < 0 ? "↙" : d.dirX > 0 ? "↘" : "↓")
+            : d.dirX < 0 ? "←" : d.dirX > 0 ? "→" : "";
           return (
             <g key={`${k.t.toFixed(3)}-${i}`}>
               <circle
                 data-mp-dot={i}
-                cx={k.x}
-                cy={k.y}
+                cx={d.x}
+                cy={d.y}
                 r={hitR}
                 fill="transparent"
                 style={{ cursor: "move", pointerEvents: "all" }}
-                onPointerDown={(e) => onDotDown(e, i)}
+                onPointerDown={(e) => onDotDown(e, i, d.off, d)}
                 onPointerMove={(e) => onDotMove(e, i)}
                 onPointerUp={onDotUp}
                 onDoubleClick={(e) => {
@@ -175,11 +201,25 @@ export default function MotionPathOverlay({
                   useEditor.getState().removePathKey(clip.id, i);
                 }}
               >
-                <title>{`Point ${i + 1} · ${k.t.toFixed(2)}s · drag to move · double-click to delete`}</title>
+                <title>{d.off
+                  ? `Point ${i + 1} · off-canvas (${arrow}) · drag to bring it back · double-click to delete`
+                  : `Point ${i + 1} · ${k.t.toFixed(2)}s · drag to move · double-click to delete`}</title>
               </circle>
+              {d.off && (
+                <circle
+                  cx={d.x}
+                  cy={d.y}
+                  r={r + 4 * u}
+                  fill="none"
+                  stroke="#fab387"
+                  strokeWidth={u}
+                  strokeDasharray={`${3 * u} ${3 * u}`}
+                  style={{ pointerEvents: "none" }}
+                />
+              )}
               <circle
-                cx={k.x}
-                cy={k.y}
+                cx={d.x}
+                cy={d.y}
                 r={r}
                 fill={fill}
                 stroke="#11111b"
@@ -187,7 +227,7 @@ export default function MotionPathOverlay({
                 style={{ pointerEvents: "none" }}
               />
               <text
-                x={k.x}
+                x={d.x}
                 y={labelY}
                 textAnchor="middle"
                 fontSize={11.5 * u}
@@ -198,7 +238,7 @@ export default function MotionPathOverlay({
                 paintOrder="stroke"
                 style={{ pointerEvents: "none", userSelect: "none" }}
               >
-                {i + 1}
+                {i + 1}{d.off ? arrow : ""}
               </text>
             </g>
           );
