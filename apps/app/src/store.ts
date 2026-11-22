@@ -107,6 +107,12 @@ export interface EditorState {
   pathTool: boolean;
   setPathTool: (v: boolean) => void;
   togglePathTool: () => void;
+  /** When on, dragging the stage moves every waypoint together (shape intact). */
+  moveWholePath: boolean;
+  setMoveWholePath: (v: boolean) => void;
+  toggleMoveWholePath: () => void;
+  /** Offsets all x/y waypoints equally; caller pushes history once per gesture. */
+  translatePathKeys: (clipId: string, dx: number, dy: number) => void;
   /** Index into the merged waypoint list, or null. */
   selectedPathKey: number | null;
   setSelectedPathKey: (v: number | null) => void;
@@ -465,6 +471,9 @@ export const useEditor = create<EditorState>()((set, get) => ({
   pathTool: false,
   setPathTool: (v) => set({ pathTool: v }),
   togglePathTool: () => set((s) => ({ pathTool: !s.pathTool })),
+  moveWholePath: false,
+  setMoveWholePath: (v) => set((s) => ({ moveWholePath: v, ...(v ? { pathTool: false } : {}) })),
+  toggleMoveWholePath: () => set((s) => ({ moveWholePath: !s.moveWholePath, ...(!s.moveWholePath ? { pathTool: false } : {}) })),
   selectedPathKey: null,
   setSelectedPathKey: (v) => set({ selectedPathKey: v }),
 
@@ -519,6 +528,24 @@ export const useEditor = create<EditorState>()((set, get) => ({
       nextIndex = pathIndexOf(clip, tc);
     }
     set({ selectedPathKey: nextIndex, rev: get().rev + 1 });
+  },
+
+  translatePathKeys: (clipId, dx, dy) => {
+    const p = get().project;
+    if (!p || (!dx && !dy)) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const clip = found.clip;
+    // Apply the same offset to every x/y key, including the older
+    // "transform.x" spelling, so the path keeps its exact shape and timing.
+    for (const [prop, delta] of [["x", dx], ["y", dy]] as const) {
+      for (const name of [prop, `transform.${prop}`]) {
+        for (const k of clip.keyframes[name] ?? []) {
+          k.v = Math.round((k.v + delta) * 10) / 10;
+        }
+      }
+    }
+    set({ rev: get().rev + 1 });
   },
 
   removePathKey: (clipId, index) => {

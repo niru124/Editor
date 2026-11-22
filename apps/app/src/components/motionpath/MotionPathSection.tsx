@@ -26,6 +26,7 @@ export default function MotionPathSection({ clip }: { clip: Clip }) {
   const st = useEditor.getState();
   const showPath = useEditor((s) => s.showMotionPath);
   const pathTool = useEditor((s) => s.pathTool);
+  const moveWhole = useEditor((s) => s.moveWholePath);
   const selKey = useEditor((s) => s.selectedPathKey);
   const project = useEditor((s) => s.project);
 
@@ -81,6 +82,14 @@ export default function MotionPathSection({ clip }: { clip: Clip }) {
           onClick={() => st.togglePathTool()}
         >
           {pathTool ? "● Add points: on" : "＋ Add points"}
+        </button>
+        <button
+          data-mp-whole-panel-toggle
+          className={`seg-btn${moveWhole ? " active" : ""}`}
+          title="Select the whole path and drag it without changing its shape"
+          onClick={() => st.toggleMoveWholePath()}
+        >
+          {moveWhole ? "✓ Whole path: on" : "↔ Move whole path"}
         </button>
       </div>
 

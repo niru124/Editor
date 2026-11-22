@@ -22,7 +22,10 @@ export default function MotionPathOverlay({
   const showPath = useEditor((s) => s.showMotionPath);
   const pathTool = useEditor((s) => s.pathTool);
   const selKey = useEditor((s) => s.selectedPathKey);
+  const moveWhole = useEditor((s) => s.moveWholePath);
   const dragIdx = useRef<number | null>(null);
+  const wholeDrag = useRef<{ x: number; y: number } | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
   // Motion-path affordances are sized in CSS pixels and scaled with the
   // stage's short edge, so waypoints stay legible but don't overwhelm a small
   // vertical/square canvas or vanish on a large landscape one.
@@ -118,6 +121,34 @@ export default function MotionPathOverlay({
     (e.target as Element).releasePointerCapture?.(e.pointerId);
   }
 
+  // Whole-path gesture: one history step, then the same x/y delta on every
+  // waypoint via the store, so the path's shape and timing never change.
+  function beginWholeDrag(e: React.PointerEvent): void {
+    e.stopPropagation();
+    e.preventDefault();
+    const p = toStage(e);
+    if (!p) return;
+    wholeDrag.current = p;
+    useEditor.getState().pushHistory();
+    overlayRef.current?.setPointerCapture?.(e.pointerId);
+  }
+
+  function onWholeMove(e: React.PointerEvent<HTMLDivElement>): void {
+    if (!wholeDrag.current) return;
+    const p = toStage(e);
+    if (!p) return;
+    const dx = p.x - wholeDrag.current.x;
+    const dy = p.y - wholeDrag.current.y;
+    wholeDrag.current = p;
+    if (dx !== 0 || dy !== 0) useEditor.getState().translatePathKeys(clip.id, dx, dy);
+  }
+
+  function onWholeUp(e: React.PointerEvent<HTMLDivElement>): void {
+    if (!wholeDrag.current) return;
+    wholeDrag.current = null;
+    overlayRef.current?.releasePointerCapture?.(e.pointerId);
+  }
+
   const line = keys.map((k) => `${k.x.toFixed(1)},${k.y.toFixed(1)}`).join(" ");
   // Scaled UI pixels converted into project units for the stretched SVG.
   const u = metrics?.uiUnit ?? Math.max(1, W / 640);
@@ -143,13 +174,39 @@ export default function MotionPathOverlay({
       dirY: k.y < 0 ? -1 : k.y > H ? 1 : 0,
     };
   });
+  const bbox = displayKeys.length
+    ? {
+        x0: Math.min(...displayKeys.map((d) => d.x)),
+        y0: Math.min(...displayKeys.map((d) => d.y)),
+        x1: Math.max(...displayKeys.map((d) => d.x)),
+        y1: Math.max(...displayKeys.map((d) => d.y)),
+      }
+    : null;
 
   return (
     <div
-      className={`mp-overlay${pathTool ? " armed" : ""}`}
+      ref={overlayRef}
+      className={`mp-overlay${pathTool ? " armed" : ""}${moveWhole ? " whole" : ""}`}
       onClick={onStageClick}
-      title={pathTool ? "Click to drop a waypoint at the playhead" : undefined}
+      onPointerDown={moveWhole ? beginWholeDrag : undefined}
+      onPointerMove={onWholeMove}
+      onPointerUp={onWholeUp}
+      title={pathTool ? "Click to drop a waypoint at the playhead"
+        : moveWhole ? "Drag anywhere to move the whole path" : undefined}
     >
+      <button
+        data-mp-whole-toggle
+        className={`mp-whole-chip${moveWhole ? " active" : ""}`}
+        title="Select and move the whole motion path without changing its shape"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => {
+          const st = useEditor.getState();
+          if (moveWhole) st.setMoveWholePath(false);
+          else { st.setPathTool(false); st.setMoveWholePath(true); }
+        }}
+      >
+        {moveWhole ? "✓ Whole path" : "↔ Move whole path"}
+      </button>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <defs>
           <marker id="mp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -167,7 +224,49 @@ export default function MotionPathOverlay({
             strokeDasharray={pathTool ? "none" : `${6 * u} ${4 * u}`}
             markerEnd="url(#mp-arrow)"
             opacity={0.9}
+            pointerEvents="stroke"
+            style={{ cursor: moveWhole ? "move" : "pointer" }}
+            onPointerDown={(e) => {
+              if (!moveWhole) useEditor.getState().setMoveWholePath(true);
+              beginWholeDrag(e);
+            }}
           />
+        )}
+        {moveWhole && bbox && (
+          <g pointerEvents="none">
+            <rect
+              x={bbox.x0 - 5 * u}
+              y={bbox.y0 - 5 * u}
+              width={bbox.x1 - bbox.x0 + 10 * u}
+              height={bbox.y1 - bbox.y0 + 10 * u}
+              fill="none"
+              stroke="#f9e2af"
+              strokeWidth={u}
+              strokeDasharray={`${5 * u} ${4 * u}`}
+              opacity={0.9}
+            />
+            <circle
+              cx={(bbox.x0 + bbox.x1) / 2}
+              cy={(bbox.y0 + bbox.y1) / 2}
+              r={7 * u}
+              fill="none"
+              stroke="#f9e2af"
+              strokeWidth={2 * u}
+            />
+            <text
+              x={(bbox.x0 + bbox.x1) / 2}
+              y={bbox.y0 - 9 * u}
+              textAnchor="middle"
+              fontSize={11 * u}
+              fontWeight={700}
+              fill="#f9e2af"
+              stroke="#11111b"
+              strokeWidth={3 * u}
+              paintOrder="stroke"
+            >
+              whole path · drag to move
+            </text>
+          </g>
         )}
         {ghost && (
           <g opacity={0.85}>
@@ -192,7 +291,7 @@ export default function MotionPathOverlay({
                 cy={d.y}
                 r={hitR}
                 fill="transparent"
-                style={{ cursor: "move", pointerEvents: "all" }}
+                style={{ cursor: "move", pointerEvents: moveWhole ? "none" : "all" }}
                 onPointerDown={(e) => onDotDown(e, i, d.off, d)}
                 onPointerMove={(e) => onDotMove(e, i)}
                 onPointerUp={onDotUp}
