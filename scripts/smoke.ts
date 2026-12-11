@@ -267,4 +267,13 @@ console.log("parametric curve easings OK");
   console.log("track hidden/audible OK");
 }
 
+// Markers: legacy projects parse with an empty markers list.
+{
+  const mp = parseProject(makeDemoProject());
+  if (!Array.isArray(mp.markers) || mp.markers.length !== 0) {
+    throw new Error("legacy project should parse with markers=[]");
+  }
+  console.log("markers schema OK");
+}
+
 console.log("\nSMOKE TEST PASSED");

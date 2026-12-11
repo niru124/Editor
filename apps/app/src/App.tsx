@@ -109,6 +109,10 @@ function EditorScreen() {
         st.splitSelected();
         return;
       }
+      if (e.key === "m" || e.key === "M") {
+        st.addMarker(st.time);
+        return;
+      }
       if (e.key === "c" || e.key === "C") {
         st.toggleCropMode();
         return;

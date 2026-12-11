@@ -76,6 +76,20 @@ function EditButtons() {
       </button>
       <button
         className="tl-icon"
+        title="Add marker at playhead (M)"
+        onClick={() => {
+          const st = useEditor.getState();
+          const label = window.prompt("Marker label (blank for none)", "");
+          if (label !== null) st.addMarker(st.time, label);
+        }}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z" />
+          <circle cx="12" cy="11" r="2.2" />
+        </svg>
+      </button>
+      <button
+        className="tl-icon"
         title="Delete selected clip (Del)"
         disabled={!hasSelection}
         onClick={() => useEditor.getState().deleteSelected()}
@@ -101,10 +115,12 @@ function Ruler({
   duration,
   px,
   scrollerRef,
+  markers,
 }: {
   duration: number;
   px: number;
   scrollerRef: React.RefObject<HTMLDivElement | null>;
+  markers?: { id: string; t: number; label: string }[];
 }) {
   function seek(e: React.PointerEvent): void {
     const st = useEditor.getState();
@@ -152,6 +168,54 @@ function Ruler({
               ) : null
             )
           )}
+        {(markers ?? []).map((m) => (
+          <div
+            key={m.id}
+            className="tl-marker"
+            style={{ left: GUTTER + m.t * px }}
+            title={`${m.label || "Marker"} · ${formatTime(m.t)} — drag to move, double-click to rename, right-click to delete`}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              const st = useEditor.getState();
+              st.setTime(m.t);
+              const el = e.currentTarget;
+              el.setPointerCapture(e.pointerId);
+              let pushed = false;
+              const move = (ev: PointerEvent): void => {
+                if (!pushed) {
+                  useEditor.getState().pushHistory();
+                  pushed = true;
+                }
+                const scroller = scrollerRef.current;
+                if (!scroller) return;
+                const rect = scroller.getBoundingClientRect();
+                const t = (ev.clientX - rect.left + scroller.scrollLeft - GUTTER) / px;
+                useEditor.getState().moveMarker(m.id, Math.max(0, Math.min(t, duration)));
+              };
+              const up = (): void => {
+                el.removeEventListener("pointermove", move);
+                el.removeEventListener("pointerup", up);
+              };
+              el.addEventListener("pointermove", move);
+              el.addEventListener("pointerup", up);
+            }}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              const label = window.prompt("Marker label", m.label);
+              if (label !== null) useEditor.getState().renameMarker(m.id, label);
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (window.confirm(`Delete marker at ${formatTime(m.t)}?`)) {
+                useEditor.getState().deleteMarker(m.id);
+              }
+            }}
+          >
+            {m.label ? <span className="tl-marker-label">{m.label}</span> : null}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -161,7 +225,7 @@ const SNAP_PX = 8;
 const DRAG_THRESHOLD_PX = 3;
 
 function collectSnapTargets(project: Project, excludeId: string, playhead: number): number[] {
-  const targets = [0, playhead];
+  const targets = [0, playhead, ...(project.markers ?? []).map((m) => m.t)];
   for (const track of project.tracks) {
     for (const c of track.clips) {
       if (c.id === excludeId) continue;
@@ -847,7 +911,7 @@ export default function Timeline() {
 
       <div className="tl-body" ref={scrollRef}>
         <div className="tl-inner" id="tl-inner" style={{ width: contentWidth + GUTTER }}>
-          <Ruler duration={duration} px={pxPerSec} scrollerRef={scrollRef} />
+          <Ruler duration={duration} px={pxPerSec} scrollerRef={scrollRef} markers={project?.markers} />
           <div className="tl-rows" ref={rowsRef}>
             {insertAt !== null && (
               <div className="tl-track-insert" style={{ top: insertAt * ROW_H - 1 }} />

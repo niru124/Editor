@@ -181,6 +181,15 @@ export const TrackSchema = z.object({
 export type Track = z.infer<typeof TrackSchema>;
 export type TrackInput = z.input<typeof TrackSchema>;
 
+/** Timeline marker: a labeled point at time `t` (seconds). */
+export const MarkerSchema = z.object({
+  id: z.string(),
+  t: z.number().min(0),
+  label: z.string().default(""),
+  color: z.string().optional(),
+});
+export type Marker = z.infer<typeof MarkerSchema>;
+
 export const AssetSchema = z.object({
   id: z.string(),
   type: z.enum(["image", "video", "audio"]),
@@ -217,6 +226,7 @@ export const ProjectSchema = z.object({
   customAnims: z.array(CustomAnimSchema).default([]),
   assets: z.array(AssetSchema).default([]),
   tracks: z.array(TrackSchema).default([]),
+  markers: z.array(MarkerSchema).default([]),
 });
 export type Project = z.infer<typeof ProjectSchema>;
 export type ProjectInput = z.input<typeof ProjectSchema>;

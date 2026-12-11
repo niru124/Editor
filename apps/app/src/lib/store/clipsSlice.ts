@@ -15,7 +15,7 @@ import { makeCustomShape, persistCustomShapes, svgAspect } from "../customShapes
 import { placeBackground, resolveBackgroundRange } from "../backgrounds";
 import { buildTemplateApply, isPlaceholderClip, mediaClipForPlaceholder } from "../templates";
 
-export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "updateClipGrade" | "setClipBlendMode" | "setTrackFlags" | "updateProjectSettings" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
+export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "updateClipGrade" | "setClipBlendMode" | "setTrackFlags" | "updateProjectSettings" | "addMarker" | "moveMarker" | "renameMarker" | "deleteMarker" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
   loadProject: (p, opts) =>
     set({
       project: p,
@@ -30,6 +30,44 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
       storageId: opts?.storageId ?? null,
       rev: get().rev + 1,
     }),
+
+  addMarker: (t, label) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    p.markers.push({ id: rid("marker"), t: Math.max(0, t), label: label ?? "" });
+    p.markers.sort((a, b) => a.t - b.t);
+    set({ rev: get().rev + 1 });
+  },
+
+  moveMarker: (id, t) => {
+    const p = get().project;
+    if (!p) return;
+    const m = p.markers.find((x) => x.id === id);
+    if (!m) return;
+    m.t = Math.max(0, t);
+    p.markers.sort((a, b) => a.t - b.t);
+    set({ rev: get().rev + 1 });
+  },
+
+  renameMarker: (id, label) => {
+    const p = get().project;
+    if (!p) return;
+    const m = p.markers.find((x) => x.id === id);
+    if (!m) return;
+    get().pushHistory();
+    m.label = label;
+    set({ rev: get().rev + 1 });
+  },
+
+  deleteMarker: (id) => {
+    const p = get().project;
+    if (!p) return;
+    if (!p.markers.some((x) => x.id === id)) return;
+    get().pushHistory();
+    p.markers = p.markers.filter((x) => x.id !== id);
+    set({ rev: get().rev + 1 });
+  },
 
   updateProjectSettings: (patch) => {
     const p = get().project;

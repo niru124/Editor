@@ -95,6 +95,11 @@ export interface EditorState extends MotionSlice {
     index: number,
     patch: Partial<Pick<Track, "locked" | "muted" | "hidden" | "solo">>
   ) => void;
+  addMarker: (t: number, label?: string) => void;
+  /** Caller pushes history once per drag (like path-key updates). */
+  moveMarker: (id: string, t: number) => void;
+  renameMarker: (id: string, label: string) => void;
+  deleteMarker: (id: string) => void;
   updateProjectSettings: (patch: {
     name?: string;
     width?: number;

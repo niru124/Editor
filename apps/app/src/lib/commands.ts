@@ -276,6 +276,14 @@ export function buildCommands(): Command[] {
       run: () => void saveProjectFile(),
     },
     {
+      id: "timeline.marker",
+      title: "Add marker at playhead",
+      category: "Timeline",
+      keywords: "marker beat point label chapter snap",
+      shortcut: "M",
+      run: () => st().addMarker(st().time),
+    },
+    {
       id: "project.settings",
       title: "Project settings… (size, fps, background)",
       category: "Project",
