@@ -6,3 +6,4 @@ dist/
 !examples/*.vproj
 /broken.png
 session-*.md
+/apps/app/*.mjs
