@@ -7,16 +7,19 @@ import { makeDemoProject } from "../apps/app/src/demo-project.js";
 function stubCtx(): CanvasRenderingContext2D {
   const calls: string[] = [];
   const fn = () => undefined;
+  const assigned: Record<string, unknown> = {};
   return new Proxy(
     { __calls: calls },
     {
       get(target, prop) {
         if (prop === "__calls") return target.__calls;
+        if (prop in assigned) return assigned[prop as string];
         target.__calls.push(String(prop));
         if (prop === "measureText") return () => ({ width: 42 });
         return fn;
       },
-      set() {
+      set(_target, prop, value) {
+        assigned[prop as string] = value;
         return true;
       },
     }
@@ -167,6 +170,55 @@ console.log("parametric curve easings OK");
   }
   if (!approx(seenTransformX, 107)) throw new Error(`ctx target mutation lost (x=${seenTransformX})`);
   console.log("AnimationApplyCtx props/stage OK (throwing plugin isolated)");
+}
+
+// Grade + blend: renderer applies ctx.filter / globalCompositeOperation
+// around the element draw; old-shaped clips parse with blendMode "normal".
+{
+  const legacyBlend = project.tracks[0]!.clips[0]!.blendMode;
+  if (legacyBlend !== undefined && legacyBlend !== "normal") {
+    throw new Error("blendMode default should be normal for legacy clips");
+  }
+  let seenFilter = "";
+  let seenComposite = "";
+  const gradeRegistry = createRegistry();
+  gradeRegistry.registerElement({
+    id: "probe.grade-el",
+    label: "Probe grade",
+    defaults: {},
+    draw(frame: { ctx: CanvasRenderingContext2D }) {
+      seenFilter = String(frame.ctx.filter ?? "");
+      seenComposite = String(frame.ctx.globalCompositeOperation ?? "");
+    },
+  } as never);
+  const gradeRenderer = new Renderer(gradeRegistry);
+  const gradeProject = parseProject(makeDemoProject());
+  gradeProject.tracks.push({
+    id: "t_grade",
+    name: "Grade",
+    clips: [
+      {
+        id: "grade_clip",
+        plugin: "probe.grade-el",
+        name: "Grade",
+        start: 0,
+        duration: 4,
+        props: {},
+        transform: { x: 100, y: 50, scale: 1, rotation: 0, opacity: 1, anchor: "center" },
+        animations: [],
+        keyframes: {},
+        grade: { brightness: 1.5, contrast: 1.2, saturation: 0.5, hueRotate: 90 },
+        blendMode: "multiply",
+      },
+    ] as never,
+  });
+  gradeRenderer.renderFrame(ctx, gradeProject, 1);
+  if (!seenFilter.includes("brightness(1.5)")) throw new Error(`grade filter not applied (filter=${seenFilter})`);
+  if (!seenFilter.includes("contrast(1.2)")) throw new Error(`contrast missing (filter=${seenFilter})`);
+  if (!seenFilter.includes("saturate(0.5)")) throw new Error(`saturation missing (filter=${seenFilter})`);
+  if (!seenFilter.includes("hue-rotate(90deg)")) throw new Error(`hue missing (filter=${seenFilter})`);
+  if (seenComposite !== "multiply") throw new Error(`blend mode not applied (composite=${seenComposite})`);
+  console.log("grade/blend OK");
 }
 
 console.log("\nSMOKE TEST PASSED");

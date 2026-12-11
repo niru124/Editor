@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import type { Clip } from "@vedit/schema";
+import type { BlendMode, Clip } from "@vedit/schema";
 import {
   getTextAnimPreset,
   listTextAnimPresets,
@@ -290,9 +290,97 @@ function ClipInspector() {
       )}
 
       <StyleSection clip={clip} />
+      {clip.plugin !== "audio.basic" && <GradeSection clip={clip} />}
       {clip.plugin === "text.basic" && <TextAnimSection clip={clip} />}
       {clip.plugin.startsWith("bg.") && <BgSection clip={clip} />}
     </>
+  );
+}
+
+const BLEND_OPTIONS: { value: string; label: string }[] = [
+  { value: "normal", label: "Normal" },
+  { value: "multiply", label: "Multiply" },
+  { value: "screen", label: "Screen" },
+  { value: "overlay", label: "Overlay" },
+  { value: "darken", label: "Darken" },
+  { value: "lighten", label: "Lighten" },
+  { value: "color-dodge", label: "Color dodge" },
+  { value: "color-burn", label: "Color burn" },
+  { value: "hard-light", label: "Hard light" },
+  { value: "soft-light", label: "Soft light" },
+  { value: "difference", label: "Difference" },
+  { value: "exclusion", label: "Exclusion" },
+];
+
+function GradeSection({ clip }: { clip: Clip }) {
+  const rev = useEditor((s) => s.rev);
+  void rev;
+  const g = clip.grade ?? { brightness: 1, contrast: 1, saturation: 1, hueRotate: 0 };
+  const st = useEditor.getState();
+  const pct = (v: number): string => `${Math.round(v * 100)}%`;
+  return (
+    <Section title="Grade & blend">
+      <RangeField
+        label="Brightness"
+        value={g.brightness}
+        min={0}
+        max={2}
+        format={pct}
+        onCommit={(v) => useEditor.getState().updateClipGrade(clip.id, { brightness: v })}
+      />
+      <RangeField
+        label="Contrast"
+        value={g.contrast}
+        min={0}
+        max={2}
+        format={pct}
+        onCommit={(v) => useEditor.getState().updateClipGrade(clip.id, { contrast: v })}
+      />
+      <RangeField
+        label="Saturation"
+        value={g.saturation}
+        min={0}
+        max={2}
+        format={pct}
+        onCommit={(v) => useEditor.getState().updateClipGrade(clip.id, { saturation: v })}
+      />
+      <RangeField
+        label="Hue rotate"
+        value={g.hueRotate}
+        min={-180}
+        max={180}
+        step={1}
+        format={(v) => `${Math.round(v)}°`}
+        onCommit={(v) => useEditor.getState().updateClipGrade(clip.id, { hueRotate: v })}
+      />
+      <label className="field">
+        <span>Blend mode</span>
+        <select
+          value={clip.blendMode ?? "normal"}
+          onPointerDown={() => st.pushHistory()}
+          onChange={(e) =>
+            useEditor.getState().setClipBlendMode(clip.id, e.target.value as BlendMode)
+          }
+        >
+          {BLEND_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        className="seg-btn"
+        title="Reset grade and blend to defaults"
+        onClick={() => {
+          st.pushHistory();
+          st.updateClipGrade(clip.id, { brightness: 1, contrast: 1, saturation: 1, hueRotate: 0 });
+          st.setClipBlendMode(clip.id, "normal");
+        }}
+      >
+        Reset grade & blend
+      </button>
+    </Section>
   );
 }
 

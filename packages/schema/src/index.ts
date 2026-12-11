@@ -111,6 +111,32 @@ function normalizePropPath(key: string): string {
 
 export type KeyframesMap = z.infer<typeof KeyframesMapSchema>;
 
+/** Per-clip color grade, applied as canvas `filter` around the element draw. */
+export const GradeSchema = z.object({
+  brightness: z.number().default(1),
+  contrast: z.number().default(1),
+  saturation: z.number().default(1),
+  hueRotate: z.number().default(0),
+});
+export type Grade = z.infer<typeof GradeSchema>;
+
+/** Canvas composite modes usable as a clip blend mode against the backdrop. */
+export const BlendModeSchema = z.enum([
+  "normal",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "color-dodge",
+  "color-burn",
+  "hard-light",
+  "soft-light",
+  "difference",
+  "exclusion",
+]);
+export type BlendMode = z.infer<typeof BlendModeSchema>;
+
 export const ClipSchema = z.object({
   id: z.string(),
   name: z.string().optional(),
@@ -131,6 +157,10 @@ export const ClipSchema = z.object({
   transitionIn: TransitionSpecSchema.optional(),
   /** Group membership: clips sharing an id move/select/delete as one. */
   groupId: z.string().optional(),
+  /** Static color grade (not keyframed); absent = ungraded. */
+  grade: GradeSchema.optional(),
+  /** Blend mode against everything drawn beneath this clip; absent = normal. */
+  blendMode: BlendModeSchema.optional(),
 });
 export type Clip = z.infer<typeof ClipSchema>;
 export type ClipInput = z.input<typeof ClipSchema>;

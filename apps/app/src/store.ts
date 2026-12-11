@@ -1,5 +1,15 @@
 import { create } from "zustand";
-import type { Asset, Clip, Crop, CustomAnim, Keyframe, Project, Transform } from "@vedit/schema";
+import type {
+  Asset,
+  BlendMode,
+  Clip,
+  Crop,
+  CustomAnim,
+  Grade,
+  Keyframe,
+  Project,
+  Transform,
+} from "@vedit/schema";
 import type { TextPreset } from "./lib/textStyles";
 import { loadCustomStyles } from "./lib/customStyles";
 import { loadCustomShapes, type CustomShape } from "./lib/customShapes";
@@ -77,6 +87,9 @@ export interface EditorState extends MotionSlice {
   updateTransform: (clipId: string, patch: Partial<Transform>) => void;
   updateClipProps: (clipId: string, patch: Record<string, unknown>) => void;
   updateCrop: (clipId: string, patch: Partial<Crop>) => void;
+  /** Merges into clip.grade (creating it); caller pushes history (like updateClipProps). */
+  updateClipGrade: (clipId: string, patch: Partial<Grade>) => void;
+  setClipBlendMode: (clipId: string, mode: BlendMode) => void;
   gizmoCropMode: boolean;
   toggleCropMode: () => void;
   addCustomAnim: (def: CustomAnim) => void;

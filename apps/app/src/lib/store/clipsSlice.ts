@@ -15,7 +15,7 @@ import { makeCustomShape, persistCustomShapes, svgAspect } from "../customShapes
 import { placeBackground, resolveBackgroundRange } from "../backgrounds";
 import { buildTemplateApply, isPlaceholderClip, mediaClipForPlaceholder } from "../templates";
 
-export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
+export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "updateClipGrade" | "setClipBlendMode" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
   loadProject: (p, opts) =>
     set({
       project: p,
@@ -186,6 +186,31 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     const found = findClip(p, clipId);
     if (!found) return;
     Object.assign(found.clip.props, patch);
+    set({ rev: get().rev + 1 });
+  },
+
+  updateClipGrade: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    found.clip.grade = {
+      brightness: 1,
+      contrast: 1,
+      saturation: 1,
+      hueRotate: 0,
+      ...found.clip.grade,
+      ...patch,
+    };
+    set({ rev: get().rev + 1 });
+  },
+
+  setClipBlendMode: (clipId, mode) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    found.clip.blendMode = mode;
     set({ rev: get().rev + 1 });
   },
 

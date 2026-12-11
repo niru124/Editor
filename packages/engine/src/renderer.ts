@@ -420,6 +420,15 @@ export class Renderer {
 
     ctx.save();
     ctx.globalAlpha = clamp01(transform.opacity);
+    // Blend mode + color grade wrap the whole element draw (save/restore
+    // resets both). "normal" is source-over — the default composite op.
+    if (clip.blendMode && clip.blendMode !== "normal") {
+      ctx.globalCompositeOperation = clip.blendMode;
+    }
+    if (clip.grade) {
+      const g = clip.grade;
+      ctx.filter = `brightness(${g.brightness}) contrast(${g.contrast}) saturate(${g.saturation}) hue-rotate(${g.hueRotate}deg)`;
+    }
     ctx.translate(transform.x, transform.y);
     if (transform.rotation !== 0) {
       ctx.rotate((transform.rotation * Math.PI) / 180);
