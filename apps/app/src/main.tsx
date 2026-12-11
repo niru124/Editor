@@ -11,6 +11,11 @@ import {
 } from "./lib/userPlugins";
 import { setSvgRasterizer } from "@vedit/plugins-core";
 import { initSvgRaster, rasterizeSync } from "./lib/svgRaster";
+import { getEasing } from "@vedit/engine";
+import { registry } from "./lib/render";
+import { attachMotionRegistry } from "./lib/motionStoreSlice";
+import { loadMotionCodes, syncMotionRegistry } from "./lib/motionCode";
+import { registerEaseResolver } from "./lib/motionSliders";
 
 createRoot(document.getElementById("root")!).render(<App />);
 
@@ -18,6 +23,12 @@ createRoot(document.getElementById("root")!).render(<App />);
 // then the plugin's browser-decode fallback covers it.
 setSvgRasterizer(rasterizeSync);
 void initSvgRaster();
+
+// Custom code motions: resolve rail easings via the engine, inject the
+// registry for save/delete re-sync, and compile saved snippets at boot.
+registerEaseResolver((name) => getEasing(name));
+attachMotionRegistry(registry);
+syncMotionRegistry(loadMotionCodes(), registry);
 
 // User plugin code (vedit.plugins.js + in-app editor) registers fonts and
 // text styles before first use; once webfonts finish loading, redraw so

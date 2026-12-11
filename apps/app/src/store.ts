@@ -20,6 +20,7 @@ import {
   type CustomShape,
 } from "./lib/customShapes";
 import { placeBackground, resolveBackgroundRange, type BgScope } from "./lib/backgrounds";
+import { createMotionSlice, type MotionSlice } from "./lib/motionStoreSlice";
 import {
   buildTemplateApply,
   isPlaceholderClip,
@@ -30,7 +31,7 @@ import type { PanelId } from "./components/IconRail";
 
 const MIN_DUR = 0.1;
 
-export interface EditorState {
+export interface EditorState extends MotionSlice {
   project: Project | null;
   rev: number;
   duration: number;
@@ -366,7 +367,7 @@ function buildClip(
   };
 }
 
-export const useEditor = create<EditorState>()((set, get) => ({
+export const useEditor = create<EditorState>()((set, get, api) => ({
   project: null,
   rev: 0,
   duration: 0,
@@ -1466,4 +1467,6 @@ export const useEditor = create<EditorState>()((set, get) => ({
       rev: rev + 1,
     });
   },
+
+  ...createMotionSlice(set, get, api),
 }));
