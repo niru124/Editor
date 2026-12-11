@@ -95,6 +95,15 @@ export interface EditorState extends MotionSlice {
     index: number,
     patch: Partial<Pick<Track, "locked" | "muted" | "hidden" | "solo">>
   ) => void;
+  updateProjectSettings: (patch: {
+    name?: string;
+    width?: number;
+    height?: number;
+    fps?: number;
+    background?: string;
+    /** Scale clip positions/sizes/keyframes to the new canvas size. */
+    rescale?: boolean;
+  }) => void;
   gizmoCropMode: boolean;
   toggleCropMode: () => void;
   addCustomAnim: (def: CustomAnim) => void;

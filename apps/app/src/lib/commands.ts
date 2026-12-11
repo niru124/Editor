@@ -276,6 +276,13 @@ export function buildCommands(): Command[] {
       run: () => void saveProjectFile(),
     },
     {
+      id: "project.settings",
+      title: "Project settings… (size, fps, background)",
+      category: "Project",
+      keywords: "project settings size resolution fps background canvas dimensions 1080 vertical",
+      run: () => window.dispatchEvent(new CustomEvent("vedit:open-settings")),
+    },
+    {
       id: "export.video",
       title: "Export video… (MP4 / WebM)",
       category: "Export",

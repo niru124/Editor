@@ -15,7 +15,7 @@ import { makeCustomShape, persistCustomShapes, svgAspect } from "../customShapes
 import { placeBackground, resolveBackgroundRange } from "../backgrounds";
 import { buildTemplateApply, isPlaceholderClip, mediaClipForPlaceholder } from "../templates";
 
-export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "updateClipGrade" | "setClipBlendMode" | "setTrackFlags" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
+export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "updateClipGrade" | "setClipBlendMode" | "setTrackFlags" | "updateProjectSettings" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
   loadProject: (p, opts) =>
     set({
       project: p,
@@ -30,6 +30,53 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
       storageId: opts?.storageId ?? null,
       rev: get().rev + 1,
     }),
+
+  updateProjectSettings: (patch) => {
+    const p = get().project;
+    if (!p) return;
+    const nextW =
+      patch.width !== undefined ? Math.max(16, Math.round(patch.width)) : p.meta.width;
+    const nextH =
+      patch.height !== undefined ? Math.max(16, Math.round(patch.height)) : p.meta.height;
+    const sizeChanged = nextW !== p.meta.width || nextH !== p.meta.height;
+    if (
+      !sizeChanged &&
+      (patch.fps === undefined || Math.round(patch.fps) === p.meta.fps) &&
+      (patch.name === undefined || patch.name === p.meta.name) &&
+      (patch.background === undefined || patch.background === p.meta.background)
+    ) {
+      return;
+    }
+    get().pushHistory();
+    if (sizeChanged && patch.rescale) {
+      const sx = nextW / p.meta.width;
+      const sy = nextH / p.meta.height;
+      const r2 = (v: number): number => Math.round(v * 100) / 100;
+      for (const track of p.tracks) {
+        for (const clip of track.clips) {
+          clip.transform.x = r2(clip.transform.x * sx);
+          clip.transform.y = r2(clip.transform.y * sy);
+          for (const key of ["x", "transform.x"] as const) {
+            for (const k of clip.keyframes[key] ?? []) k.v = r2(k.v * sx);
+          }
+          for (const key of ["y", "transform.y"] as const) {
+            for (const k of clip.keyframes[key] ?? []) k.v = r2(k.v * sy);
+          }
+          if (typeof clip.props.width === "number") clip.props.width = Math.round(clip.props.width * sx);
+          if (typeof clip.props.height === "number") clip.props.height = Math.round(clip.props.height * sy);
+          if (typeof clip.props.fontSize === "number") {
+            clip.props.fontSize = Math.max(1, r2(clip.props.fontSize * sy));
+          }
+        }
+      }
+    }
+    if (patch.name !== undefined) p.meta.name = patch.name;
+    if (patch.background !== undefined) p.meta.background = patch.background;
+    if (patch.fps !== undefined) p.meta.fps = Math.max(1, Math.min(120, Math.round(patch.fps)));
+    p.meta.width = nextW;
+    p.meta.height = nextH;
+    set({ rev: get().rev + 1 });
+  },
 
   updateClipTimes: (clipId, times) => {
     const p = get().project;
