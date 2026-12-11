@@ -30,7 +30,8 @@ pnpm install
 pnpm dev        # http://localhost:5173
 pnpm build      # production bundle
 pnpm typecheck  # strict TS across all packages
-node scripts/smoke.ts  # after esbuild-bundling (see scripts/smoke.ts header)
+pnpm test       # typecheck + headless engine smoke test (scripts/smoke.ts)
+pnpm lint       # Biome, scoped to actively-developed files (see biome.jsonc)
 ```
 
 ## Feature status

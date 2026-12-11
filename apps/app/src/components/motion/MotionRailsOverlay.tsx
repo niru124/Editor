@@ -1,12 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { type MotionSlider, reshapeSlider, sliderHandles, sliderPoint } from "../../lib/motionSliders";
+import { type StageUiMetrics, stageUiMetrics } from "../../lib/stageUi";
 import { useEditor } from "../../store";
-import { stageUiMetrics, type StageUiMetrics } from "../../lib/stageUi";
-import {
-  sliderHandles,
-  sliderPoint,
-  reshapeSlider,
-  type MotionSlider,
-} from "../../lib/motionSliders";
 
 type HandleName = "start" | "end" | "center";
 
@@ -111,7 +106,11 @@ export default function MotionRailsOverlay({
           const h = sliderHandles(s);
           const handles: { name: HandleName; pt: { x: number; y: number }; label: string }[] = [
             { name: "start", pt: h.start, label: s.kind === "arc" ? "Arc start" : "Rail start" },
-            { name: "end", pt: h.end, label: s.kind === "arc" ? "Arc end (sets sweep/radius)" : "Rail end (sets length/angle)" },
+            {
+              name: "end",
+              pt: h.end,
+              label: s.kind === "arc" ? "Arc end (sets sweep/radius)" : "Rail end (sets length/angle)",
+            },
           ];
           if (s.kind === "arc" && h.center) {
             handles.push({ name: "center", pt: h.center, label: "Arc center" });

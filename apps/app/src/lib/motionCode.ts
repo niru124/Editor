@@ -37,7 +37,7 @@ export function loadMotionCodes(): MotionCodeSnippet[] {
         typeof m === "object" &&
         typeof (m as MotionCodeSnippet).id === "string" &&
         typeof (m as MotionCodeSnippet).name === "string" &&
-        typeof (m as MotionCodeSnippet).code === "string"
+        typeof (m as MotionCodeSnippet).code === "string",
     );
   } catch {
     return [];
@@ -65,14 +65,8 @@ function pingPong(p: number): number {
 export function compileMotionPlugin(snippet: MotionCodeSnippet): AnimationPlugin | null {
   let fn: (p: number, t: unknown, props: Record<string, unknown>, ctx: AnimationApplyCtx) => void;
   try {
-    // eslint-disable-next-line no-new-func
-    fn = new Function(
-      "p",
-      "t",
-      "props",
-      "ctx",
-      `"use strict";\n${snippet.code}`
-    ) as typeof fn;
+    // User-authored motion snippets run by design (same trust model as userPlugins).
+    fn = new Function("p", "t", "props", "ctx", `"use strict";\n${snippet.code}`) as typeof fn;
   } catch (e) {
     console.warn(`[vedit] motion code "${snippet.name}" failed to parse`, e);
     return null;
@@ -85,7 +79,12 @@ export function compileMotionPlugin(snippet: MotionCodeSnippet): AnimationPlugin
     apply(progress01: number, _params: unknown, target: unknown, ctx?: AnimationApplyCtx): void {
       try {
         const p = snippet.returnPass ? pingPong(progress01) : progress01;
-        fn(p, target, ctx?.props ?? {}, ctx ?? { props: {}, clip: undefined as never, stage: { width: 1280, height: 720 } });
+        fn(
+          p,
+          target,
+          ctx?.props ?? {},
+          ctx ?? { props: {}, clip: undefined as never, stage: { width: 1280, height: 720 } },
+        );
       } catch {
         // Per-frame failures stay silent; a broken script must never break rendering.
       }
@@ -94,7 +93,10 @@ export function compileMotionPlugin(snippet: MotionCodeSnippet): AnimationPlugin
 }
 
 /** Compile + register every snippet (idempotent per unique id). */
-export function syncMotionRegistry(list: MotionCodeSnippet[], registry: import("@vedit/engine").Registry): void {
+export function syncMotionRegistry(
+  list: MotionCodeSnippet[],
+  registry: import("@vedit/engine").Registry,
+): void {
   for (const s of list) {
     const plugin = compileMotionPlugin(s);
     if (!plugin) continue;

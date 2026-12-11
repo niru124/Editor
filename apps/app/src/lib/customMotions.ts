@@ -1,5 +1,5 @@
-import type { Keyframe, Transform } from "@vedit/schema";
 import { evalNumericTrack } from "@vedit/engine";
+import type { Keyframe, Transform } from "@vedit/schema";
 
 /**
  * User-defined motion templates ("My Motions").
@@ -73,7 +73,7 @@ export const EASING_OPTIONS: { value: string; label: string }[] = [
 ];
 
 export function easingLabel(value: string | undefined): string {
-  return EASING_OPTIONS.find((o) => o.value === value)?.label ?? (value ?? "linear");
+  return EASING_OPTIONS.find((o) => o.value === value)?.label ?? value ?? "linear";
 }
 
 export function loadCustomMotions(): MotionTemplate[] {
@@ -90,7 +90,7 @@ export function loadCustomMotions(): MotionTemplate[] {
         typeof (m as MotionTemplate).name === "string" &&
         typeof (m as MotionTemplate).duration === "number" &&
         !!(m as MotionTemplate).tracks &&
-        typeof (m as MotionTemplate).tracks === "object"
+        typeof (m as MotionTemplate).tracks === "object",
     );
   } catch {
     return [];
@@ -105,11 +105,7 @@ export function persistCustomMotions(list: MotionTemplate[]): void {
   }
 }
 
-export function makeMotionTemplate(
-  name: string,
-  tracks: MotionTracks,
-  duration: number
-): MotionTemplate {
+export function makeMotionTemplate(name: string, tracks: MotionTracks, duration: number): MotionTemplate {
   return {
     id: `mot_${Math.random().toString(36).slice(2, 9)}`,
     name,
@@ -120,7 +116,7 @@ export function makeMotionTemplate(
 }
 
 function round(v: number, digits = 2): number {
-  const f = Math.pow(10, digits);
+  const f = 10 ** digits;
   return Math.round(v * f) / f;
 }
 
@@ -128,10 +124,7 @@ function round(v: number, digits = 2): number {
  * Absolute clip-space tracks -> reusable relative deltas.
  * Scale becomes a ratio of the base; everything else an offset.
  */
-export function toRelativeTracks(
-  tracks: MotionTracks,
-  base: Transform
-): MotionTracks {
+export function toRelativeTracks(tracks: MotionTracks, base: Transform): MotionTracks {
   const out: MotionTracks = {};
   for (const prop of Object.keys(tracks)) {
     const keys = tracks[prop];
@@ -150,10 +143,7 @@ export function toRelativeTracks(
  * Relative deltas -> absolute keys for a specific clip.
  * Opacity clamps to [0,1], scale stays positive.
  */
-export function toAbsoluteTracks(
-  tracks: MotionTracks,
-  base: Transform
-): Record<string, MotionKey[]> {
+export function toAbsoluteTracks(tracks: MotionTracks, base: Transform): Record<string, MotionKey[]> {
   const out: Record<string, MotionKey[]> = {};
   for (const prop of Object.keys(tracks)) {
     const keys = tracks[prop];
@@ -170,9 +160,7 @@ export function toAbsoluteTracks(
 }
 
 function clampProp(prop: string): MotionProp {
-  return (MOTION_PROPS as readonly string[]).includes(prop)
-    ? (prop as MotionProp)
-    : "x";
+  return (MOTION_PROPS as readonly string[]).includes(prop) ? (prop as MotionProp) : "x";
 }
 
 export function sortKeys(keys: MotionKey[]): MotionKey[] {
@@ -184,12 +172,7 @@ export function sortKeys(keys: MotionKey[]): MotionKey[] {
  * nudges away from conflicting keys (minimum one snap step) without ever
  * dropping or merging keys. Returns the safe time.
  */
-export function resolveKeyTiming(
-  keys: MotionKey[],
-  excludeIdx: number,
-  wantT: number,
-  snap = 0.05
-): number {
+export function resolveKeyTiming(keys: MotionKey[], excludeIdx: number, wantT: number, snap = 0.05): number {
   const others = keys.filter((_, i) => i !== excludeIdx).map((k) => k.t);
   let t = Math.max(0, wantT);
   for (let pass = 0; pass < 4; pass++) {
@@ -259,7 +242,7 @@ export interface MotionPick {
 export function routeMotionPick(
   pick: MotionPick,
   gestureMode: string,
-  patch: { transform?: Partial<Transform> }
+  patch: { transform?: Partial<Transform> },
 ): { prop: MotionProp; idx: number; v: number }[] | null {
   const tr = patch.transform;
   if (!tr) return null;
@@ -298,7 +281,7 @@ export function routeMotionPick(
  */
 export function buildMotionTracks(
   samples: MotionSample[],
-  opts: { axis: RecAxis; maxDuration?: number }
+  opts: { axis: RecAxis; maxDuration?: number },
 ): { tracks: MotionTracks; duration: number } | null {
   if (samples.length < 4) return null;
   const totalMs = samples[samples.length - 1]!.t;
@@ -332,7 +315,7 @@ export function buildMotionTracks(
 
   const toKeys = (pick: (s: MotionSample) => number): MotionKey[] =>
     kept.map((s) => ({
-      t: Math.round(((s.t / 1000) * fit) * 1000) / 1000,
+      t: Math.round((s.t / 1000) * fit * 1000) / 1000,
       v: Math.round(pick(s) * 10) / 10,
       easing: "linear",
     }));

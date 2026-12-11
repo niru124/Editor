@@ -1,28 +1,28 @@
-import type { StateCreator } from "zustand";
-import type { Clip, Keyframe } from "@vedit/schema";
 import type { Registry } from "@vedit/engine";
+import type { Clip, Keyframe } from "@vedit/schema";
+import type { StateCreator } from "zustand";
 import type { EditorState } from "../store";
 import {
   loadCustomMotions,
-  makeMotionTemplate,
-  persistCustomMotions,
-  toAbsoluteTracks,
-  trackSpan,
   MAX_CUSTOM_MOTIONS,
   type MotionPick,
   type MotionTemplate,
   type MotionTracks,
+  makeMotionTemplate,
+  persistCustomMotions,
+  toAbsoluteTracks,
+  trackSpan,
 } from "./customMotions";
 import {
   compileMotionPlugin,
   loadMotionCodes,
-  makeMotionCode,
-  persistMotionCodes,
   MAX_MOTION_CODE,
   MOTION_CODE_PREFIX,
   type MotionCodeSnippet,
+  makeMotionCode,
+  persistMotionCodes,
 } from "./motionCode";
-import { buildPathKeys, makeSlider, type MotionSlider, type SliderKind } from "./motionSliders";
+import { buildPathKeys, type MotionSlider, makeSlider, type SliderKind } from "./motionSliders";
 
 /**
  * Motion slice: custom-motion templates, user code motions, and stage rails.
@@ -46,12 +46,17 @@ export interface MotionSlice {
   saveMotionCode: (name: string, code: string, returnPass: boolean) => boolean;
   applyMotionCode: (id: string, duration: number) => void;
   deleteMotionCode: (id: string) => void;
-  addMotionSlider: (clipId: string, kind: SliderKind, origin: { x: number; y: number }, canvasW: number) => void;
+  addMotionSlider: (
+    clipId: string,
+    kind: SliderKind,
+    origin: { x: number; y: number },
+    canvasW: number,
+  ) => void;
   updateMotionSlider: (slider: MotionSlider) => void;
   removeMotionSlider: (id: string) => void;
   animateAlongSliders: (
     ids: string[],
-    opts: { duration: number; easing: string; returnPass?: boolean }
+    opts: { duration: number; easing: string; returnPass?: boolean },
   ) => void;
   setMotionPick: (pick: MotionPick | null) => void;
   setRecordingMotion: (v: boolean) => void;
@@ -122,7 +127,8 @@ export const createMotionSlice: StateCreator<EditorState, [], [], MotionSlice> =
     const st = get();
     const tpl = st.customMotions.find((m) => m.id === id);
     if (!tpl || !st.project) return;
-    const targets = st.selectedClipIds.length > 0 ? st.selectedClipIds : st.selectedClipId ? [st.selectedClipId] : [];
+    const targets =
+      st.selectedClipIds.length > 0 ? st.selectedClipIds : st.selectedClipId ? [st.selectedClipId] : [];
     if (targets.length === 0) return;
     st.pushHistory();
     for (const targetId of targets) {

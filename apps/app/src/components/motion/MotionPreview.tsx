@@ -48,7 +48,7 @@ function drawSubject(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  t: { x: number; y: number; scale: number; rotation: number; opacity: number }
+  t: { x: number; y: number; scale: number; rotation: number; opacity: number },
 ): void {
   ctx.save();
   ctx.globalAlpha = clamp01(t.opacity);

@@ -1,26 +1,26 @@
-import { useEffect, useRef, useState } from "react";
 import type { Clip, Keyframe } from "@vedit/schema";
+import { useEffect, useRef, useState } from "react";
 import {
+  buildMotionTracks,
   EASING_OPTIONS,
-  MOTION_PROPS,
+  evalMotionTrack,
   MOTION_PROP_LABELS,
   MOTION_PROP_UNITS,
-  buildMotionTracks,
-  evalMotionTrack,
+  MOTION_PROPS,
+  type MotionPickPair,
+  type MotionProp,
+  type MotionSample,
+  type MotionTracks,
+  type RecAxis,
   resolveKeyTiming,
   toAbsoluteTracks,
   toRelativeTracks,
   trackSpan,
-  type MotionPickPair,
-  type MotionSample,
-  type MotionTracks,
-  type MotionProp,
-  type RecAxis,
 } from "../../lib/customMotions";
-import { useEditor, findClip } from "../../store";
-import { renderer } from "../../lib/render";
+import { FULL_REFERENCE_NAME, MOTION_CODE_EXAMPLES } from "../../lib/motionCodeExamples";
 import type { MotionSlider } from "../../lib/motionSliders";
-import { MOTION_CODE_EXAMPLES, FULL_REFERENCE_NAME } from "../../lib/motionCodeExamples";
+import { renderer } from "../../lib/render";
+import { findClip, useEditor } from "../../store";
 import MotionPreview from "./MotionPreview";
 
 const SNAP = 0.05;
@@ -317,9 +317,7 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
         y: bucket.baseY,
       });
       for (const [prop, keys] of Object.entries(abs)) {
-        const shifted = keys
-          .map((k) => ({ ...k, t: round3(k.t + offset) }))
-          .filter((k) => k.t >= 0);
+        const shifted = keys.map((k) => ({ ...k, t: round3(k.t + offset) })).filter((k) => k.t >= 0);
         if (shifted.length > 1) st.setClipKeyframes(c.id, prop, shifted);
       }
       const written = Object.values(abs)[0];
@@ -400,7 +398,10 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
   function disableTrack(prop: MotionProp): void {
     if (!clip) return;
     const keys = getTrack(clip, prop);
-    if (keys.length > 2 && !window.confirm(`Remove the ${MOTION_PROP_LABELS[prop]} track (${keys.length} keys)?`)) {
+    if (
+      keys.length > 2 &&
+      !window.confirm(`Remove the ${MOTION_PROP_LABELS[prop]} track (${keys.length} keys)?`)
+    ) {
       return;
     }
     useEditor.getState().pushHistory();
@@ -448,7 +449,7 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
     setSel((cur) =>
       cur && cur.prop === prop && cur.idx === idx
         ? { prop, idx: keys.findIndex((k) => stampOf(k) === myStamp) }
-        : cur
+        : cur,
     );
   }
 
@@ -557,7 +558,8 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
       if (keys.length > 0) abs[prop] = keys;
     }
     if (Object.keys(abs).length === 0) return;
-    const suggested = clip.name && !/^(clip|image|video|text)/i.test(clip.name) ? `${clip.name} motion` : "My motion";
+    const suggested =
+      clip.name && !/^(clip|image|video|text)/i.test(clip.name) ? `${clip.name} motion` : "My motion";
     const name = window.prompt("Motion template name", suggested)?.trim();
     if (!name) return;
     const rel = toRelativeTracks(abs, clip.transform);
@@ -570,7 +572,11 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
   }
 
   function deleteTemplate(id: string, name: string): void {
-    if (!window.confirm(`Really delete "${name}"? Clips keep their applied keyframes — only the template goes away.`)) {
+    if (
+      !window.confirm(
+        `Really delete "${name}"? Clips keep their applied keyframes — only the template goes away.`,
+      )
+    ) {
       return;
     }
     useEditor.getState().deleteCustomMotion(id);
@@ -580,12 +586,12 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
   const span = clip ? trackSpan(clip.keyframes) : { min: 0, max: 0 };
   const hasKeys = clip ? Object.keys(clip.keyframes).length > 0 : false;
   const viewSpan = Math.max(span.max, 0.5);
-  const totalKeys = clip
-    ? Object.values(clip.keyframes).reduce((n, kfs) => n + kfs.length, 0)
-    : 0;
+  const totalKeys = clip ? Object.values(clip.keyframes).reduce((n, kfs) => n + kfs.length, 0) : 0;
   const pastClipEnd = clip ? span.max > clip.duration + 1e-6 : false;
   const selKey =
-    sel && clip && getTrack(clip, sel.prop)[sel.idx] ? { ...sel, key: getTrack(clip, sel.prop)[sel.idx]! } : null;
+    sel && clip && getTrack(clip, sel.prop)[sel.idx]
+      ? { ...sel, key: getTrack(clip, sel.prop)[sel.idx]! }
+      : null;
   const multiTargets = selectedIds.length > 1 ? selectedIds.length : 0;
   const clipRails = clip ? motionSliders.filter((s) => s.clipId === clip.id) : [];
   const linkedCount = clipRails.filter((r) => r.linked).length;
@@ -601,7 +607,8 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
         ? "The clip follows your drag live — the move writes into both X and Y keys."
         : "The clip follows your drag live, vertically only — horizontal movement is locked.";
     }
-    if (selKey.prop === "scale") return "Grab a corner or the scale handles — the zoom writes into this key live.";
+    if (selKey.prop === "scale")
+      return "Grab a corner or the scale handles — the zoom writes into this key live.";
     if (selKey.prop === "rotation") return "Use the rotate handle — the angle writes into this key live.";
     return "";
   })();
@@ -612,12 +619,20 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
         <span>Motion</span>
         <span className="panel-head-actions">
           {recording && (
-            <em className="rec-dot">{recPhase === "ready" ? `READY ${Math.ceil(recLeft)}…` : `REC ${recLeft.toFixed(1)}s`}</em>
+            <em className="rec-dot">
+              {recPhase === "ready" ? `READY ${Math.ceil(recLeft)}…` : `REC ${recLeft.toFixed(1)}s`}
+            </em>
           )}
           {previewing && <em className="rec-dot">LOOP</em>}
           {onClose && (
             <button className="dock-collapse" title="Hide panel" onClick={onClose}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              >
                 <path d="M15 6l-6 6 6 6" />
               </svg>
             </button>
@@ -634,14 +649,17 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
               <header className="group-title">Animate selected clip</header>
               {!clip ? (
                 <p className="anim-empty">
-                  Select a clip on the canvas or timeline, then keyframe its position, zoom, rotation and opacity.
+                  Select a clip on the canvas or timeline, then keyframe its position, zoom, rotation and
+                  opacity.
                 </p>
               ) : (
                 <>
                   <p className="mtn-summary">
                     <strong>{clip.name ?? clip.plugin}</strong> · {enabledProps.length} track
                     {enabledProps.length === 1 ? "" : "s"} · {totalKeys} key{totalKeys === 1 ? "" : "s"}
-                    {multiTargets > 0 && <span className="custom-meta"> · applying affects {multiTargets} clips</span>}
+                    {multiTargets > 0 && (
+                      <span className="custom-meta"> · applying affects {multiTargets} clips</span>
+                    )}
                   </p>
 
                   <div className="grid-2 mtn-gen-fields">
@@ -678,7 +696,9 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                           value={Math.max(0, span.min)}
                           step={0.05}
                           min={0}
-                          onCommit={(v) => useEditor.getState().shiftClipKeyframes(clip.id, v - Math.max(0, span.min))}
+                          onCommit={(v) =>
+                            useEditor.getState().shiftClipKeyframes(clip.id, v - Math.max(0, span.min))
+                          }
                         />
                         <MiniNum
                           label="Animation length (end key)"
@@ -689,8 +709,11 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                         />
                       </div>
                       <p className="anim-hint">
-                        Keys span {span.min.toFixed(2)}s – {span.max.toFixed(2)}s · clip {clip.duration.toFixed(2)}s
-                        {pastClipEnd && <em className="mtn-warn"> · keys past the clip end have no effect</em>}
+                        Keys span {span.min.toFixed(2)}s – {span.max.toFixed(2)}s · clip{" "}
+                        {clip.duration.toFixed(2)}s
+                        {pastClipEnd && (
+                          <em className="mtn-warn"> · keys past the clip end have no effect</em>
+                        )}
                       </p>
                       <div className="mtn-actions">
                         <button
@@ -699,7 +722,10 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                         >
                           {previewing ? "Stop preview" : "Preview loop"}
                         </button>
-                        <button title="Scale keys so the last one lands on the clip end" onClick={fitEndToClip}>
+                        <button
+                          title="Scale keys so the last one lands on the clip end"
+                          onClick={fitEndToClip}
+                        >
                           Fit end to clip
                         </button>
                         <button className="danger" onClick={clearAll}>
@@ -818,11 +844,13 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                   </button>
                 )}
               </div>
-              {recPhase === "ready" && <p className="anim-hint">Get ready… capture starts in {Math.ceil(recLeft)}s.</p>}
+              {recPhase === "ready" && (
+                <p className="anim-hint">Get ready… capture starts in {Math.ceil(recLeft)}s.</p>
+              )}
               {recPhase === "rec" && (
                 <p className="anim-hint">
-                  Move the mouse — the selected clip follows live. Click OTHER elements mid-recording to choreograph
-                  them into the same sequence; timing is preserved step by step.
+                  Move the mouse — the selected clip follows live. Click OTHER elements mid-recording to
+                  choreograph them into the same sequence; timing is preserved step by step.
                 </p>
               )}
             </section>
@@ -830,8 +858,8 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
             <section className="anim-group">
               <header className="group-title">Sliders (canvas rails)</header>
               <p className="anim-hint">
-                Draw a rail, then drag the element along it — it slides on the rail and keys land at the playhead.
-                Rails rotate to any angle; mark several as linked to animate one continuous route.
+                Draw a rail, then drag the element along it — it slides on the rail and keys land at the
+                playhead. Rails rotate to any angle; mark several as linked to animate one continuous route.
               </p>
               <div className="anim-custom-actions">
                 <button
@@ -852,7 +880,13 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
               {clip && (
                 <>
                   <div className="grid-2 mtn-gen-fields">
-                    <MiniNum label="Route length (s)" value={genDur} step={0.1} min={0.1} onCommit={(v) => setGenDur(Math.max(0.1, v))} />
+                    <MiniNum
+                      label="Route length (s)"
+                      value={genDur}
+                      step={0.1}
+                      min={0.1}
+                      onCommit={(v) => setGenDur(Math.max(0.1, v))}
+                    />
                     <label className="field">
                       <span>Easing</span>
                       <select value={genEase} onChange={(e) => setGenEase(e.target.value)}>
@@ -864,8 +898,15 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                       </select>
                     </label>
                   </div>
-                  <label className="mtn-chain" title="Animate to the end, then come back to the original pose">
-                    <input type="checkbox" checked={genReturn} onChange={(e) => setGenReturn(e.target.checked)} />
+                  <label
+                    className="mtn-chain"
+                    title="Animate to the end, then come back to the original pose"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={genReturn}
+                      onChange={(e) => setGenReturn(e.target.checked)}
+                    />
                     Return to start (there &amp; back)
                   </label>
                   {clipRails.length === 0 ? (
@@ -891,7 +932,7 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                       onClick={() => {
                         useEditor.getState().animateAlongSliders(
                           clipRails.filter((r) => r.linked).map((r) => r.id),
-                          { duration: genDur * linkedCount, easing: genEase, returnPass: genReturn }
+                          { duration: genDur * linkedCount, easing: genEase, returnPass: genReturn },
                         );
                         startPreview();
                       }}
@@ -906,18 +947,25 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
             <section className="anim-group">
               <header className="group-title">Custom code</header>
               <p className="anim-hint">
-                JavaScript run every frame. <code>p</code> = progress 0→1, <code>t</code> = transform
-                (<code>t.x t.y t.scale t.rotation t.opacity</code> — zoom is scale), <code>props</code> = live
-                element properties (<code>props.width props.height props.radius props.blur props.fill
-                props.fontSize props.strokeWidth …</code>), <code>ctx.stage</code> &amp; <code>ctx.clip</code>.
-                Prop/stage mutations affect preview and export rendering; the selection gizmo
-                uses the clip&apos;s base pose, so drive <code>t.*</code> from <code>p</code> for
-                handles to track exactly.
+                JavaScript run every frame. <code>p</code> = progress 0→1, <code>t</code> = transform (
+                <code>t.x t.y t.scale t.rotation t.opacity</code> — zoom is scale), <code>props</code> = live
+                element properties (
+                <code>
+                  props.width props.height props.radius props.blur props.fill props.fontSize props.strokeWidth
+                  …
+                </code>
+                ), <code>ctx.stage</code> &amp; <code>ctx.clip</code>. Prop/stage mutations affect preview and
+                export rendering; the selection gizmo uses the clip&apos;s base pose, so drive{" "}
+                <code>t.*</code> from <code>p</code> for handles to track exactly.
               </p>
               <div className="grid-2">
                 <label className="field">
                   <span>Name</span>
-                  <input value={codeName} placeholder="My motion" onChange={(e) => setCodeName(e.target.value)} />
+                  <input
+                    value={codeName}
+                    placeholder="My motion"
+                    onChange={(e) => setCodeName(e.target.value)}
+                  />
                 </label>
                 <label className="mtn-chain" title="Progress runs there and back to the original pose">
                   <input
@@ -945,7 +993,8 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                     title={ex.blurb}
                     onClick={() => {
                       setCodeText(ex.code);
-                      if (!codeName.trim()) setCodeName(ex.name === FULL_REFERENCE_NAME ? "My motion" : ex.name);
+                      if (!codeName.trim())
+                        setCodeName(ex.name === FULL_REFERENCE_NAME ? "My motion" : ex.name);
                     }}
                   >
                     {ex.name}
@@ -1020,14 +1069,16 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                 Save current keys as template
               </button>
               <p className="anim-hint">
-                Templates store offsets from each item&apos;s current pose, so &quot;slide in&quot; or &quot;zoom
-                1.5×&quot; works on any clip. Click a saved card to apply it to every selected clip.
+                Templates store offsets from each item&apos;s current pose, so &quot;slide in&quot; or
+                &quot;zoom 1.5×&quot; works on any clip. Click a saved card to apply it to every selected
+                clip.
               </p>
             </section>
 
             <section className="anim-group">
               <header className="group-title">
-                My motions {customMotions.length > 0 && <span className="custom-meta">({customMotions.length})</span>}
+                My motions{" "}
+                {customMotions.length > 0 && <span className="custom-meta">({customMotions.length})</span>}
               </header>
               {customMotions.length === 0 ? (
                 <p className="anim-empty">No saved motions yet — build keys above and save one.</p>
@@ -1044,8 +1095,9 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                         <MotionPreview template={tpl} />
                         <strong>{tpl.name}</strong>
                         <em>
-                          {MOTION_PROPS.filter((p) => tpl.tracks[p]?.length).map((p) => SHORT_LABELS[p]).join(" · ") ||
-                            "motion"}{" "}
+                          {MOTION_PROPS.filter((p) => tpl.tracks[p]?.length)
+                            .map((p) => SHORT_LABELS[p])
+                            .join(" · ") || "motion"}{" "}
                           · {tpl.duration.toFixed(2)}s
                         </em>
                       </button>
@@ -1112,7 +1164,9 @@ function TrackRow(props: {
       <div className="mtn-row-head">
         <button
           className={`mtn-dot${enabled ? " on" : ""}`}
-          title={enabled ? `Disable ${MOTION_PROP_LABELS[prop]} track` : `Animate ${MOTION_PROP_LABELS[prop]}`}
+          title={
+            enabled ? `Disable ${MOTION_PROP_LABELS[prop]} track` : `Animate ${MOTION_PROP_LABELS[prop]}`
+          }
           onClick={() => (enabled ? props.onDisable() : props.onEnable())}
         />
         <span className="mtn-label">{MOTION_PROP_LABELS[prop]}</span>
@@ -1245,7 +1299,13 @@ function formatShort(prop: MotionProp, v: number): string {
   return prop === "x" || prop === "y" || prop === "rotation" ? String(Math.round(v)) : v.toFixed(2);
 }
 
-function PlayheadLine({ clipStart, viewSpan }: { clipStart: number; viewSpan: number }): React.ReactElement | null {
+function PlayheadLine({
+  clipStart,
+  viewSpan,
+}: {
+  clipStart: number;
+  viewSpan: number;
+}): React.ReactElement | null {
   const time = useEditor((s) => s.time);
   const pct = ((time - clipStart) / viewSpan) * 100;
   if (pct < -1 || pct > 101) return null;
@@ -1311,11 +1371,7 @@ function SliderRow({
       <div className="custom-row">
         <span className="custom-name">{s.kind === "line" ? "Line rail" : "Arc rail"}</span>
         <label className="mtn-chain" title="Link rails together into one continuous route">
-          <input
-            type="checkbox"
-            checked={s.linked}
-            onChange={(e) => upd({ linked: e.target.checked })}
-          />
+          <input type="checkbox" checked={s.linked} onChange={(e) => upd({ linked: e.target.checked })} />
           link
         </label>
         <button
@@ -1337,11 +1393,23 @@ function SliderRow({
         {s.kind === "line" ? (
           <>
             <MiniNum label="Angle °" value={s.rotation} step={5} onCommit={(v) => upd({ rotation: v })} />
-            <MiniNum label="Length px" value={s.length} step={20} min={8} onCommit={(v) => upd({ length: Math.max(8, v) })} />
+            <MiniNum
+              label="Length px"
+              value={s.length}
+              step={20}
+              min={8}
+              onCommit={(v) => upd({ length: Math.max(8, v) })}
+            />
           </>
         ) : (
           <>
-            <MiniNum label="Radius px" value={s.radius} step={10} min={8} onCommit={(v) => upd({ radius: Math.max(8, v) })} />
+            <MiniNum
+              label="Radius px"
+              value={s.radius}
+              step={10}
+              min={8}
+              onCommit={(v) => upd({ radius: Math.max(8, v) })}
+            />
             <MiniNum label="Sweep °" value={s.sweep} step={15} onCommit={(v) => upd({ sweep: v })} />
           </>
         )}

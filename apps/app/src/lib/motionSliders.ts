@@ -34,7 +34,7 @@ export function makeSlider(
   clipId: string,
   kind: SliderKind,
   origin: { x: number; y: number },
-  canvasW: number
+  canvasW: number,
 ): MotionSlider {
   const base: MotionSlider = {
     id: `rail_${Math.random().toString(36).slice(2, 9)}`,
@@ -77,7 +77,7 @@ export function sliderArcLength(s: MotionSlider): number {
 /** Nearest point on the rail to p — coarse scan then local refinement. */
 export function projectToSlider(
   s: MotionSlider,
-  p: { x: number; y: number }
+  p: { x: number; y: number },
 ): { u: number; pt: { x: number; y: number }; dist: number } {
   let bestU = 0;
   let bestD = Infinity;
@@ -134,7 +134,7 @@ export function reshapeSlider(
   s: MotionSlider,
   handle: "start" | "end" | "center",
   to: { x: number; y: number },
-  delta: { dx: number; dy: number }
+  delta: { dx: number; dy: number },
 ): MotionSlider {
   const next = { ...s };
   if (handle === "center") {
@@ -180,10 +180,7 @@ export interface PathKeyOptions {
  * easing shapes progress along the WHOLE route; arcs are subdivided so the
  * interpolation follows the curve instead of cutting chords.
  */
-export function buildPathKeys(
-  sliders: MotionSlider[],
-  opts: PathKeyOptions
-): MotionTracks {
+export function buildPathKeys(sliders: MotionSlider[], opts: PathKeyOptions): MotionTracks {
   const route = sliders.filter((s) => sliderArcLength(s) > 0);
   const totalLen = route.reduce((n, s) => n + sliderArcLength(s), 0) || 1;
 
@@ -239,7 +236,10 @@ export function buildPathKeys(
     const back = forward
       .slice(0, -1)
       .reverse()
-      .map((s) => ({ t: Math.round((opts.t0 + halfDur + (halfDur - (s.t - opts.t0))) * 1000) / 1000, u: s.u }));
+      .map((s) => ({
+        t: Math.round((opts.t0 + halfDur + (halfDur - (s.t - opts.t0))) * 1000) / 1000,
+        u: s.u,
+      }));
     samples = [...forward, ...back];
   } else {
     samples = bake(opts.duration);

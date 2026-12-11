@@ -40,8 +40,18 @@ One Zustand store (`apps/app/src/store.ts`):
 - `project` — the live document. Mutated **in place** for speed; every action
   ends with `set({ rev: rev + 1 })` so React subscribers re-render.
 - `rev` — change counter; components subscribe to it instead of deep clones.
-- `past` / `future` — undo/redo stacks of `structuredClone(project)` snapshots
-  (max 40). Actions call `pushHistory()` before mutating.
+- `past` / `future` — undo/redo stacks of `cloneProject(project)` snapshots
+  (max 40; string-sharing clone — `structuredClone` would duplicate embedded
+  base64 media per step and OOM larger projects). Actions call `pushHistory()`
+  before mutating. Exception: `setClipKeyframes` is a raw writer that never
+  pushes; its callers (Motion panel, stage pick routing) push once per gesture.
+- Motion slice (`lib/motionStoreSlice.ts`, composed into the store): custom-motion
+  templates, user code motions, and stage rails. Templates/snippets persist in
+  localStorage like custom styles/shapes; rails are session-scoped. Code motions
+  compile to animation plugins (`user.motion.<id>`) whose `apply` also receives
+  `AnimationApplyCtx { props, clip, stage }` — `props` mutations reach
+  `element.draw` in the same frame on the render path (gizmo/hit-test evaluate
+  with base props; accepted divergence, noted in the panel hint).
 - `time`, `playing`, `selectedClipId`, `pxPerSec` — playback/UI state.
 - `selectedClipIds` — multi-selection (Ctrl/Cmd-click in the timeline, or the
   `All` button on a track header); single-select collapses to one entry.

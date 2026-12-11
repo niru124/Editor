@@ -1,0 +1,46 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  // Scoped rollout (spec decision): lint/format gate only the files this
+  // project touches. Repo-wide legacy files are not yet Biome-clean; widen
+  // "includes" deliberately, one area at a time, never by mass reformat.
+  "files": {
+    "includes": [
+      "apps/app/src/components/motion/**",
+      "apps/app/src/lib/motion*.ts",
+      "apps/app/src/lib/customMotions.ts",
+      "apps/app/src/lib/motionStoreSlice.ts",
+      "apps/app/src/styles.css"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 110
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        // Codebase relies on `!` under noUncheckedIndexedAccess.
+        "noNonNullAssertion": "off"
+      },
+      "a11y": {
+        // Existing panels omit button type + svg titles throughout.
+        "useButtonType": "off",
+        "noSvgWithoutTitle": "off"
+      },
+      "correctness": {
+        // Mount-only effects are an established pattern in these panels.
+        "useExhaustiveDependencies": "warn",
+        // False positive: plain callback named useCurrentPose in MotionPanel.
+        "noComponentHookFactories": "off"
+      }
+    }
+  },
+  "css": {
+    "formatter": { "enabled": false },
+    "linter": { "enabled": true }
+  }
+}
