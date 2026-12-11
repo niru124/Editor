@@ -22,7 +22,9 @@ import {
 import { buildClipMenuItems } from "../lib/clipMenu";
 import ContextMenu, { type MenuState } from "./timeline/ClipContextMenu";
 import MotionPathOverlay from "./motionpath/MotionPathOverlay";
+import MotionRailsOverlay from "./motion/MotionRailsOverlay";
 import { routeMotionPick } from "../lib/customMotions";
+import { distToSlider, projectToSlider, type MotionSlider } from "../lib/motionSliders";
 
 const SNAP_PX = 8;
 /** Plugins whose props carry explicit width/height, so corners can free-resize. */
@@ -37,6 +39,14 @@ export default function StageView({ canvasRef }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  /** Active drag-along-rail slide (Animations panel open only; see pointerdown). */
+  const slideRef = useRef<{
+    rail: MotionSlider;
+    offset: { dx: number; dy: number };
+    centerAtGrab: { x: number; y: number };
+    baseAtGrab: { x: number; y: number };
+    mode: "keys" | "base";
+  } | null>(null);
   const hoverCursor = useRef<string>("default");
   const snapRef = useRef<SnapMoveResult | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
@@ -293,6 +303,41 @@ export default function StageView({ canvasRef }: Props) {
         st.pushHistory();
         gesture.current = createGesture("move", undefined, g2, p);
         canvas.setPointerCapture(e.pointerId);
+        // Drag-along-rail: with the Animations panel open, grabbing the clip
+        // body near one of its rails slides it along the rail instead of a
+        // free move. Pick mode (armed for any clip) takes precedence.
+        slideRef.current = null;
+        const fresh = useEditor.getState();
+        if (!fresh.motionPick && fresh.activePanel === "animations" && fresh.leftPanelOpen) {
+          const clip = st.project.tracks.flatMap((t) => t.clips).find((c) => c.id === hitId);
+          const rails = fresh.motionSliders.filter((s) => s.clipId === hitId);
+          if (clip && rails.length > 0) {
+            let best: MotionSlider | null = null;
+            let bestDist = Infinity;
+            for (const rail of rails) {
+              const d = distToSlider(rail, p);
+              if (d < bestDist) {
+                bestDist = d;
+                best = rail;
+              }
+            }
+            if (best && bestDist <= 24 * ui.unitsPerPx) {
+              const lt0 = st.time - clip.start;
+              const ev = renderer.evaluateTransform(
+                clip,
+                Math.max(0, Math.min(lt0, Math.max(0, clip.duration)))
+              );
+              const proj = projectToSlider(best, p);
+              slideRef.current = {
+                rail: best,
+                offset: { dx: ev.x - proj.pt.x, dy: ev.y - proj.pt.y },
+                centerAtGrab: { x: ev.x, y: ev.y },
+                baseAtGrab: { x: clip.transform.x, y: clip.transform.y },
+                mode: lt0 >= 0 && lt0 < clip.duration ? "keys" : "base",
+              };
+            }
+          }
+        }
       }
     }
   }
@@ -337,6 +382,38 @@ export default function StageView({ canvasRef }: Props) {
     if (!project || !clipId) return;
     const p = toStage(e);
     if (!p) return;
+
+    // Drag-along-rail slide: the rail owns the motion for this drag.
+    const slide = slideRef.current;
+    if (slide && dg.mode === "move") {
+      if (snapRef.current) clearOverlay();
+      const proj = projectToSlider(slide.rail, p);
+      const center = { x: proj.pt.x + slide.offset.dx, y: proj.pt.y + slide.offset.dy };
+      if (slide.mode === "keys") {
+        const clip = project.tracks.flatMap((t) => t.clips).find((c) => c.id === clipId);
+        if (clip) {
+          const lt = Math.max(0, Math.min(st.time - clip.start, Math.max(0, clip.duration - 1e-3)));
+          const upsert = (prop: "x" | "y", v: number): void => {
+            const keys = [...(clip.keyframes[prop] ?? [])];
+            const i = keys.findIndex((k) => Math.abs(k.t - lt) < 1e-4);
+            if (i >= 0) keys[i] = { ...keys[i]!, v };
+            else {
+              keys.push({ t: lt, v });
+              keys.sort((a, b) => a.t - b.t);
+            }
+            st.setClipKeyframes(clipId, prop, keys);
+          };
+          upsert("x", Math.round(center.x * 10) / 10);
+          upsert("y", Math.round(center.y * 10) / 10);
+        }
+      } else {
+        st.applyTransformToSelection(clipId, {
+          x: slide.baseAtGrab.x + (center.x - slide.centerAtGrab.x),
+          y: slide.baseAtGrab.y + (center.y - slide.centerAtGrab.y),
+        });
+      }
+      return;
+    }
 
     const patch = applyGesture(dg, p, e.shiftKey);
 
@@ -453,6 +530,7 @@ export default function StageView({ canvasRef }: Props) {
 
   function onPointerUp(): void {
     gesture.current = null;
+    slideRef.current = null;
     clearOverlay();
   }
 
@@ -496,6 +574,7 @@ export default function StageView({ canvasRef }: Props) {
         />
         <canvas className="stage-overlay" ref={overlayRef} />
         <MotionPathOverlay canvasRef={canvasRef} />
+        <MotionRailsOverlay canvasRef={canvasRef} />
         {editClip && (
           <TextStageEditor clip={editClip} canvasRef={canvasRef} onClose={() => useEditor.getState().setTextEditClipId(null)} />
         )}
