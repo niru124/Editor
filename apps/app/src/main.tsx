@@ -6,6 +6,7 @@ import "./styles/screens.css";
 import "./styles/libraries.css";
 import "./styles/animations.css";
 import "./styles/overlays.css";
+import "./styles/motionpath.css";
 import "./styles.css";
 import { useEditor } from "./store";
 import {
