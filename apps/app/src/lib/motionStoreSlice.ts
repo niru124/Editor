@@ -23,6 +23,7 @@ import {
   persistMotionCodes,
 } from "./motionCode";
 import { buildPathKeys, type MotionSlider, makeSlider, type SliderKind } from "./motionSliders";
+import { findClip } from "./store/helpers";
 
 /**
  * Motion slice: custom-motion templates, user code motions, and stage rails.
@@ -75,11 +76,7 @@ function ridLocal(prefix: string): string {
 
 function findClipLocal(project: EditorState["project"], clipId: string): Clip | null {
   if (!project) return null;
-  for (const track of project.tracks) {
-    const clip = track.clips.find((c) => c.id === clipId);
-    if (clip) return clip;
-  }
-  return null;
+  return findClip(project, clipId)?.clip ?? null;
 }
 
 function round3(v: number): number {
