@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./styles/base.css";
+import "./styles/timeline.css";
 import "./styles.css";
 import { useEditor } from "./store";
 import {
