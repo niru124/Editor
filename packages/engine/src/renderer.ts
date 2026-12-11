@@ -127,6 +127,8 @@ export class Renderer {
       hiddenClipId?: string | null;
       /** Extra multi-selected clips — drawn as dashed boxes on the stage. */
       selectedClipIds?: string[];
+      /** Skip the background fill (transparent-alpha export). */
+      transparent?: boolean;
       /**
        * Project units per CSS pixel of the on-screen stage. Editor overlays
        * (selection handles, crop handles, multi-select boxes) are sized in
@@ -140,14 +142,19 @@ export class Renderer {
     const uiScale = opts?.uiScale && opts.uiScale > 0 ? opts.uiScale : 1;
     const { width, height, background } = project.meta;
     ctx.save();
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, width, height);
+    if (opts?.transparent) {
+      ctx.clearRect(0, 0, width, height);
+    } else {
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, width, height);
+    }
     ctx.restore();
 
     // Track-by-track (track N paints over track N-1). Within a track an
     // incoming clip whose transitionIn window covers `t` composites against
     // the outgoing neighbor instead of plain painting.
     for (const track of project.tracks) {
+      if (track.hidden) continue;
       const actives: ActiveClip[] = [];
       for (const clip of track.clips) {
         const localTime = t - clip.start;

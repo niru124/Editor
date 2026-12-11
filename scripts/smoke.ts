@@ -264,6 +264,17 @@ console.log("parametric curve easings OK");
   if (JSON.stringify(audibleSeq) !== JSON.stringify([false, false, true])) {
     throw new Error(`trackAudible sequence wrong: ${JSON.stringify(audibleSeq)}`);
   }
+  // Hidden tracks must not DRAW either (renderFrame has its own track loop).
+  const proj4 = parseProject(makeDemoProject());
+  proj4.tracks = [
+    { id: "th1", name: "Hidden", hidden: true, clips: [mkClip("ch1")] },
+    { id: "th2", name: "Visible", clips: [mkClip("ch2")] },
+  ] as never;
+  const beforeDraws = audibleSeq.length;
+  new Renderer(reg2).renderFrame(ctx, proj4, 1);
+  if (audibleSeq.length !== beforeDraws + 1) {
+    throw new Error("hidden track clip was drawn by renderFrame");
+  }
   console.log("track hidden/audible OK");
 }
 
