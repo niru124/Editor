@@ -22,6 +22,7 @@ import {
 import { placeBackground, resolveBackgroundRange, type BgScope } from "./lib/backgrounds";
 import { createMotionSlice, type MotionSlice } from "./lib/motionStoreSlice";
 import { createHistorySlice } from "./lib/store/historySlice";
+import { createPlaybackSlice } from "./lib/store/playbackSlice";
 import {
   buildClip,
   deleteTrackKey,
@@ -218,14 +219,6 @@ export const useEditor = create<EditorState>()((set, get, api) => ({
   project: null,
   rev: 0,
   duration: 0,
-  time: 0,
-  playing: false,
-  exporting: false,
-  selectedClipId: null,
-  selectedClipIds: [],
-  pxPerSec: 60,
-  thumbs: new Map<string, string>(),
-  importing: false,
   activePanel: "media",
   leftPanelOpen: true,
   rightDockOpen: true,
@@ -451,34 +444,6 @@ export const useEditor = create<EditorState>()((set, get, api) => ({
   },
 
 
-  setTime: (t) => set({ time: t }),
-  setPlaying: (v) => set({ playing: v }),
-  setExporting: (v) => set({ exporting: v }),
-  togglePlay: () => set((s) => ({ playing: !s.playing })),
-  select: (id) => {
-    set({ selectedClipId: id, selectedClipIds: id ? [id] : [], selectedPathKey: null });
-  },
-
-  toggleClipSelect: (id) => {
-    const cur = get().selectedClipIds;
-    const has = cur.includes(id);
-    const next = has ? cur.filter((c) => c !== id) : [...cur, id];
-    set({
-      selectedClipIds: next,
-      selectedClipId: has ? (next[next.length - 1] ?? null) : id,
-    });
-  },
-
-  selectTrackClips: (trackId) => {
-    const p = get().project;
-    const track = p?.tracks.find((t) => t.id === trackId);
-    if (!track) return;
-    const ids = track.clips.map((c) => c.id);
-    set({ selectedClipIds: ids, selectedClipId: ids[ids.length - 1] ?? null });
-  },
-  setZoom: (px) => set({ pxPerSec: Math.min(400, Math.max(6, px)) }),
-  setImporting: (v) => set({ importing: v }),
-  bump: () => set((s) => ({ rev: s.rev + 1 })),
 
   loadProject: (p, opts) =>
     set({
@@ -1279,5 +1244,6 @@ export const useEditor = create<EditorState>()((set, get, api) => ({
 
 
   ...createHistorySlice(set, get, api),
+  ...createPlaybackSlice(set, get, api),
   ...createMotionSlice(set, get, api),
 }));
