@@ -3,6 +3,7 @@ import App from "./App";
 import "./styles/base.css";
 import "./styles/timeline.css";
 import "./styles/screens.css";
+import "./styles/libraries.css";
 import "./styles.css";
 import { useEditor } from "./store";
 import {
