@@ -127,7 +127,7 @@ export const videoPlugin: ElementPlugin<VideoProps> = {
       // Clip audio: unmute only while audible — the element stays muted at
       // load (autoplay-safe) and while scrubbed/paused, exactly like the
       // audio plugin's element handling.
-      const audible = volume > 0 && frame.playing;
+      const audible = volume > 0 && frame.playing && frame.trackAudible !== false;
       video.muted = !audible;
       const gain = assets.audioGain(video);
       if (gain) {

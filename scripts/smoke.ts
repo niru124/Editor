@@ -221,4 +221,50 @@ console.log("parametric curve easings OK");
   console.log("grade/blend OK");
 }
 
+// Track visibility/audibility: hidden tracks leave clipsAtTime (render +
+// hit-test + align); muted/solo-suppressed tracks report trackAudible=false.
+{
+  const proj2 = parseProject(makeDemoProject());
+  const before = clipsAtTime(proj2, 2).length;
+  const victim = proj2.tracks.find((t) => t.clips.some((c) => c.id === "c_title"));
+  if (!victim) throw new Error("demo project missing c_title track");
+  victim.hidden = true;
+  const after = clipsAtTime(proj2, 2);
+  if (after.length >= before) throw new Error("hidden track clips still active");
+  if (after.some((a) => a.clip.id === "c_title")) throw new Error("hidden clip still active");
+
+  const audibleSeq: boolean[] = [];
+  const reg2 = createRegistry();
+  reg2.registerElement({
+    id: "probe.audible-el",
+    label: "Probe audible",
+    defaults: {},
+    draw(frame: { trackAudible?: boolean }) {
+      audibleSeq.push(frame.trackAudible === true);
+    },
+  } as never);
+  const mkClip = (id: string) => ({
+    id,
+    plugin: "probe.audible-el",
+    start: 0,
+    duration: 4,
+    props: {},
+    transform: { x: 10, y: 10, scale: 1, rotation: 0, opacity: 1, anchor: "center" },
+    animations: [],
+    keyframes: {},
+  });
+  const proj3 = parseProject(makeDemoProject());
+  proj3.tracks = [
+    { id: "ta", name: "A", muted: true, clips: [mkClip("ca")] },
+    { id: "tb", name: "B", clips: [mkClip("cb")] },
+    { id: "tc", name: "C", solo: true, clips: [mkClip("cc")] },
+  ] as never;
+  new Renderer(reg2).renderFrame(ctx, proj3, 1);
+  // Draw order = track order: muted A=false, B suppressed by C's solo=false, solo C=true.
+  if (JSON.stringify(audibleSeq) !== JSON.stringify([false, false, true])) {
+    throw new Error(`trackAudible sequence wrong: ${JSON.stringify(audibleSeq)}`);
+  }
+  console.log("track hidden/audible OK");
+}
+
 console.log("\nSMOKE TEST PASSED");

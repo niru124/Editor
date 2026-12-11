@@ -15,7 +15,7 @@ import { makeCustomShape, persistCustomShapes, svgAspect } from "../customShapes
 import { placeBackground, resolveBackgroundRange } from "../backgrounds";
 import { buildTemplateApply, isPlaceholderClip, mediaClipForPlaceholder } from "../templates";
 
-export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "updateClipGrade" | "setClipBlendMode" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
+export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "updateClipGrade" | "setClipBlendMode" | "setTrackFlags" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
   loadProject: (p, opts) =>
     set({
       project: p,
@@ -34,9 +34,10 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
   updateClipTimes: (clipId, times) => {
     const p = get().project;
     if (!p) return;
-    get().pushHistory();
     const found = findClip(p, clipId);
     if (!found) return;
+    if (p.tracks[found.trackIndex]!.locked) return;
+    get().pushHistory();
     const c = found.clip;
     if (times.start !== undefined) {
       const maxStart = c.start + c.duration - MIN_DUR;
@@ -63,10 +64,15 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
   moveClip: (clipId, opts) => {
     const p = get().project;
     if (!p) return;
-    get().pushHistory();
     const found = findClip(p, clipId);
     if (!found) return;
     const track = p.tracks[found.trackIndex]!;
+    if (track.locked) return;
+    if (opts.trackId && opts.trackId !== track.id) {
+      const target = p.tracks.find((t) => t.id === opts.trackId);
+      if (target?.locked) return;
+    }
+    get().pushHistory();
     if (opts.trackId && opts.trackId !== track.id) {
       const targetIndex = p.tracks.findIndex((t) => t.id === opts.trackId);
       if (targetIndex >= 0) {
@@ -88,6 +94,8 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     get().pushHistory();
     const idSet = new Set(ids);
     for (const track of p.tracks) {
+      // Locked tracks keep their clips even when selected for deletion.
+      if (track.locked) continue;
       track.clips = track.clips.filter((c) => !idSet.has(c.id));
     }
     set({ selectedClipId: null, selectedClipIds: [], duration: projectDuration(p), rev: get().rev + 1 });
@@ -171,11 +179,22 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     set({ rev: get().rev + 1 });
   },
 
+  setTrackFlags: (index, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const track = p.tracks[index];
+    if (!track) return;
+    get().pushHistory();
+    Object.assign(track, patch);
+    set({ rev: get().rev + 1 });
+  },
+
   updateTransform: (clipId, patch) => {
     const p = get().project;
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (p.tracks[found.trackIndex]!.locked) return;
     Object.assign(found.clip.transform, patch);
     set({ rev: get().rev + 1 });
   },
@@ -233,6 +252,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p || !id) return;
     const found = findClip(p, id);
     if (!found) return;
+    if (p.tracks[found.trackIndex]!.locked) return;
     const clip = found.clip;
     const cut = get().time;
     if (cut <= clip.start + SPLIT_EPS || cut >= clip.start + clip.duration - SPLIT_EPS) return;
@@ -280,6 +300,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p || !id) return;
     const found = findClip(p, id);
     if (!found) return;
+    if (p.tracks[found.trackIndex]!.locked) return;
     get().pushHistory();
     const copy: Clip = { ...structuredClone(found.clip), id: rid("clip") };
     copy.start = found.clip.start + found.clip.duration;
@@ -766,6 +787,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (p.tracks[found.trackIndex]!.locked) return;
     const primary = found.clip;
     const gid = primary.groupId;
     if (!gid) {
@@ -774,6 +796,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     }
     const members: Clip[] = [];
     for (const track of p.tracks) {
+      if (track.locked) continue;
       for (const clip of track.clips) {
         if (clip.groupId === gid) members.push(clip);
       }

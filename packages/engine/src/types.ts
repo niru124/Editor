@@ -26,6 +26,11 @@ export interface FrameContext {
    * element origin. Source-rect (u0,v0,cw,ch) refers to the full bitmap.
    */
   cropWindow?: { u0: number; v0: number; cw: number; ch: number };
+  /**
+   * Whether this clip's track is audible (not muted, and soloed when any
+   * track is soloed). Media elements must stay silent when false.
+   */
+  trackAudible?: boolean;
 }
 
 export interface ElementPlugin<P = any> {

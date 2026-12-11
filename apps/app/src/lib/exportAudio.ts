@@ -135,7 +135,10 @@ function clipAudioUrl(project: Project, clip: Clip): string | null {
 /** Collect the playable URL for every audible clip. */
 async function audibleClipUrls(project: Project): Promise<{ clip: Clip; url: string }[]> {
   const clips: { clip: Clip; url: string }[] = [];
+  const anySolo = project.tracks.some((t) => t.solo);
   for (const track of project.tracks) {
+    // Muted / solo-suppressed / hidden tracks contribute no audio.
+    if (track.muted || track.hidden || (anySolo && !track.solo)) continue;
     for (const clip of track.clips) {
       const isVideo = clip.plugin === "video.basic";
       if (clip.plugin !== "audio.basic" && !isVideo) continue;

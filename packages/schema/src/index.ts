@@ -169,6 +169,14 @@ export const TrackSchema = z.object({
   id: z.string(),
   name: z.string().optional(),
   clips: z.array(ClipSchema).default([]),
+  /** Locked tracks reject edits (selectable, not movable/trimmable/deletable). */
+  locked: z.boolean().optional(),
+  /** Muted tracks are inaudible in preview and export. */
+  muted: z.boolean().optional(),
+  /** Hidden tracks render nothing (preview, hit-test, export). */
+  hidden: z.boolean().optional(),
+  /** When any track is soloed, only soloed tracks are audible. */
+  solo: z.boolean().optional(),
 });
 export type Track = z.infer<typeof TrackSchema>;
 export type TrackInput = z.input<typeof TrackSchema>;

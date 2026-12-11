@@ -479,6 +479,7 @@ export class Renderer {
       }
     }
 
+    const anySolo = project.tracks.some((t) => t.solo);
     const frame: FrameContext = {
       ctx,
       stage: { width: project.meta.width, height: project.meta.height },
@@ -488,6 +489,7 @@ export class Renderer {
       assets: this.assets,
       playing,
       cropWindow,
+      trackAudible: !active.track.muted && (!anySolo || !!active.track.solo),
     };
 
     try {

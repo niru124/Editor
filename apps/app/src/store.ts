@@ -8,6 +8,7 @@ import type {
   Grade,
   Keyframe,
   Project,
+  Track,
   Transform,
 } from "@vedit/schema";
 import type { TextPreset } from "./lib/textStyles";
@@ -90,6 +91,10 @@ export interface EditorState extends MotionSlice {
   /** Merges into clip.grade (creating it); caller pushes history (like updateClipProps). */
   updateClipGrade: (clipId: string, patch: Partial<Grade>) => void;
   setClipBlendMode: (clipId: string, mode: BlendMode) => void;
+  setTrackFlags: (
+    index: number,
+    patch: Partial<Pick<Track, "locked" | "muted" | "hidden" | "solo">>
+  ) => void;
   gizmoCropMode: boolean;
   toggleCropMode: () => void;
   addCustomAnim: (def: CustomAnim) => void;

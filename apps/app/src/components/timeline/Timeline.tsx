@@ -290,9 +290,11 @@ function ClipMedia({ clip }: { clip: Clip }) {
 
 function ClipBlock({
   clip,
+  locked,
   onMenu,
 }: {
   clip: Clip;
+  locked?: boolean;
   onMenu?: (e: React.MouseEvent, clipId: string) => void;
 }) {
   const px = useEditor((s) => s.pxPerSec);
@@ -326,6 +328,8 @@ function ClipBlock({
     }
     if (e.button !== 0) return;
     st.selectClipOrGroup(clip.id);
+    // Locked tracks: selection only — no move/trim drags.
+    if (locked) return;
     const handle = (e.target as HTMLElement).dataset.handle;
     const mode = handle === "l" ? "trimL" : handle === "r" ? "trimR" : "move";
     const rows = e.currentTarget.closest(".tl-rows");
@@ -652,9 +656,47 @@ function TrackRow({
         >
           All
         </button>
+        <div className="tl-track-flags">
+          <button
+            className={`tl-flagbtn${track.locked ? " on" : ""}`}
+            title={track.locked ? "Unlock track (edits allowed)" : "Lock track (no edits)"}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={() => useEditor.getState().setTrackFlags(index, { locked: !track.locked })}
+          >
+            {track.locked ? "🔒" : "🔓"}
+          </button>
+          <button
+            className={`tl-flagbtn${track.hidden ? " on" : ""}`}
+            title={track.hidden ? "Show track" : "Hide track (out of preview/export)"}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={() => useEditor.getState().setTrackFlags(index, { hidden: !track.hidden })}
+          >
+            👁
+          </button>
+          <button
+            className={`tl-flagbtn${track.muted ? " on" : ""}`}
+            title={track.muted ? "Unmute track" : "Mute track"}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={() => useEditor.getState().setTrackFlags(index, { muted: !track.muted })}
+          >
+            M
+          </button>
+          <button
+            className={`tl-flagbtn${track.solo ? " on" : ""}`}
+            title={track.solo ? "Unsolo track" : "Solo track (only soloed tracks audible)"}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={() => useEditor.getState().setTrackFlags(index, { solo: !track.solo })}
+          >
+            S
+          </button>
+        </div>
       </div>
       <div
-        className={`tl-lane${dropOk ? " drop-ok" : ""}`}
+        className={`tl-lane${dropOk ? " drop-ok" : ""}${track.locked ? " is-locked" : ""}${track.hidden ? " is-hidden" : ""}`}
         onDragOver={(e) => {
           if (
             e.dataTransfer.types.includes("application/x-vedit-asset") ||
@@ -670,7 +712,7 @@ function TrackRow({
         onDrop={onDrop}
       >
         {track.clips.map((c) => (
-          <ClipBlock key={c.id} clip={c} onMenu={onClipMenu} />
+          <ClipBlock key={c.id} clip={c} locked={!!track.locked} onMenu={onClipMenu} />
         ))}
       </div>
     </div>

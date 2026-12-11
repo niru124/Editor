@@ -77,6 +77,12 @@ export default function StageView({ canvasRef }: Props) {
     ? project?.tracks.flatMap((t) => t.clips).find((c) => c.id === textEditClipId) ?? null
     : null;
 
+  function trackLocked(clipId: string): boolean {
+    const p = useEditor.getState().project;
+    if (!p) return false;
+    return p.tracks.some((t) => t.locked && t.clips.some((c) => c.id === clipId));
+  }
+
   function onDoubleClick(e: React.MouseEvent<HTMLCanvasElement>): void {
     const st = useEditor.getState();
     if (st.recordingMotion) return;
@@ -87,6 +93,7 @@ export default function StageView({ canvasRef }: Props) {
     if (!hitId) return;
     const clip = st.project.tracks.flatMap((t) => t.clips).find((c) => c.id === hitId);
     if (!clip || clip.plugin !== "text.basic") return;
+    if (trackLocked(clip.id)) return;
     st.select(hitId);
     st.setTextEditClipId(hitId);
   }
@@ -252,8 +259,10 @@ export default function StageView({ canvasRef }: Props) {
 
     // While recording, the panel owns pointer motion: selection still works
     // (choreography by clicking other elements) but no gesture/history here.
+    // Locked tracks are selectable but never gesture-editable.
     const recording = st.recordingMotion;
-    if (g && !recording) {
+    const gizmoLocked = st.selectedClipId ? trackLocked(st.selectedClipId) : false;
+    if (g && !recording && !gizmoLocked) {
       const clip = st.project.tracks
         .flatMap((t) => t.clips)
         .find((c) => c.id === st.selectedClipId);
@@ -303,7 +312,7 @@ export default function StageView({ canvasRef }: Props) {
     if (st.textEditClipId && st.textEditClipId !== hitId) {
       st.setTextEditClipId(null);
     }
-    if (hitId && !recording) {
+    if (hitId && !recording && !trackLocked(hitId)) {
       const g2 = getGizmoState(renderer, st.project, st.time, hitId);
       if (g2) {
         // Same deferred-push rule as the handle path (body-drag pick).

@@ -66,14 +66,15 @@ export const audioPlugin: ElementPlugin<AudioProps> = {
     const target = Math.min(frame.localTime * speed + sourceIn, Math.max(sourceIn, dur - 0.001));
     const env = envelopeVolume(frame, props);
     const volume = Math.max(0, Math.min(2, props.volume ?? 1));
+    const trackGain = frame.trackAudible === false ? 0 : 1;
     const gain = frame.assets.audioGain(el);
     if (gain) {
       // WebAudio path: full range including >100% boost.
-      gain.gain.value = Math.max(0, volume * env);
+      gain.gain.value = Math.max(0, volume * env * trackGain);
       el.volume = 1;
     } else {
       // Fallback without WebAudio: element cap at 100%.
-      el.volume = clamp01(Math.min(1, volume) * env);
+      el.volume = clamp01(Math.min(1, volume) * env) * trackGain;
     }
 
     if (frame.playing) {
