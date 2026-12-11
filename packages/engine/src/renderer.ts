@@ -486,7 +486,8 @@ export class Renderer {
       }
     }
 
-    const anySolo = project.tracks.some((t) => t.solo);
+    // A hidden/muted solo track must not suppress everyone else's audio.
+    const anySolo = project.tracks.some((t) => t.solo && !t.hidden && !t.muted);
     const frame: FrameContext = {
       ctx,
       stage: { width: project.meta.width, height: project.meta.height },

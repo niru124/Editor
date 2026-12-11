@@ -3,7 +3,7 @@ import type { EditorState } from "../../store";
 import { projectDuration } from "@vedit/engine";
 import type { Clip, Transform } from "@vedit/schema";
 import { DEFAULT_CROP } from "@vedit/schema";
-import { buildClip, findClip, MIN_DUR, rid, SPLIT_EPS } from "./helpers";
+import { buildClip, findClip, isTrackLockedForClip, MIN_DUR, rid, SPLIT_EPS } from "./helpers";
 import {
   MAX_CUSTOM_STYLES,
   makeCustomPreset,
@@ -91,6 +91,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
       const sy = nextH / p.meta.height;
       const r2 = (v: number): number => Math.round(v * 100) / 100;
       for (const track of p.tracks) {
+        if (track.locked) continue;
         for (const clip of track.clips) {
           clip.transform.x = r2(clip.transform.x * sx);
           clip.transform.y = r2(clip.transform.y * sy);
@@ -176,8 +177,14 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     const p = get().project;
     const ids = get().selectedClipIds.length > 0 ? get().selectedClipIds : get().selectedClipId ? [get().selectedClipId] : [];
     if (!p || ids.length === 0) return;
-    get().pushHistory();
     const idSet = new Set(ids);
+    // Nothing deletable (all selected clips on locked tracks) → no history
+    // step and keep the selection, like other locked no-op paths.
+    const anyDeletable = p.tracks.some(
+      (t) => !t.locked && t.clips.some((c) => idSet.has(c.id))
+    );
+    if (!anyDeletable) return;
+    get().pushHistory();
     for (const track of p.tracks) {
       // Locked tracks keep their clips even when selected for deletion.
       if (track.locked) continue;
@@ -210,6 +217,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     get().pushHistory();
     let removedClips = 0;
     for (const track of p.tracks) {
+      if (track.locked) continue;
       const before = track.clips.length;
       track.clips = track.clips.filter((c) => c.props.assetId !== assetId);
       removedClips += before - track.clips.length;
@@ -290,6 +298,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     Object.assign(found.clip.props, patch);
     set({ rev: get().rev + 1 });
   },
@@ -299,6 +308,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     found.clip.grade = {
       brightness: 1,
       contrast: 1,
@@ -315,6 +325,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     found.clip.blendMode = mode;
     set({ rev: get().rev + 1 });
   },
@@ -324,6 +335,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     const crop = { ...found.clip.crop, ...patch };
     for (const key of ["left", "right", "top", "bottom"] as const) {
       crop[key] = Math.max(0, crop[key]);
@@ -406,6 +418,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     const clip = found.clip;
     const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
     const asset = p.assets.find((a) => a.id === assetId);
@@ -433,6 +446,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     get().pushHistory();
     // Move the hosting track to the bottom of the layer stack, then fill the frame.
     if (found.trackIndex !== 0) {
@@ -457,6 +471,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
   addAssetAsBackground: (asset) => {
     const p = get().project;
     if (!p) return;
+    if (p.tracks[0]?.locked) return;
     get().pushHistory();
     const start = Math.max(0, get().time);
     const clip = buildClip(p, asset, start);
@@ -486,6 +501,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     get().pushHistory();
     const key = axis === "x" ? "flipX" : "flipY";
     found.clip.transform[key] = !found.clip.transform[key];
@@ -497,6 +513,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     get().pushHistory();
     const t = found.clip.transform;
     t.rotation = Math.round(t.rotation / 90) * 90 + dir * 90;
@@ -558,7 +575,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     const last = p.tracks[p.tracks.length - 1];
     const overlaps = (c: Clip): boolean =>
       c.start < start + clip.duration && c.start + c.duration > start;
-    if (last && !last.clips.some(overlaps)) {
+    if (last && !last.locked && !last.clips.some(overlaps)) {
       last.clips.push(clip);
       last.clips.sort((a, b) => a.start - b.start);
     } else {
@@ -647,7 +664,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     const last = p.tracks[p.tracks.length - 1];
     const overlaps = (c: Clip): boolean =>
       c.start < start + clip.duration && c.start + c.duration > start;
-    if (last && !last.clips.some(overlaps)) {
+    if (last && !last.locked && !last.clips.some(overlaps)) {
       last.clips.push(clip);
       last.clips.sort((a, b) => a.start - b.start);
     } else {
@@ -677,7 +694,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     const last = p.tracks[p.tracks.length - 1];
     const overlaps = (c: Clip): boolean =>
       c.start < start + clip.duration && c.start + c.duration > start;
-    if (last && !last.clips.some(overlaps)) {
+    if (last && !last.locked && !last.clips.some(overlaps)) {
       last.clips.push(clip);
       last.clips.sort((a, b) => a.start - b.start);
     } else {
@@ -705,6 +722,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
       input.range ?? { start: Math.max(0, get().time), end: Math.max(0, get().time) + 4 }
     );
     if (!range || range.end <= range.start) return;
+    if (p.tracks[0]?.locked) return;
     get().pushHistory();
     const duration = input.duration ?? range.end - range.start;
     const clip: Clip = {
@@ -729,7 +747,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     get().pushHistory();
     const start = Math.max(0, get().time);
     const result = buildTemplateApply(def, p, start);
-    if (result.background) {
+    if (result.background && !p.tracks[0]?.locked) {
       p.tracks = placeBackground(p.tracks, result.background);
     }
     // One track per slot keeps stacking order predictable.
@@ -775,6 +793,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     get().pushHistory();
     found.clip.transitionIn = {
       presentation,
@@ -791,6 +810,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found || !found.clip.transitionIn) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     const spec = { ...found.clip.transitionIn };
     if (patch.duration !== undefined) spec.duration = Math.max(0.1, patch.duration);
     if (patch.easing !== undefined) spec.easing = patch.easing;
@@ -807,6 +827,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found || !found.clip.transitionIn) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     get().pushHistory();
     delete found.clip.transitionIn;
     set({ rev: get().rev + 1 });

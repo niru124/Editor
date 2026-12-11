@@ -4,6 +4,7 @@ import type { EditorState } from "../../store";
 import {
   deleteTrackKey,
   findClip,
+  isTrackLockedForClip,
   mergedPathTimes,
   moveTrackKey,
   PATH_PROPS,
@@ -30,6 +31,7 @@ export const createPathSlice: StateCreator<EditorState, [], [], Pick<EditorState
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     get().pushHistory();
     const clip = found.clip;
     const tc = Math.max(0, Math.min(Number(t.toFixed(3)), Math.max(0, clip.duration - 1e-3)));
@@ -52,6 +54,7 @@ export const createPathSlice: StateCreator<EditorState, [], [], Pick<EditorState
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     const clip = found.clip;
     const cur = mergedPathTimes(clip)[index];
     if (cur === undefined) return;
@@ -83,6 +86,7 @@ export const createPathSlice: StateCreator<EditorState, [], [], Pick<EditorState
     if (!p || (!dx && !dy)) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     const clip = found.clip;
     // Apply the same offset to every x/y key, including the older
     // "transform.x" spelling, so the path keeps its exact shape and timing.
@@ -101,6 +105,7 @@ export const createPathSlice: StateCreator<EditorState, [], [], Pick<EditorState
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     const t = mergedPathTimes(found.clip)[index];
     if (t === undefined) return;
     get().pushHistory();
@@ -113,6 +118,7 @@ export const createPathSlice: StateCreator<EditorState, [], [], Pick<EditorState
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     get().pushHistory();
     const clip = found.clip;
     // The motion path owns all five transform tracks: applying a preset

@@ -317,9 +317,15 @@ function GradeSection({ clip }: { clip: Clip }) {
   void rev;
   const g = clip.grade ?? { brightness: 1, contrast: 1, saturation: 1, hueRotate: 0 };
   const st = useEditor.getState();
+  const locked = !!st.project?.tracks.some((t) => t.locked && t.clips.some((c) => c.id === clip.id));
   const pct = (v: number): string => `${Math.round(v * 100)}%`;
   return (
     <Section title="Grade & blend">
+      <fieldset
+        disabled={locked}
+        title={locked ? "Track is locked" : undefined}
+        style={{ border: "none", padding: 0, margin: 0, minWidth: 0, display: "contents" }}
+      >
       <RangeField
         label="Brightness"
         value={g.brightness}
@@ -357,10 +363,11 @@ function GradeSection({ clip }: { clip: Clip }) {
         <span>Blend mode</span>
         <select
           value={clip.blendMode ?? "normal"}
-          onPointerDown={() => st.pushHistory()}
-          onChange={(e) =>
-            useEditor.getState().setClipBlendMode(clip.id, e.target.value as BlendMode)
-          }
+          onChange={(e) => {
+            // Push on change (covers keyboard selection too, unlike pointerdown).
+            st.pushHistory();
+            useEditor.getState().setClipBlendMode(clip.id, e.target.value as BlendMode);
+          }}
         >
           {BLEND_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
@@ -380,6 +387,11 @@ function GradeSection({ clip }: { clip: Clip }) {
       >
         Reset grade & blend
       </button>
+      <p className="dock-hint">
+        Note: text “soften” and blur effects use their own canvas filter and replace the grade on those
+        elements while active.
+      </p>
+      </fieldset>
     </Section>
   );
 }

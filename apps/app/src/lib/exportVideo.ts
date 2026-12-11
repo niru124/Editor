@@ -563,6 +563,9 @@ async function drawExportFrame(buf: FrameBuffers, i: number): Promise<void> {
   const t = Math.min((i + 0.5) / buf.fps, Math.max(0, buf.duration - 0.001));
   await seekVideosTo(buf.project, t);
   renderer.renderFrame(buf.renderCtx, buf.project, t, { playing: false, transparent: buf.transparent });
+  // Transparent exports must start from a cleared canvas each frame —
+  // otherwise source-over blits smear previous frames into the alpha.
+  if (buf.transparent) buf.exportCtx.clearRect(0, 0, buf.outW, buf.outH);
   buf.exportCtx.drawImage(buf.renderCanvas, 0, 0, buf.outW, buf.outH);
 }
 
@@ -596,7 +599,9 @@ async function encodeOffline(
   }
   if (!supported) {
     throw new Error(
-      `${spec.label} encoding is not supported in this browser. Try WebM (VP8) — the most widely supported — or Chrome/Edge.`
+      spec.alpha
+        ? `${spec.label} needs VP9-with-alpha encoding, which this browser does not offer. Try Chrome or Edge — or export opaque WebM (VP9) instead.`
+        : `${spec.label} encoding is not supported in this browser. Try WebM (VP8) — the most widely supported — or Chrome/Edge.`
     );
   }
 

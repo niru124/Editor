@@ -1,6 +1,6 @@
 import type { StateCreator } from "zustand";
 import type { EditorState } from "../../store";
-import { findClip } from "./helpers";
+import { findClip, isTrackLockedForClip } from "./helpers";
 
 export const createAnimsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "addCustomAnim" | "updateCustomAnim" | "removeCustomAnim" | "addAnimationToClip" | "updateClipAnimParam" | "updateClipAnimDuration" | "removeAnimationFromClip">> = (set, get) => ({
   addCustomAnim: (def) => {
@@ -29,6 +29,7 @@ export const createAnimsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     found.clip.animations = [...found.clip.animations, entry];
     set({ rev: get().rev + 1 });
   },
@@ -38,6 +39,7 @@ export const createAnimsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     found.clip.animations = found.clip.animations.map((a) =>
       a.id === animId ? { ...a, params: { ...a.params, [key]: value } } : a
     );
@@ -49,6 +51,7 @@ export const createAnimsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     const dur = Math.max(0.05, duration);
     found.clip.animations = found.clip.animations.map((a) =>
       a.id === animId ? { ...a, duration: dur } : a
@@ -61,6 +64,7 @@ export const createAnimsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found) return;
+    if (isTrackLockedForClip(p, clipId)) return;
     found.clip.animations = found.clip.animations.filter((a) => a.id !== animId);
     set({ rev: get().rev + 1 });
   },

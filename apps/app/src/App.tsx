@@ -109,7 +109,7 @@ function EditorScreen() {
         st.splitSelected();
         return;
       }
-      if (e.key === "m" || e.key === "M") {
+      if ((e.key === "m" || e.key === "M") && !mod && !e.altKey) {
         st.addMarker(st.time);
         return;
       }

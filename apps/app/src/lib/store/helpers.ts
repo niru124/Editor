@@ -20,6 +20,12 @@ export function findClip(
   return null;
 }
 
+/** True when the clip sits on a locked track (locked = selectable, not editable). */
+export function isTrackLockedForClip(project: Project, clipId: string): boolean {
+  const found = findClip(project, clipId);
+  return !!found && !!project.tracks[found.trackIndex]!.locked;
+}
+
 export function rid(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 }

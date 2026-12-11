@@ -275,6 +275,17 @@ console.log("parametric curve easings OK");
   if (audibleSeq.length !== beforeDraws + 1) {
     throw new Error("hidden track clip was drawn by renderFrame");
   }
+  // A hidden solo track must not suppress audio on normal tracks.
+  const proj5 = parseProject(makeDemoProject());
+  proj5.tracks = [
+    { id: "ths", name: "HiddenSolo", hidden: true, solo: true, clips: [mkClip("chs")] },
+    { id: "thn", name: "Normal", clips: [mkClip("chn")] },
+  ] as never;
+  audibleSeq.length = 0;
+  new Renderer(reg2).renderFrame(ctx, proj5, 1);
+  if (JSON.stringify(audibleSeq) !== JSON.stringify([true])) {
+    throw new Error(`hidden solo suppressed normal track: ${JSON.stringify(audibleSeq)}`);
+  }
   console.log("track hidden/audible OK");
 }
 

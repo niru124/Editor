@@ -23,7 +23,7 @@ import {
   persistMotionCodes,
 } from "./motionCode";
 import { buildPathKeys, type MotionSlider, makeSlider, type SliderKind } from "./motionSliders";
-import { findClip } from "./store/helpers";
+import { findClip, isTrackLockedForClip } from "./store/helpers";
 
 /**
  * Motion slice: custom-motion templates, user code motions, and stage rails.
@@ -91,8 +91,9 @@ export const createMotionSlice: StateCreator<EditorState, [], [], MotionSlice> =
   recordingMotion: false,
 
   setClipKeyframes: (clipId, prop, keys) => {
-    const clip = findClipLocal(get().project, clipId);
-    if (!clip) return;
+    const project = get().project;
+    const clip = findClipLocal(project, clipId);
+    if (!clip || (project && isTrackLockedForClip(project, clipId))) return;
     if (!keys || keys.length === 0) {
       delete clip.keyframes[prop];
     } else {
@@ -102,8 +103,9 @@ export const createMotionSlice: StateCreator<EditorState, [], [], MotionSlice> =
   },
 
   shiftClipKeyframes: (clipId, deltaSeconds) => {
-    const clip = findClipLocal(get().project, clipId);
-    if (!clip || deltaSeconds === 0) return;
+    const project = get().project;
+    const clip = findClipLocal(project, clipId);
+    if (!clip || deltaSeconds === 0 || (project && isTrackLockedForClip(project, clipId))) return;
     get().pushHistory();
     for (const prop of Object.keys(clip.keyframes)) {
       clip.keyframes[prop] = (clip.keyframes[prop] ?? [])
@@ -127,8 +129,10 @@ export const createMotionSlice: StateCreator<EditorState, [], [], MotionSlice> =
     const targets =
       st.selectedClipIds.length > 0 ? st.selectedClipIds : st.selectedClipId ? [st.selectedClipId] : [];
     if (targets.length === 0) return;
+    const unlocked = targets.filter((t) => !isTrackLockedForClip(st.project!, t));
+    if (unlocked.length === 0) return;
     st.pushHistory();
-    for (const targetId of targets) {
+    for (const targetId of unlocked) {
       const clip = findClipLocal(st.project, targetId);
       if (!clip) continue;
       const abs = toAbsoluteTracks(tpl.tracks, clip.transform);
@@ -172,7 +176,7 @@ export const createMotionSlice: StateCreator<EditorState, [], [], MotionSlice> =
     if (!st.project || !st.selectedClipId) return;
     if (!st.motionCodes.some((m) => m.id === id)) return;
     const clip = findClipLocal(st.project, st.selectedClipId);
-    if (!clip) return;
+    if (!clip || isTrackLockedForClip(st.project, st.selectedClipId)) return;
     st.pushHistory();
     clip.animations.push({
       id: ridLocal("anim"),
@@ -216,7 +220,7 @@ export const createMotionSlice: StateCreator<EditorState, [], [], MotionSlice> =
     });
     if (route.length === 0) return;
     const clip = findClipLocal(st.project, route[0]!.clipId);
-    if (!clip) return;
+    if (!clip || isTrackLockedForClip(st.project, route[0]!.clipId)) return;
     st.pushHistory();
     const tracks = buildPathKeys(route, {
       t0: 0,

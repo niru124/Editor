@@ -186,7 +186,6 @@ export const MarkerSchema = z.object({
   id: z.string(),
   t: z.number().min(0),
   label: z.string().default(""),
-  color: z.string().optional(),
 });
 export type Marker = z.infer<typeof MarkerSchema>;
 

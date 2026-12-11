@@ -33,11 +33,15 @@ export default function ProjectSettingsDialog({ onClose }: { onClose: () => void
   };
 
   const apply = (): void => {
+    const positive = (raw: string): number | undefined => {
+      const n = Number(raw);
+      return Number.isFinite(n) && n > 0 ? n : undefined;
+    };
     useEditor.getState().updateProjectSettings({
       name: name.trim() || undefined,
-      width: Number(width),
-      height: Number(height),
-      fps: Number(fps),
+      width: positive(width),
+      height: positive(height),
+      fps: positive(fps),
       background,
       rescale,
     });
@@ -138,7 +142,8 @@ export default function ProjectSettingsDialog({ onClose }: { onClose: () => void
           </label>
           <p className="dock-hint">
             {project.meta.width}×{project.meta.height} → {width || "?"}×{height || "?"} — one undo step.
-            Without rescale, clips keep their pixel positions on the new canvas.
+            Without rescale, clips keep their pixel positions on the new canvas. Rescale does not
+            adjust animation distance/amount params or crop values.
           </p>
         </div>
         <footer className="builder-foot">

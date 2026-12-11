@@ -375,7 +375,7 @@ export default function StageView({ canvasRef }: Props) {
       const hitR = Math.max(12, 11 * ui.scale) * ui.unitsPerPx;
       let handle = null;
       let hoveredClip = false;
-      if (st.selectedClipId) {
+      if (st.selectedClipId && !trackLocked(st.selectedClipId)) {
         const g = getGizmoState(renderer, st.project, st.time, st.selectedClipId);
         if (g) {
           const clip = st.project.tracks.flatMap((t) => t.clips).find((c) => c.id === st.selectedClipId);

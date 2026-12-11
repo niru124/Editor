@@ -1,5 +1,6 @@
 import type { Clip, Project } from "@vedit/schema";
 import { registry } from "./render";
+import { isTrackLockedForClip } from "./store/helpers";
 import { useEditor } from "../store";
 
 export type BatchScope = "selected" | "track" | "media" | "all";
@@ -44,6 +45,7 @@ export function addPresetToClip(clipId: string, pluginId: string, group: string)
   const clip = st.project?.tracks.flatMap((t) => t.clips).find((c) => c.id === clipId);
   const plugin = registry.getAnimation(pluginId);
   if (!clip || !plugin) return false;
+  if (st.project && isTrackLockedForClip(st.project, clipId)) return false;
   const isLoop = group === "loop" || plugin.loop === true;
   const duration = isLoop
     ? Math.min(1.6, Math.max(0.6, clip.duration))
