@@ -419,6 +419,17 @@ export function buildCommands(): Command[] {
       },
     },
     {
+      id: "animations.custom-motions",
+      title: "Custom motions: keyframes, templates, rails & code scripts (Animations panel)",
+      category: "Animations",
+      keywords: "custom motion keyframes templates rails sliders record drag-along code script movement",
+      run: () => {
+        const s = st();
+        s.setActivePanel("animations");
+        s.setLeftPanelOpen(true);
+      },
+    },
+    {
       id: "transitions.apply-fade",
       title: "Apply crossfade transition to selected clip",
       category: "Transitions",

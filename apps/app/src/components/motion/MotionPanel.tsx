@@ -749,7 +749,12 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                       <div className="mtn-actions">
                         <button
                           className={pickArmed ? "rec-active" : ""}
-                          title="Arm canvas picking: dragging the clip writes this key"
+                          disabled={selKey.prop === "opacity"}
+                          title={
+                            selKey.prop === "opacity"
+                              ? "Opacity has no stage gesture to pick from — edit the value directly"
+                              : "Arm canvas picking: dragging the clip writes this key"
+                          }
                           onClick={() => (pickArmed ? disarmPick() : armPick())}
                         >
                           {pickArmed ? "◉ Following drag…" : "Set by moving clip"}
@@ -905,6 +910,9 @@ export default function MotionPanel({ onClose }: { onClose?: () => void }) {
                 (<code>t.x t.y t.scale t.rotation t.opacity</code> — zoom is scale), <code>props</code> = live
                 element properties (<code>props.width props.height props.radius props.blur props.fill
                 props.fontSize props.strokeWidth …</code>), <code>ctx.stage</code> &amp; <code>ctx.clip</code>.
+                Prop/stage mutations affect preview and export rendering; the selection gizmo
+                uses the clip&apos;s base pose, so drive <code>t.*</code> from <code>p</code> for
+                handles to track exactly.
               </p>
               <div className="grid-2">
                 <label className="field">

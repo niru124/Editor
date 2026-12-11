@@ -8,6 +8,7 @@ import { listAnimationSnippets, removeAnimationSnippet, saveAnimationSnippet } f
 import { ANIMATION_SAMPLES } from "../../lib/animationSamples";
 import CurveEditor from "./CurveEditor";
 import AnimationPreview from "./AnimationPreview";
+import MotionPanel from "../motion/MotionPanel";
 
 function fmtAmount(v: number, amt: AnimationAmount): string {
   const n = amt.step < 1 ? v.toFixed(2) : String(Math.round(v));
@@ -494,6 +495,8 @@ export default function AnimationsPanel({ onClose }: { onClose?: () => void }) {
           )}
           {selectedClip && <p className="anim-hint">Clip length: {clipDur.toFixed(2)}s</p>}
         </section>
+
+        <MotionPanel />
       </div>
     </aside>
   );
