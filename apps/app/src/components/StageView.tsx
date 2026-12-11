@@ -22,6 +22,7 @@ import {
 import { buildClipMenuItems } from "../lib/clipMenu";
 import ContextMenu, { type MenuState } from "./timeline/ClipContextMenu";
 import MotionPathOverlay from "./motionpath/MotionPathOverlay";
+import { routeMotionPick } from "../lib/customMotions";
 
 const SNAP_PX = 8;
 /** Plugins whose props carry explicit width/height, so corners can free-resize. */
@@ -66,6 +67,7 @@ export default function StageView({ canvasRef }: Props) {
 
   function onDoubleClick(e: React.MouseEvent<HTMLCanvasElement>): void {
     const st = useEditor.getState();
+    if (st.recordingMotion) return;
     if (!st.project) return;
     const p = toStage(e);
     if (!p) return;
@@ -83,6 +85,7 @@ export default function StageView({ canvasRef }: Props) {
     // multi-select toggle, not as "open clip menu".
     if (e.ctrlKey || e.metaKey) return;
     const st = useEditor.getState();
+    if (st.recordingMotion) return;
     if (!st.project) return;
     const p = toStage(e);
     if (!p) return;
@@ -235,17 +238,28 @@ export default function StageView({ canvasRef }: Props) {
       ? getGizmoState(renderer, st.project, st.time, st.selectedClipId)
       : null;
 
-    if (g) {
+    // While recording, the panel owns pointer motion: selection still works
+    // (choreography by clicking other elements) but no gesture/history here.
+    const recording = st.recordingMotion;
+    if (g && !recording) {
       const clip = st.project.tracks
         .flatMap((t) => t.clips)
         .find((c) => c.id === st.selectedClipId);
       const capFree = !!clip && FREE_RESIZE.has(clip.plugin);
       const handle = pickHandle(g, p, hitR, st.gizmoCropMode, capFree, ui.uiUnit);
       if (handle) {
+        // Pick guard: a handle drag on a clip other than the picked one
+        // disarms the pick and proceeds as a normal edit.
+        const pick = st.motionPick;
+        const pickForTarget = pick && pick.clipId === st.selectedClipId ? pick : null;
+        if (pick && !pickForTarget) st.setMotionPick(null);
         st.pushHistory();
         let mode: string;
         if (handle.mode === "scale") {
-          if (handle.corner !== undefined && capFree) mode = "corner";
+          // Scale picks need the plain scale gesture: corner/edge patches
+          // carry transform.scale = 1 and would write a constant key.
+          if (pickForTarget?.pairs.some((pr) => pr.prop === "scale")) mode = "scale";
+          else if (handle.corner !== undefined && capFree) mode = "corner";
           else if (handle.side && capFree) mode = "edge";
           else mode = "scale";
         } else {
@@ -266,11 +280,14 @@ export default function StageView({ canvasRef }: Props) {
     }
     if (hitId) st.selectClipOrGroup(hitId);
     else st.select(null);
+    // Pick guard (body-drag path): picking is bound to one clip — selecting
+    // anything else disarms it instead of writing keys to the wrong clip.
+    if (st.motionPick && hitId !== st.motionPick.clipId) st.setMotionPick(null);
     // Clicking anything other than the clip being edited closes the editor.
     if (st.textEditClipId && st.textEditClipId !== hitId) {
       st.setTextEditClipId(null);
     }
-    if (hitId) {
+    if (hitId && !recording) {
       const g2 = getGizmoState(renderer, st.project, st.time, hitId);
       if (g2) {
         st.pushHistory();
@@ -284,6 +301,9 @@ export default function StageView({ canvasRef }: Props) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const st = useEditor.getState();
+    // Recording: the Motion panel captures window pointermove itself and
+    // drives updateTransform; the stage must not fight it with its own moves.
+    if (st.recordingMotion) return;
     const dg = gesture.current;
 
     if (!dg) {
@@ -381,11 +401,34 @@ export default function StageView({ canvasRef }: Props) {
       clearOverlay();
     }
 
+    // Pick mode: route the post-snap patch into the picked keys and swallow
+    // the base-transform write (history was already pushed once on pointerdown).
+    const pick = st.motionPick;
+    let pickHandled = false;
+    if (pick && pick.clipId === clipId) {
+      pickHandled = true;
+      const routed = routeMotionPick(pick, dg.mode, { transform: patch.transform });
+      if (routed) {
+        const clip = project.tracks.flatMap((t) => t.clips).find((c) => c.id === clipId);
+        if (clip) {
+          for (const { prop, idx, v } of routed) {
+            const keys = [...(clip.keyframes[prop] ?? clip.keyframes[`transform.${prop}`] ?? [])];
+            const cur = keys[idx];
+            if (!cur) continue;
+            keys[idx] = { ...cur, v };
+            st.setClipKeyframes(clipId, prop, keys);
+          }
+        }
+      }
+    }
+
     // Grouped clips move as one element: translations carry every member,
     // scale/rotate pivot on the primary and orbit the rest.
-    if (patch.transform) st.applyTransformToSelection(clipId, patch.transform);
-    if (patch.crop) st.updateCrop(clipId, patch.crop);
-    if (patch.props) st.updateClipProps(clipId, patch.props);
+    if (!pickHandled) {
+      if (patch.transform) st.applyTransformToSelection(clipId, patch.transform);
+      if (patch.crop) st.updateCrop(clipId, patch.crop);
+      if (patch.props) st.updateClipProps(clipId, patch.props);
+    }
 
     // Rotation hard-angle guide: draw a diameter line through the center.
     if (dg.mode === "rotate" && patch.transform?.rotation !== undefined) {
