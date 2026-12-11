@@ -410,8 +410,13 @@ export class Renderer {
       return;
     }
 
-    const transform = this.evaluateTransform(clip, localTime);
+    // Build props BEFORE evaluating animations and pass the same object in:
+    // a snippet animation mutating ctx.props must affect this frame's draw.
     const props = { ...element.defaults, ...clip.props };
+    const transform = this.evaluateTransform(clip, localTime, {
+      props,
+      stage: { width: project.meta.width, height: project.meta.height },
+    });
 
     ctx.save();
     ctx.globalAlpha = clamp01(transform.opacity);
@@ -484,7 +489,11 @@ export class Renderer {
     ctx.restore();
   }
 
-  evaluateTransform(clip: Clip, localTime: number): Transform {
+  evaluateTransform(
+    clip: Clip,
+    localTime: number,
+    opts?: { props?: Record<string, unknown>; stage?: { width: number; height: number } }
+  ): Transform {
     const kf = (prop: NumericTransformProp): number =>
       evalNumericTrack(lookupKeyframes(clip.keyframes, prop), localTime, clip.transform[prop]);
     const target: AnimatableTarget = {
@@ -515,7 +524,11 @@ export class Renderer {
       const eased = getEasing(anim.easing)(p01);
       const params = { ...plugin.defaults, ...anim.params };
       try {
-        plugin.apply(eased, params, target);
+        plugin.apply(eased, params, target, {
+          props: opts?.props ?? { ...clip.props },
+          clip,
+          stage: opts?.stage ?? { width: 1280, height: 720 },
+        });
       } catch (e) {
         this.warn(`Error applying animation "${anim.plugin}": ${e instanceof Error ? e.message : String(e)}`);
       }

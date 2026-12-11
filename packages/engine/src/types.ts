@@ -58,6 +58,19 @@ export interface AnimationAmount {
   unit?: string;
 }
 
+/**
+ * Extra context handed to animation plugins (optional 4th `apply` arg).
+ * `props` is the live merged element-props bag on the draw path: mutating it
+ * (e.g. `props.blur = 4`) affects `element.draw` in the same frame. Callers
+ * that evaluate transforms without props (gizmo bounds, hit-test) pass base
+ * clip props instead — accepted divergence, documented in the app panel.
+ */
+export interface AnimationApplyCtx {
+  props: Record<string, unknown>;
+  clip: Clip;
+  stage: { width: number; height: number };
+}
+
 export interface AnimationPlugin<P = any> {
   id: string;
   label: string;
@@ -65,7 +78,7 @@ export interface AnimationPlugin<P = any> {
   loop?: boolean;
   amount?: AnimationAmount;
   defaults: P;
-  apply(progress01: number, params: P, target: AnimatableTarget): void;
+  apply(progress01: number, params: P, target: AnimatableTarget, ctx?: AnimationApplyCtx): void;
 }
 
 export type TransitionCategory =

@@ -1,4 +1,5 @@
 import { clipsAtTime, createRegistry, getEasing, projectDuration, Renderer } from "@vedit/engine";
+import type { AnimationApplyCtx, AnimatableTarget } from "@vedit/engine";
 import { registerCorePlugins } from "@vedit/plugins-core";
 import { parseProject } from "@vedit/schema";
 import { makeDemoProject } from "../apps/app/src/demo-project.js";
@@ -88,5 +89,84 @@ if (getEasing("curve:nosuchfamily:in:1")(0.5) !== 0.5) {
   throw new Error("unknown family should fall back to linear");
 }
 console.log("parametric curve easings OK");
+
+// AnimationApplyCtx: snippet animations receive {props, clip, stage}; a props
+// mutation must reach element.draw in the SAME frame (same object, not a copy);
+// legacy 3-arg plugins and throwing plugins must keep working.
+{
+  let probeCtx: AnimationApplyCtx | undefined;
+  let seenProbeValue: unknown;
+  let seenTransformX = Number.NaN;
+  const probeRegistry = createRegistry();
+  probeRegistry.registerElement({
+    id: "probe.el",
+    label: "Probe",
+    defaults: { fill: "#ffffff" },
+    draw(_frame, props: Record<string, unknown>, transform: { x: number }) {
+      seenProbeValue = props.__probe;
+      seenTransformX = transform.x;
+    },
+  } as never);
+  probeRegistry.registerAnimation({
+    id: "probe.ctx",
+    label: "Probe ctx",
+    defaults: {},
+    apply(p: number, _params: unknown, target: AnimatableTarget, actx?: AnimationApplyCtx) {
+      probeCtx = actx;
+      target.x += 7;
+      if (actx) actx.props.__probe = p;
+    },
+  } as never);
+  probeRegistry.registerAnimation({
+    id: "probe.legacy",
+    label: "Probe legacy 3-arg",
+    defaults: {},
+    apply(_p: number, _params: unknown, target: AnimatableTarget) {
+      target.y += 3;
+    },
+  } as never);
+  probeRegistry.registerAnimation({
+    id: "probe.throws",
+    label: "Probe throws",
+    defaults: {},
+    apply() {
+      throw new Error("probe boom");
+    },
+  } as never);
+  const probeRenderer = new Renderer(probeRegistry);
+  const probeProject = parseProject(makeDemoProject());
+  probeProject.tracks.push({
+    id: "t_probe",
+    name: "Probe",
+    clips: [
+      {
+        id: "probe_clip",
+        plugin: "probe.el",
+        name: "Probe",
+        start: 0,
+        duration: 4,
+        props: {},
+        transform: { x: 100, y: 50, scale: 1, rotation: 0, opacity: 1, anchor: "center" },
+        animations: [
+          { id: "a1", plugin: "probe.ctx", params: {}, start: 0, duration: 2, easing: "linear" },
+          { id: "a2", plugin: "probe.legacy", params: {}, start: 0, duration: 2, easing: "linear" },
+          { id: "a3", plugin: "probe.throws", params: {}, start: 0, duration: 2, easing: "linear" },
+        ],
+        keyframes: {},
+      },
+    ] as never,
+  });
+  probeRenderer.renderFrame(ctx, probeProject, 1); // p = 0.5 for all three
+  if (!probeCtx) throw new Error("AnimationApplyCtx was not passed (ctx undefined)");
+  if (probeCtx.clip.id !== "probe_clip") throw new Error(`ctx.clip wrong: ${probeCtx.clip.id}`);
+  if (probeCtx.stage.width !== probeProject.meta.width || probeCtx.stage.height !== probeProject.meta.height) {
+    throw new Error(`ctx.stage wrong: ${probeCtx.stage.width}x${probeCtx.stage.height}`);
+  }
+  if (seenProbeValue !== 0.5) {
+    throw new Error(`props mutation did not reach draw same-frame (seen=${String(seenProbeValue)})`);
+  }
+  if (!approx(seenTransformX, 107)) throw new Error(`ctx target mutation lost (x=${seenTransformX})`);
+  console.log("AnimationApplyCtx props/stage OK (throwing plugin isolated)");
+}
 
 console.log("\nSMOKE TEST PASSED");
