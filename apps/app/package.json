@@ -13,6 +13,7 @@
     "@vedit/engine": "workspace:*",
     "@vedit/plugins-core": "workspace:*",
     "@vedit/schema": "workspace:*",
+    "gifenc": "^1.0.3",
     "mp4-muxer": "^5.2.2",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

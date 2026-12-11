@@ -53,7 +53,8 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
     // exports no longer scale their memory use with the output size.
     let writable: FileSystemWritableFileStream | undefined;
     let savedName = filename;
-    if (webcodecsAvailable() && typeof window.showSaveFilePicker === "function") {
+    // GIF encodes in memory to a Blob — no streaming sink, no save picker.
+    if (formatId !== "gif" && webcodecsAvailable() && typeof window.showSaveFilePicker === "function") {
       try {
         const handle = await window.showSaveFilePicker({
           suggestedName: filename,
@@ -193,7 +194,9 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
           </div>
           <p className="dock-hint">
             Memory:{" "}
-            {memoryMode === "disk"
+            {formatId === "gif"
+              ? "GIF is quantized and held in RAM (short clips recommended)."
+              : memoryMode === "disk"
               ? "streams straight to disk (no full-file buffering)."
               : memoryMode === "memory"
                 ? "the whole encoded file is held in RAM — this browser has no file-streaming sink."

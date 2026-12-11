@@ -10,6 +10,7 @@ import {
   ArrayBufferTarget as WebmTarget,
   FileSystemWritableFileStreamTarget as WebmFileTarget,
 } from "webm-muxer";
+import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import { renderer } from "./render";
 import { useEditor } from "../store";
 import { MIX_RATE, clipRenderParams, decodeTimelineAudio, mixClipWindow } from "./exportAudio";
@@ -38,6 +39,20 @@ export const VIDEO_FORMATS: VideoFormatOption[] = [
     extension: "webm",
     mimeCandidates: ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp8", "video/webm"],
     description: "Widest WebM support, slightly bigger files than VP9.",
+  },
+  {
+    id: "webm-vp9-alpha",
+    label: "WebM (VP9 transparent)",
+    extension: "webm",
+    mimeCandidates: ["video/webm;codecs=vp9"],
+    description: "Transparent background (alpha). Needs Chrome/Edge WebCodecs.",
+  },
+  {
+    id: "gif",
+    label: "GIF",
+    extension: "gif",
+    mimeCandidates: [],
+    description: "Animated GIF, encoded in memory (no audio; fps capped at 30).",
   },
   {
     id: "mp4-h264",
@@ -81,6 +96,11 @@ export function webcodecsAvailable(): boolean {
 export function isFormatAvailable(id: string): boolean {
   const option = VIDEO_FORMATS.find((f) => f.id === id);
   if (!option) return false;
+  // GIF goes through the canvas quantizer — always available.
+  if (id === "gif") return true;
+  // Transparent WebM needs the offline WebCodecs path (the recorder fallback
+  // cannot be trusted to keep alpha).
+  if (id === "webm-vp9-alpha") return webcodecsAvailable();
   if (option.mimeCandidates.some((m) => supportedMime(m))) return true;
   return webcodecsAvailable();
 }
@@ -252,7 +272,13 @@ function createMuxerSink(
   }
 
   const base = {
-    video: { codec: spec.webmCodec!, width: buf.outW, height: buf.outH, frameRate: buf.fps },
+    video: {
+      codec: spec.webmCodec!,
+      width: buf.outW,
+      height: buf.outH,
+      frameRate: buf.fps,
+      ...(spec.alpha ? { alpha: true } : {}),
+    },
     ...(wantAudio
       ? { audio: { codec: "A_OPUS" as const, sampleRate: MIX_RATE, numberOfChannels: 2 as const } }
       : {}),
@@ -493,6 +519,8 @@ interface EncoderSpec {
   webmCodec?: string;
   mime: string;
   label: string;
+  /** Keep the canvas alpha channel (transparent WebM). */
+  alpha?: boolean;
 }
 
 function encoderSpecFor(formatId: string): EncoderSpec {
@@ -501,6 +529,15 @@ function encoderSpecFor(formatId: string): EncoderSpec {
       return { container: "mp4", codec: "avc1.42001f", mime: "video/mp4", label: "MP4 (H.264)" };
     case "webm-vp8":
       return { container: "webm", codec: "vp8", webmCodec: "V_VP8", mime: "video/webm", label: "WebM (VP8)" };
+    case "webm-vp9-alpha":
+      return {
+        container: "webm",
+        codec: "vp09.00.10.08",
+        webmCodec: "V_VP9",
+        mime: "video/webm",
+        label: "WebM (VP9 transparent)",
+        alpha: true,
+      };
     default:
       return { container: "webm", codec: "vp09.00.10.08", webmCodec: "V_VP9", mime: "video/webm", label: "WebM (VP9)" };
   }
@@ -517,13 +554,15 @@ interface FrameBuffers {
   renderCtx: CanvasRenderingContext2D;
   exportCanvas: HTMLCanvasElement;
   exportCtx: CanvasRenderingContext2D;
+  /** Skip the project background fill (transparent-alpha export). */
+  transparent?: boolean;
 }
 
 /** Render timeline frame `i` (center-sampled) onto the export canvas. */
 async function drawExportFrame(buf: FrameBuffers, i: number): Promise<void> {
   const t = Math.min((i + 0.5) / buf.fps, Math.max(0, buf.duration - 0.001));
   await seekVideosTo(buf.project, t);
-  renderer.renderFrame(buf.renderCtx, buf.project, t, { playing: false });
+  renderer.renderFrame(buf.renderCtx, buf.project, t, { playing: false, transparent: buf.transparent });
   buf.exportCtx.drawImage(buf.renderCanvas, 0, 0, buf.outW, buf.outH);
 }
 
@@ -549,6 +588,7 @@ async function encodeOffline(
         height: buf.outH,
         bitrate,
         framerate: buf.fps,
+        ...(spec.alpha ? { alpha: "keep" as const } : {}),
       })
     ).supported ?? false;
   } catch {
@@ -588,6 +628,7 @@ async function encodeOffline(
     bitrate,
     framerate: buf.fps,
     latencyMode: "quality",
+    ...(spec.alpha ? { alpha: "keep" as const } : {}),
   });
 
   const frameDurUs = Math.round(1e6 / buf.fps);
@@ -706,6 +747,41 @@ async function recordRealtime(
   return { blob: await done, audioIncluded: false, writtenToDisk: false };
 }
 
+/**
+ * GIF path: same frame-accurate rendering as the offline video path, but
+ * each frame is quantized to a 256-color palette (gifenc). Encoded fully in
+ * memory (GIF has no streaming sink here); fps is capped at 30.
+ */
+async function encodeGif(
+  buf: FrameBuffers,
+  onProgress?: (p: ExportProgress) => void,
+  signal?: AbortSignal
+): Promise<ExportResult> {
+  const gifFps = Math.min(buf.fps, 30);
+  const totalFrames = Math.max(1, Math.ceil(buf.duration * gifFps));
+  const gifBuf: FrameBuffers = { ...buf, fps: gifFps, totalFrames };
+  const gif = GIFEncoder();
+  const delayMs = Math.round(1000 / gifFps);
+  const startedAt = performance.now();
+  for (let i = 0; i < totalFrames; i++) {
+    if (signal?.aborted) throw new Error("Export cancelled.");
+    await drawExportFrame(gifBuf, i);
+    const data = buf.exportCtx.getImageData(0, 0, buf.outW, buf.outH).data;
+    const palette = quantize(data, 256, { format: "rgb565" });
+    const index = applyPalette(data, palette, { format: "rgb565" });
+    gif.writeFrame(index, buf.outW, buf.outH, { palette, delay: delayMs, repeat: 0 });
+    onProgress?.({ frame: i + 1, totalFrames, ratio: (i + 1) / totalFrames, elapsedMs: performance.now() - startedAt });
+  }
+  gif.finish();
+  const bytes = gif.bytes();
+  const blob = new Blob(
+    [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
+    { type: "image/gif" }
+  );
+  console.info(`[vedit] export: gif ${buf.outW}x${buf.outH}@${gifFps} frames=${totalFrames} | ${heapLabel()}`);
+  return { blob, audioIncluded: false, writtenToDisk: false };
+}
+
 export async function exportProjectToVideo(
   project: Project,
   settings: ExportVideoSettings,
@@ -718,13 +794,15 @@ export async function exportProjectToVideo(
   // after loading a project (before store state settles) or from a script.
   const duration = projectDuration(project);
   if (!(duration > 0)) throw new Error("Nothing to export — the timeline is empty.");
-  if (!webcodecsAvailable() && typeof MediaRecorder === "undefined") {
-    throw new Error("This browser cannot export video (no WebCodecs or MediaRecorder). Try Chrome or Edge.");
-  }
-
   const resolved = resolveFormat(settings.formatId);
   if (!resolved) {
     throw new Error("No supported video encoder found. Try a different format or browser (Chrome/Edge).");
+  }
+  if (resolved.option.id === "webm-vp9-alpha" && !webcodecsAvailable()) {
+    throw new Error("Transparent WebM needs WebCodecs VP9 with alpha — try Chrome or Edge.");
+  }
+  if (resolved.option.id !== "gif" && !webcodecsAvailable() && typeof MediaRecorder === "undefined") {
+    throw new Error("This browser cannot export video (no WebCodecs or MediaRecorder). Try Chrome or Edge.");
   }
 
   const quality = QUALITY_OPTIONS.find((q) => q.id === settings.qualityId) ?? QUALITY_OPTIONS[2]!;
@@ -771,12 +849,24 @@ export async function exportProjectToVideo(
     renderCtx,
     exportCanvas,
     exportCtx,
+    transparent: resolved.option.id === "webm-vp9-alpha",
   };
 
   const wasPlaying = useEditor.getState().playing;
   useEditor.getState().setExporting(true);
   useEditor.getState().setPlaying(false);
   try {
+    if (resolved.option.id === "gif") {
+      // GIF encodes in memory; discard any reserved file handle.
+      if (writable) {
+        try {
+          await writable.abort();
+        } catch {
+          /* ignore */
+        }
+      }
+      return await encodeGif(buf, onProgress, signal);
+    }
     if (webcodecsAvailable()) {
       try {
         const result = await encodeOffline(
