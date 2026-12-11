@@ -1,0 +1,815 @@
+import type { StateCreator } from "zustand";
+import type { EditorState } from "../../store";
+import { projectDuration } from "@vedit/engine";
+import type { Clip, Transform } from "@vedit/schema";
+import { DEFAULT_CROP } from "@vedit/schema";
+import { buildClip, findClip, MIN_DUR, rid, SPLIT_EPS } from "./helpers";
+import {
+  MAX_CUSTOM_STYLES,
+  makeCustomPreset,
+  persistCustomStyles,
+  stylePropsFromClip,
+} from "../customStyles";
+import { getTextPreset } from "../textStyles";
+import { makeCustomShape, persistCustomShapes, svgAspect } from "../customShapes";
+import { placeBackground, resolveBackgroundRange } from "../backgrounds";
+import { buildTemplateApply, isPlaceholderClip, mediaClipForPlaceholder } from "../templates";
+
+export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
+  loadProject: (p, opts) =>
+    set({
+      project: p,
+      duration: projectDuration(p),
+      time: 0,
+      playing: false,
+      selectedClipId: null,
+      selectedClipIds: [],
+      selectedPathKey: null,
+      past: [],
+      future: [],
+      storageId: opts?.storageId ?? null,
+      rev: get().rev + 1,
+    }),
+
+  updateClipTimes: (clipId, times) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const c = found.clip;
+    if (times.start !== undefined) {
+      const maxStart = c.start + c.duration - MIN_DUR;
+      const nextStart = Math.max(0, Math.min(times.start, maxStart));
+      // Trimming the head of a video/audio clip removes that portion of the
+      // source: advance the in-point by however much source time the start
+      // moved (scaled by playback speed).
+      if (c.plugin === "video.basic" || c.plugin === "audio.basic") {
+        const delta = nextStart - c.start;
+        if (delta !== 0) {
+          const cur = typeof c.props.sourceIn === "number" ? c.props.sourceIn : 0;
+          const speed = typeof c.props.speed === "number" && c.props.speed > 0 ? c.props.speed : 1;
+          c.props.sourceIn = Math.max(0, cur + delta * speed);
+        }
+      }
+      c.start = nextStart;
+    }
+    if (times.duration !== undefined) {
+      c.duration = Math.max(MIN_DUR, times.duration);
+    }
+    set({ duration: projectDuration(p), rev: get().rev + 1 });
+  },
+
+  moveClip: (clipId, opts) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const track = p.tracks[found.trackIndex]!;
+    if (opts.trackId && opts.trackId !== track.id) {
+      const targetIndex = p.tracks.findIndex((t) => t.id === opts.trackId);
+      if (targetIndex >= 0) {
+        track.clips.splice(found.clipIndex, 1);
+        const target = p.tracks[targetIndex]!;
+        target.clips.push(found.clip);
+      }
+    }
+    if (opts.start !== undefined) {
+      found.clip.start = Math.max(0, opts.start);
+    }
+    set({ duration: projectDuration(p), rev: get().rev + 1 });
+  },
+
+  deleteSelected: () => {
+    const p = get().project;
+    const ids = get().selectedClipIds.length > 0 ? get().selectedClipIds : get().selectedClipId ? [get().selectedClipId] : [];
+    if (!p || ids.length === 0) return;
+    get().pushHistory();
+    const idSet = new Set(ids);
+    for (const track of p.tracks) {
+      track.clips = track.clips.filter((c) => !idSet.has(c.id));
+    }
+    set({ selectedClipId: null, selectedClipIds: [], duration: projectDuration(p), rev: get().rev + 1 });
+  },
+
+  addAssetToTimeline: (asset, opts) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const start = Math.max(0, opts?.start ?? get().time);
+    const clip = buildClip(p, asset, start);
+
+    let track = opts?.trackId ? p.tracks.find((t) => t.id === opts.trackId) : undefined;
+    if (!track) {
+      track = { id: rid("track"), name: asset.name ?? asset.type, clips: [] };
+      p.tracks.push(track);
+    }
+    track.clips.push(clip);
+    track.clips.sort((a, b) => a.start - b.start);
+    set({ duration: projectDuration(p), rev: get().rev + 1 });
+  },
+
+  removeAsset: (assetId) => {
+    const p = get().project;
+    if (!p) return 0;
+    get().pushHistory();
+    let removedClips = 0;
+    for (const track of p.tracks) {
+      const before = track.clips.length;
+      track.clips = track.clips.filter((c) => c.props.assetId !== assetId);
+      removedClips += before - track.clips.length;
+    }
+    p.assets = p.assets.filter((a) => a.id !== assetId);
+    get().thumbs.delete(assetId);
+    set({ duration: projectDuration(p), rev: get().rev + 1 });
+    return removedClips;
+  },
+
+  createGroup: (name) => {
+    const p = get().project;
+    if (!p) return false;
+    const trimmed = name.trim();
+    if (!trimmed) return false;
+    if (!p.mediaGroups.includes(trimmed)) {
+      p.mediaGroups.push(trimmed);
+      set({ rev: get().rev + 1 });
+    }
+    return true;
+  },
+
+  removeGroup: (name) => {
+    const p = get().project;
+    if (!p) return;
+    p.mediaGroups = p.mediaGroups.filter((g) => g !== name);
+    for (const asset of p.assets) {
+      if (asset.group === name) asset.group = undefined;
+    }
+    set({ rev: get().rev + 1 });
+  },
+
+  reorderTracks: (from, to) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    if (from === to || from < 0 || to < 0 || from >= p.tracks.length || to >= p.tracks.length) {
+      return;
+    }
+    const [moved] = p.tracks.splice(from, 1);
+    if (!moved) return;
+    p.tracks.splice(to, 0, moved);
+    set({ rev: get().rev + 1 });
+  },
+
+  renameTrack: (index, name) => {
+    const p = get().project;
+    if (!p) return;
+    const track = p.tracks[index];
+    if (!track) return;
+    get().pushHistory();
+    track.name = name.trim() || track.id;
+    set({ rev: get().rev + 1 });
+  },
+
+  updateTransform: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    Object.assign(found.clip.transform, patch);
+    set({ rev: get().rev + 1 });
+  },
+
+  updateClipProps: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    Object.assign(found.clip.props, patch);
+    set({ rev: get().rev + 1 });
+  },
+
+  updateCrop: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const crop = { ...found.clip.crop, ...patch };
+    for (const key of ["left", "right", "top", "bottom"] as const) {
+      crop[key] = Math.max(0, crop[key]);
+    }
+    found.clip.crop = crop;
+    set({ rev: get().rev + 1 });
+  },
+
+  splitSelected: () => {
+    const p = get().project;
+    const id = get().selectedClipId;
+    if (!p || !id) return;
+    const found = findClip(p, id);
+    if (!found) return;
+    const clip = found.clip;
+    const cut = get().time;
+    if (cut <= clip.start + SPLIT_EPS || cut >= clip.start + clip.duration - SPLIT_EPS) return;
+
+    get().pushHistory();
+    const leftDur = cut - clip.start;
+    const rightDur = clip.duration - leftDur;
+
+    const rightKeyframes: Clip["keyframes"] = {};
+    for (const [key, kfs] of Object.entries(clip.keyframes)) {
+      rightKeyframes[key] = kfs
+        .filter((k) => k.t >= leftDur)
+        .map((k) => ({ ...k, t: Number((k.t - leftDur).toFixed(6)) }));
+    }
+
+    const right: Clip = {
+      ...structuredClone(clip),
+      id: rid("clip"),
+      name: clip.name ? `${clip.name} (2)` : undefined,
+      start: cut,
+      duration: rightDur,
+      keyframes: rightKeyframes,
+      animations: clip.animations.map((a) => ({
+        ...a,
+        start: Math.max(0, a.start - leftDur),
+      })),
+    };
+    // The right half continues mid-source for video/audio clips.
+    if (clip.plugin === "video.basic" || clip.plugin === "audio.basic") {
+      const cur = typeof clip.props.sourceIn === "number" ? clip.props.sourceIn : 0;
+      const speed = typeof clip.props.speed === "number" && clip.props.speed > 0 ? clip.props.speed : 1;
+      right.props.sourceIn = cur + leftDur * speed;
+    }
+    clip.duration = leftDur;
+
+    const track = p.tracks[found.trackIndex]!;
+    track.clips.push(right);
+    track.clips.sort((a, b) => a.start - b.start);
+    set({ selectedClipId: right.id, duration: projectDuration(p), rev: get().rev + 1 });
+  },
+
+  duplicateSelected: () => {
+    const p = get().project;
+    const id = get().selectedClipId;
+    if (!p || !id) return;
+    const found = findClip(p, id);
+    if (!found) return;
+    get().pushHistory();
+    const copy: Clip = { ...structuredClone(found.clip), id: rid("clip") };
+    copy.start = found.clip.start + found.clip.duration;
+    const track = p.tracks[found.trackIndex]!;
+    track.clips.push(copy);
+    track.clips.sort((a, b) => a.start - b.start);
+    set({
+      selectedClipId: copy.id,
+      duration: projectDuration(p),
+      time: copy.start,
+      rev: get().rev + 1,
+    });
+  },
+
+  fitClipToCanvas: (clipId, mode) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const clip = found.clip;
+    const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
+    const asset = p.assets.find((a) => a.id === assetId);
+    const natW = Number(clip.props.width) || asset?.width || 640;
+    const natH = Number(clip.props.height) || asset?.height || 360;
+    const W = p.meta.width;
+    const H = p.meta.height;
+    get().pushHistory();
+    if (mode === "stretch") {
+      clip.props.width = W;
+      clip.props.height = H;
+    } else {
+      const scale =
+        mode === "actual" ? 1 : mode === "cover" ? Math.max(W / natW, H / natH) : Math.min(W / natW, H / natH);
+      clip.props.width = Math.round(natW * scale);
+      clip.props.height = Math.round(natH * scale);
+    }
+    clip.transform.x = W / 2;
+    clip.transform.y = H / 2;
+    set({ rev: get().rev + 1 });
+  },
+
+  makeBackground: (clipId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    // Move the hosting track to the bottom of the layer stack, then fill the frame.
+    if (found.trackIndex !== 0) {
+      const [track] = p.tracks.splice(found.trackIndex, 1);
+      if (track) p.tracks.unshift(track);
+    }
+    const clip = found.clip;
+    const assetId = typeof clip.props.assetId === "string" ? clip.props.assetId : "";
+    const asset = p.assets.find((a) => a.id === assetId);
+    const natW = Number(clip.props.width) || asset?.width || 640;
+    const natH = Number(clip.props.height) || asset?.height || 360;
+    const W = p.meta.width;
+    const H = p.meta.height;
+    const cover = Math.max(W / natW, H / natH);
+    clip.props.width = Math.round(natW * cover);
+    clip.props.height = Math.round(natH * cover);
+    clip.transform.x = W / 2;
+    clip.transform.y = H / 2;
+    set({ rev: get().rev + 1 });
+  },
+
+  addAssetAsBackground: (asset) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const clip = buildClip(p, asset, start);
+    const natW = asset.width || Number(clip.props.width) || 640;
+    const natH = asset.height || Number(clip.props.height) || 360;
+    const cover = Math.max(p.meta.width / natW, p.meta.height / natH);
+    clip.props.width = Math.round(natW * cover);
+    clip.props.height = Math.round(natH * cover);
+    clip.name = `${asset.name ?? "background"} (bg)`;
+    const bottom = p.tracks[0];
+    if (bottom) {
+      bottom.clips.push(clip);
+      bottom.clips.sort((a, b) => a.start - b.start);
+    } else {
+      p.tracks.push({ id: rid("track"), name: "Track 1", clips: [clip] });
+    }
+    set({
+      selectedClipId: clip.id,
+      selectedClipIds: [clip.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
+  },
+
+  toggleFlip: (clipId, axis) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    const key = axis === "x" ? "flipX" : "flipY";
+    found.clip.transform[key] = !found.clip.transform[key];
+    set({ rev: get().rev + 1 });
+  },
+
+  rotateClip90: (clipId, dir) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    const t = found.clip.transform;
+    t.rotation = Math.round(t.rotation / 90) * 90 + dir * 90;
+    set({ rev: get().rev + 1 });
+  },
+
+  addStyledText: (presetId) => {
+    const p = get().project;
+    const preset = getTextPreset(presetId);
+    if (!p || !preset) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    // Photo-fill presets knock the glyphs out with an image: prefer the
+    // selected image clip's asset, else the most recently imported image.
+    let fillImageAssetId: string | undefined;
+    if (preset.imageFill) {
+      const images = p.assets.filter((a) => a.type === "image");
+      const selId = get().selectedClipId;
+      const sel = selId ? findClip(p, selId) : undefined;
+      const selAssetId =
+        sel && sel.clip.plugin === "image.basic" && typeof sel.clip.props.assetId === "string"
+          ? (sel.clip.props.assetId as string)
+          : undefined;
+      fillImageAssetId = (images.find((a) => a.id === selAssetId) ?? images[images.length - 1])?.id;
+    }
+    const clip: Clip = {
+      id: rid("clip"),
+      name: preset.name,
+      plugin: "text.basic",
+      start,
+      duration: 4,
+      props: {
+        text: "Your text",
+        ...preset.props,
+        ...(fillImageAssetId ? { fillImageAssetId } : {}),
+        styleId: preset.id,
+      },
+      transform: {
+        x: p.meta.width / 2,
+        y: p.meta.height / 2,
+        scale: 1,
+        rotation: preset.rotation ?? 0,
+        opacity: 1,
+        anchor: "center" as const,
+      },
+      animations: [],
+      keyframes: {},
+      crop: { ...DEFAULT_CROP },
+    };
+    // Custom ("My Styles") presets may reference a fill image that isn't in
+    // this project — drop the reference so the flat fill takes over.
+    if (
+      typeof clip.props.fillImageAssetId === "string" &&
+      !p.assets.some((a) => a.id === clip.props.fillImageAssetId)
+    ) {
+      delete clip.props.fillImageAssetId;
+    }
+    // Land on the last track when it's free at [start, start+4s], else a new one.
+    const last = p.tracks[p.tracks.length - 1];
+    const overlaps = (c: Clip): boolean =>
+      c.start < start + clip.duration && c.start + c.duration > start;
+    if (last && !last.clips.some(overlaps)) {
+      last.clips.push(clip);
+      last.clips.sort((a, b) => a.start - b.start);
+    } else {
+      p.tracks.push({
+        id: rid("track"),
+        name: `Text ${p.tracks.length + 1}`,
+        clips: [clip],
+      });
+    }
+    set({
+      selectedClipId: clip.id,
+      selectedClipIds: [clip.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
+  },
+
+  saveCustomStyle: (clipId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found || found.clip.plugin !== "text.basic") return;
+    const suggested =
+      found.clip.name && !/^(text|your text)/i.test(found.clip.name) ? found.clip.name : "My style";
+    const name = window.prompt("Style name", suggested)?.trim();
+    if (!name) return;
+    const preset = makeCustomPreset(name, stylePropsFromClip(found.clip.props));
+    const list = [preset, ...get().customStyles].slice(0, MAX_CUSTOM_STYLES);
+    persistCustomStyles(list);
+    set({ customStyles: list, rev: get().rev + 1 });
+  },
+
+  addCustomStyle: (name, styleProps) => {
+    const preset = makeCustomPreset(name.trim(), structuredClone(styleProps));
+    const list = [preset, ...get().customStyles].slice(0, MAX_CUSTOM_STYLES);
+    persistCustomStyles(list);
+    set({ customStyles: list, rev: get().rev + 1 });
+  },
+
+  deleteCustomStyle: (id) => {
+    const list = get().customStyles.filter((s) => s.id !== id);
+    persistCustomStyles(list);
+    set({ customStyles: list, rev: get().rev + 1 });
+  },
+
+  addCustomShape: (name, svg) => {
+    const shape = makeCustomShape(name, svg);
+    if (!shape) return false;
+    const list = [shape, ...get().customShapes].slice(0, 40);
+    persistCustomShapes(list);
+    set({ customShapes: list, rev: get().rev + 1 });
+    return true;
+  },
+
+  deleteCustomShape: (id) => {
+    const list = get().customShapes.filter((s) => s.id !== id);
+    persistCustomShapes(list);
+    set({ customShapes: list, rev: get().rev + 1 });
+  },
+
+  addShapeClip: (input) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const clip: Clip = {
+      id: rid("clip"),
+      name: input.name,
+      plugin: "shape.svg",
+      start,
+      duration: 4,
+      props: { ...input.props },
+      transform: {
+        x: p.meta.width / 2,
+        y: p.meta.height / 2,
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+        anchor: "center" as const,
+      },
+      animations: [],
+      keyframes: {},
+      crop: { ...DEFAULT_CROP },
+    };
+    // Same placement rule as styled text: last track when free, else a new one.
+    const last = p.tracks[p.tracks.length - 1];
+    const overlaps = (c: Clip): boolean =>
+      c.start < start + clip.duration && c.start + c.duration > start;
+    if (last && !last.clips.some(overlaps)) {
+      last.clips.push(clip);
+      last.clips.sort((a, b) => a.start - b.start);
+    } else {
+      p.tracks.push({
+        id: rid("track"),
+        name: `Shapes ${p.tracks.length + 1}`,
+        clips: [clip],
+      });
+    }
+    set({
+      selectedClipId: clip.id,
+      selectedClipIds: [clip.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
+  },
+
+  addAssetClip: (assetId) => {
+    const p = get().project;
+    if (!p) return;
+    const asset = p.assets.find((a) => a.id === assetId);
+    if (!asset) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const clip = buildClip(p, asset, start);
+    // Same placement rule as shapes/text: last track when free, else a new one.
+    const last = p.tracks[p.tracks.length - 1];
+    const overlaps = (c: Clip): boolean =>
+      c.start < start + clip.duration && c.start + c.duration > start;
+    if (last && !last.clips.some(overlaps)) {
+      last.clips.push(clip);
+      last.clips.sort((a, b) => a.start - b.start);
+    } else {
+      p.tracks.push({
+        id: rid("track"),
+        name: `${asset.type === "video" ? "Video" : "Images"} ${p.tracks.length + 1}`,
+        clips: [clip],
+      });
+    }
+    set({
+      selectedClipId: clip.id,
+      selectedClipIds: [clip.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
+  },
+
+  applyBackground: (input) => {
+    const p = get().project;
+    if (!p) return;
+    const range = resolveBackgroundRange(
+      p,
+      input.scope,
+      get().selectedClipIds,
+      input.range ?? { start: Math.max(0, get().time), end: Math.max(0, get().time) + 4 }
+    );
+    if (!range || range.end <= range.start) return;
+    get().pushHistory();
+    const duration = input.duration ?? range.end - range.start;
+    const clip: Clip = {
+      id: rid("bg"),
+      name: input.name,
+      plugin: input.plugin,
+      start: range.start,
+      duration: Math.min(duration, range.end - range.start),
+      props: { ...input.props },
+      transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, anchor: "topLeft" },
+      animations: [],
+      keyframes: {},
+      crop: { ...DEFAULT_CROP },
+    };
+    p.tracks = placeBackground(p.tracks, clip);
+    set({ duration: projectDuration(p), rev: get().rev + 1 });
+  },
+
+  applyTemplate: (def) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const result = buildTemplateApply(def, p, start);
+    if (result.background) {
+      p.tracks = placeBackground(p.tracks, result.background);
+    }
+    // One track per slot keeps stacking order predictable.
+    for (const entry of result.entries) {
+      p.tracks.push({
+        id: rid("track"),
+        name: entry.slot.name,
+        clips: [entry.clip],
+      });
+    }
+    const last = result.entries[result.entries.length - 1]?.clip;
+    set({
+      selectedClipId: last?.id ?? null,
+      selectedClipIds: last ? [last.id] : [],
+      duration: projectDuration(p),
+      time: start,
+      rev: get().rev + 1,
+    });
+  },
+
+  fillPlaceholder: (clipId, assetId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found || !isPlaceholderClip(found.clip)) return;
+    const asset = p.assets.find((a) => a.id === assetId);
+    if (!asset) return;
+    get().pushHistory();
+    const next = mediaClipForPlaceholder(found.clip, asset);
+    const track = p.tracks[found.trackIndex]!;
+    track.clips.splice(found.clipIndex, 1, next);
+    set({
+      selectedClipId: next.id,
+      selectedClipIds: [next.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
+  },
+
+  applyTransitionIn: (clipId, presentation, opts) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    get().pushHistory();
+    found.clip.transitionIn = {
+      presentation,
+      duration: Math.max(0.1, opts?.duration ?? 0.6),
+      ...(opts?.direction ? { direction: opts.direction } : {}),
+      easing: "easeInOut",
+      params: { ...(opts?.params ?? {}) },
+    };
+    set({ rev: get().rev + 1 });
+  },
+
+  updateTransitionIn: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found || !found.clip.transitionIn) return;
+    const spec = { ...found.clip.transitionIn };
+    if (patch.duration !== undefined) spec.duration = Math.max(0.1, patch.duration);
+    if (patch.easing !== undefined) spec.easing = patch.easing;
+    if (patch.direction !== undefined) {
+      if (patch.direction) spec.direction = patch.direction;
+      else delete spec.direction;
+    }
+    found.clip.transitionIn = spec;
+    set({ rev: get().rev + 1 });
+  },
+
+  removeTransitionIn: (clipId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found || !found.clip.transitionIn) return;
+    get().pushHistory();
+    delete found.clip.transitionIn;
+    set({ rev: get().rev + 1 });
+  },
+
+  groupSelected: () => {
+    const p = get().project;
+    const ids = get().selectedClipIds;
+    if (!p || ids.length < 2) return false;
+    get().pushHistory();
+    const gid = `grp_${Math.random().toString(36).slice(2, 9)}`;
+    for (const track of p.tracks) {
+      for (const clip of track.clips) {
+        if (ids.includes(clip.id)) clip.groupId = gid;
+      }
+    }
+    set({ rev: get().rev + 1 });
+    return true;
+  },
+
+  ungroupSelected: () => {
+    const p = get().project;
+    const ids = new Set(get().selectedClipIds);
+    if (!p || ids.size === 0) return;
+    get().pushHistory();
+    for (const track of p.tracks) {
+      for (const clip of track.clips) {
+        if (ids.has(clip.id) && clip.groupId) delete clip.groupId;
+      }
+    }
+    set({ rev: get().rev + 1 });
+  },
+
+  /** Plain click on a clip selects its whole group (when grouped). */
+  selectClipOrGroup: (clipId) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const gid = found.clip.groupId;
+    if (!gid) {
+      get().select(clipId);
+      return;
+    }
+    const members: string[] = [];
+    for (const track of p.tracks) {
+      for (const clip of track.clips) {
+        if (clip.groupId === gid) members.push(clip.id);
+      }
+    }
+    set({
+      selectedClipIds: members.includes(clipId) ? members : [clipId],
+      selectedClipId: clipId,
+    });
+  },
+
+  /**
+   * Transform commit that treats a group as one element: translations move
+   * every member; scale/rotate pivot on the primary clip and carry all
+   * members along (positions orbit/scale about the pivot, per-clip scale
+   * and rotation accumulate the delta).
+   */
+  applyTransformToSelection: (clipId, patch) => {
+    const p = get().project;
+    if (!p) return;
+    const found = findClip(p, clipId);
+    if (!found) return;
+    const primary = found.clip;
+    const gid = primary.groupId;
+    if (!gid) {
+      get().updateTransform(clipId, patch);
+      return;
+    }
+    const members: Clip[] = [];
+    for (const track of p.tracks) {
+      for (const clip of track.clips) {
+        if (clip.groupId === gid) members.push(clip);
+      }
+    }
+    if (members.length <= 1) {
+      get().updateTransform(clipId, patch);
+      return;
+    }
+
+    // Snapshot pre-values, then mutate.
+    const before = members.map((m) => ({
+      id: m.id,
+      x: m.transform.x,
+      y: m.transform.y,
+      scale: m.transform.scale,
+      rotation: m.transform.rotation,
+    }));
+    const base = before.find((b) => b.id === clipId)!;
+
+    get().pushHistory();
+
+    let dx = 0;
+    let dy = 0;
+    if (patch.x !== undefined) dx = patch.x - base.x;
+    if (patch.y !== undefined) dy = patch.y - base.y;
+    const scaleFactor =
+      patch.scale !== undefined && base.scale > 0 ? patch.scale / base.scale : 1;
+    const rotDelta =
+      patch.rotation !== undefined ? patch.rotation - base.rotation : 0;
+
+    for (const b of before) {
+      const member = members.find((m) => m.id === b.id)!;
+      // Orbit + scale member positions about the primary's pivot.
+      const px = b.x - base.x;
+      const py = b.y - base.y;
+      let nx = px * scaleFactor;
+      let ny = py * scaleFactor;
+      if (rotDelta !== 0) {
+        const rad = (rotDelta * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        nx = px * cos - py * sin;
+        ny = px * sin + py * cos;
+      }
+      member.transform.x = base.x + nx + dx;
+      member.transform.y = base.y + ny + dy;
+      if (scaleFactor !== 1) {
+        member.transform.scale = Math.max(0.01, b.scale * scaleFactor);
+      }
+      if (rotDelta !== 0) {
+        member.transform.rotation = b.rotation + rotDelta;
+      }
+    }
+    // Non-spatial keys land on the primary only.
+    const extra: Partial<Transform> = { ...patch };
+    delete extra.x;
+    delete extra.y;
+    delete extra.scale;
+    delete extra.rotation;
+    if (Object.keys(extra).length > 0) Object.assign(primary.transform, extra);
+
+    set({ rev: get().rev + 1 });
+  },
+});
