@@ -21,6 +21,7 @@ import {
 } from "./lib/customShapes";
 import { placeBackground, resolveBackgroundRange, type BgScope } from "./lib/backgrounds";
 import { createMotionSlice, type MotionSlice } from "./lib/motionStoreSlice";
+import { createHistorySlice } from "./lib/store/historySlice";
 import {
   buildClip,
   deleteTrackKey,
@@ -225,8 +226,6 @@ export const useEditor = create<EditorState>()((set, get, api) => ({
   pxPerSec: 60,
   thumbs: new Map<string, string>(),
   importing: false,
-  past: [],
-  future: [],
   activePanel: "media",
   leftPanelOpen: true,
   rightDockOpen: true,
@@ -451,12 +450,6 @@ export const useEditor = create<EditorState>()((set, get, api) => ({
     get().setPathKeys(clipId, []);
   },
 
-  pushHistory(): void {
-    const p = get().project;
-    if (!p) return;
-    const past = [...get().past, cloneProject(p)].slice(-HISTORY_LIMIT);
-    set({ past, future: [] });
-  },
 
   setTime: (t) => set({ time: t }),
   setPlaying: (v) => set({ playing: v }),
@@ -1284,35 +1277,7 @@ export const useEditor = create<EditorState>()((set, get, api) => ({
     set({ rev: get().rev + 1 });
   },
 
-  undo: () => {
-    const { past, future, project, rev } = get();
-    if (!project || past.length === 0) return;
-    const previous = past[past.length - 1]!;
-    set({
-      project: previous,
-      past: past.slice(0, -1),
-      future: [...future, cloneProject(project)].slice(-HISTORY_LIMIT),
-      duration: projectDuration(previous),
-      selectedClipId: null,
-      selectedClipIds: [],
-      rev: rev + 1,
-    });
-  },
 
-  redo: () => {
-    const { past, future, project, rev } = get();
-    if (!project || future.length === 0) return;
-    const next = future[future.length - 1]!;
-    set({
-      project: next,
-      past: [...past, cloneProject(project)].slice(-HISTORY_LIMIT),
-      future: future.slice(0, -1),
-      duration: projectDuration(next),
-      selectedClipId: null,
-      selectedClipIds: [],
-      rev: rev + 1,
-    });
-  },
-
+  ...createHistorySlice(set, get, api),
   ...createMotionSlice(set, get, api),
 }));
