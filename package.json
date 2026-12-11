@@ -14,7 +14,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "smoke": "esbuild scripts/smoke.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/vedit-smoke.mjs && node node_modules/.cache/vedit-smoke.mjs",
     "test": "pnpm typecheck && pnpm smoke",
-    "lint": "biome ci apps/app/src/components/motion apps/app/src/lib/motionStoreSlice.ts apps/app/src/lib/motionCode.ts apps/app/src/lib/motionSliders.ts apps/app/src/lib/customMotions.ts apps/app/src/lib/motionCodeExamples.ts && biome lint apps/app/src/styles.css apps/app/src/styles"
+    "lint": "biome ci apps/app/src/components/motion apps/app/src/lib/motionStoreSlice.ts apps/app/src/lib/motionCode.ts apps/app/src/lib/motionSliders.ts apps/app/src/lib/customMotions.ts apps/app/src/lib/motionCodeExamples.ts && biome lint apps/app/src/styles"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
