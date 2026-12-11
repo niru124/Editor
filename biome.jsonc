@@ -9,7 +9,8 @@
       "apps/app/src/lib/motion*.ts",
       "apps/app/src/lib/customMotions.ts",
       "apps/app/src/lib/motionStoreSlice.ts",
-      "apps/app/src/styles.css"
+      "apps/app/src/styles.css",
+      "apps/app/src/styles/**"
     ]
   },
   "formatter": {
