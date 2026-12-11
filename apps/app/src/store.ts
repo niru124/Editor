@@ -23,6 +23,7 @@ import { placeBackground, resolveBackgroundRange, type BgScope } from "./lib/bac
 import { createMotionSlice, type MotionSlice } from "./lib/motionStoreSlice";
 import { createHistorySlice } from "./lib/store/historySlice";
 import { createPlaybackSlice } from "./lib/store/playbackSlice";
+import { createAnimsSlice } from "./lib/store/animsSlice";
 import {
   buildClip,
   deleteTrackKey,
@@ -243,67 +244,6 @@ export const useEditor = create<EditorState>()((set, get, api) => ({
   markStored: (id) => set({ storageId: id }),
   toggleCropMode: () => set((s) => ({ gizmoCropMode: !s.gizmoCropMode })),
 
-  addCustomAnim: (def) => {
-    const p = get().project;
-    if (!p) return;
-    p.customAnims = [...p.customAnims.filter((a) => a.id !== def.id), def];
-    set({ rev: get().rev + 1 });
-  },
-
-  updateCustomAnim: (def) => {
-    const p = get().project;
-    if (!p) return;
-    p.customAnims = p.customAnims.map((a) => (a.id === def.id ? def : a));
-    set({ rev: get().rev + 1 });
-  },
-
-  removeCustomAnim: (id) => {
-    const p = get().project;
-    if (!p) return;
-    p.customAnims = p.customAnims.filter((a) => a.id !== id);
-    set({ rev: get().rev + 1 });
-  },
-
-  addAnimationToClip: (clipId, entry) => {
-    const p = get().project;
-    if (!p) return;
-    const found = findClip(p, clipId);
-    if (!found) return;
-    found.clip.animations = [...found.clip.animations, entry];
-    set({ rev: get().rev + 1 });
-  },
-
-  updateClipAnimParam: (clipId, animId, key, value) => {
-    const p = get().project;
-    if (!p) return;
-    const found = findClip(p, clipId);
-    if (!found) return;
-    found.clip.animations = found.clip.animations.map((a) =>
-      a.id === animId ? { ...a, params: { ...a.params, [key]: value } } : a
-    );
-    set({ rev: get().rev + 1 });
-  },
-
-  updateClipAnimDuration: (clipId, animId, duration) => {
-    const p = get().project;
-    if (!p) return;
-    const found = findClip(p, clipId);
-    if (!found) return;
-    const dur = Math.max(0.05, duration);
-    found.clip.animations = found.clip.animations.map((a) =>
-      a.id === animId ? { ...a, duration: dur } : a
-    );
-    set({ rev: get().rev + 1 });
-  },
-
-  removeAnimationFromClip: (clipId, animId) => {
-    const p = get().project;
-    if (!p) return;
-    const found = findClip(p, clipId);
-    if (!found) return;
-    found.clip.animations = found.clip.animations.filter((a) => a.id !== animId);
-    set({ rev: get().rev + 1 });
-  },
 
   showMotionPath: true,
   setShowMotionPath: (v) => set({ showMotionPath: v }),
@@ -1245,5 +1185,6 @@ export const useEditor = create<EditorState>()((set, get, api) => ({
 
   ...createHistorySlice(set, get, api),
   ...createPlaybackSlice(set, get, api),
+  ...createAnimsSlice(set, get, api),
   ...createMotionSlice(set, get, api),
 }));
