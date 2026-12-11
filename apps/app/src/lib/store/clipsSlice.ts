@@ -189,11 +189,12 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
   addAssetToTimeline: (asset, opts) => {
     const p = get().project;
     if (!p) return;
+    let track = opts?.trackId ? p.tracks.find((t) => t.id === opts.trackId) : undefined;
+    if (track?.locked) return;
     get().pushHistory();
     const start = Math.max(0, opts?.start ?? get().time);
     const clip = buildClip(p, asset, start);
 
-    let track = opts?.trackId ? p.tracks.find((t) => t.id === opts.trackId) : undefined;
     if (!track) {
       track = { id: rid("track"), name: asset.name ?? asset.type, clips: [] };
       p.tracks.push(track);
@@ -754,6 +755,7 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
     if (!p) return;
     const found = findClip(p, clipId);
     if (!found || !isPlaceholderClip(found.clip)) return;
+    if (p.tracks[found.trackIndex]!.locked) return;
     const asset = p.assets.find((a) => a.id === assetId);
     if (!asset) return;
     get().pushHistory();
