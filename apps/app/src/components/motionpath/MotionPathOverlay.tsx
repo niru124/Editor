@@ -82,6 +82,8 @@ export default function MotionPathOverlay({
   }
 
   function onStageClick(e: React.MouseEvent): void {
+    // Recording (Motion panel) owns the stage pointer: no path edits/history.
+    if (useEditor.getState().recordingMotion) return;
     if (!pathTool) return;
     const st = useEditor.getState();
     // Clicking a dot is handled by the dot itself.
@@ -95,6 +97,7 @@ export default function MotionPathOverlay({
   function onDotDown(e: React.PointerEvent, index: number, off: boolean, display: { x: number; y: number }): void {
     e.stopPropagation();
     e.preventDefault();
+    if (useEditor.getState().recordingMotion) return;
     const st = useEditor.getState();
     st.setSelectedPathKey(index);
     st.pushHistory();
@@ -126,6 +129,7 @@ export default function MotionPathOverlay({
   function beginWholeDrag(e: React.PointerEvent): void {
     e.stopPropagation();
     e.preventDefault();
+    if (useEditor.getState().recordingMotion) return;
     const p = toStage(e);
     if (!p) return;
     wholeDrag.current = p;

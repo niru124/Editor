@@ -39,6 +39,8 @@ export default function StageView({ canvasRef }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  /** Pick gestures push history lazily on first routed write (see pointermove). */
+  const pickPushedRef = useRef(false);
   /** Active drag-along-rail slide (Animations panel open only; see pointerdown). */
   const slideRef = useRef<{
     rail: MotionSlider;
@@ -263,7 +265,11 @@ export default function StageView({ canvasRef }: Props) {
         const pick = st.motionPick;
         const pickForTarget = pick && pick.clipId === st.selectedClipId ? pick : null;
         if (pick && !pickForTarget) st.setMotionPick(null);
-        st.pushHistory();
+        // Pick gestures defer the history push to the first routed write in
+        // pointermove — a swallowed (non-matching) gesture must not leave an
+        // empty undo step. Non-pick gestures push here as before.
+        pickPushedRef.current = false;
+        if (!pickForTarget) st.pushHistory();
         let mode: string;
         if (handle.mode === "scale") {
           // Scale picks need the plain scale gesture: corner/edge patches
@@ -300,7 +306,9 @@ export default function StageView({ canvasRef }: Props) {
     if (hitId && !recording) {
       const g2 = getGizmoState(renderer, st.project, st.time, hitId);
       if (g2) {
-        st.pushHistory();
+        // Same deferred-push rule as the handle path (body-drag pick).
+        pickPushedRef.current = false;
+        if (!(st.motionPick && st.motionPick.clipId === hitId)) st.pushHistory();
         gesture.current = createGesture("move", undefined, g2, p);
         canvas.setPointerCapture(e.pointerId);
         // Drag-along-rail: with the Animations panel open, grabbing the clip
@@ -394,11 +402,13 @@ export default function StageView({ canvasRef }: Props) {
         if (clip) {
           const lt = Math.max(0, Math.min(st.time - clip.start, Math.max(0, clip.duration - 1e-3)));
           const upsert = (prop: "x" | "y", v: number): void => {
-            const keys = [...(clip.keyframes[prop] ?? [])];
+            // Read the legacy `transform.<prop>` track too: writing a fresh
+            // one-key plain track would shadow the legacy keys at playback.
+            const keys = [...(clip.keyframes[prop] ?? clip.keyframes[`transform.${prop}`] ?? [])];
             const i = keys.findIndex((k) => Math.abs(k.t - lt) < 1e-4);
             if (i >= 0) keys[i] = { ...keys[i]!, v };
             else {
-              keys.push({ t: lt, v });
+              keys.push({ t: lt, v, easing: "easeInOut" });
               keys.sort((a, b) => a.t - b.t);
             }
             st.setClipKeyframes(clipId, prop, keys);
@@ -488,7 +498,15 @@ export default function StageView({ canvasRef }: Props) {
       if (routed) {
         const clip = project.tracks.flatMap((t) => t.clips).find((c) => c.id === clipId);
         if (clip) {
-          for (const { prop, idx, v } of routed) {
+          // Push once, on the first gesture move that actually writes a key.
+          const writable = routed.filter(
+            ({ prop, idx }) => (clip.keyframes[prop] ?? clip.keyframes[`transform.${prop}`] ?? [])[idx]
+          );
+          if (writable.length > 0 && !pickPushedRef.current) {
+            st.pushHistory();
+            pickPushedRef.current = true;
+          }
+          for (const { prop, idx, v } of writable) {
             const keys = [...(clip.keyframes[prop] ?? clip.keyframes[`transform.${prop}`] ?? [])];
             const cur = keys[idx];
             if (!cur) continue;
@@ -531,6 +549,7 @@ export default function StageView({ canvasRef }: Props) {
   function onPointerUp(): void {
     gesture.current = null;
     slideRef.current = null;
+    pickPushedRef.current = false;
     clearOverlay();
   }
 

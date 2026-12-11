@@ -68,6 +68,7 @@ export default function MotionRailsOverlay({
   function onHandleDown(e: React.PointerEvent, slider: MotionSlider, handle: HandleName): void {
     e.stopPropagation();
     e.preventDefault();
+    if (useEditor.getState().recordingMotion) return;
     const p = toStage(e);
     if (!p) return;
     dragRef.current = { id: slider.id, handle, last: p };
