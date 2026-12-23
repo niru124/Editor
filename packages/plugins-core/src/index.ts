@@ -4,6 +4,7 @@ import { allAnimations } from "./animations.js";
 import { circlePlugin } from "./circle.js";
 import { imagePlugin } from "./image.js";
 import { rectPlugin } from "./rect.js";
+import { blurRegionPlugin } from "./blurRegion.js";
 import {
   bgAuroraPlugin,
   bgBubblesPlugin,
@@ -169,6 +170,7 @@ export {
   type MotionPathWaypoint,
 } from "./customMotionPaths.js";
 export { rectPlugin, type RectProps } from "./rect.js";
+export { blurRegionPlugin, type BlurRegionProps } from "./blurRegion.js";
 export { circlePlugin, type CircleProps } from "./circle.js";
 export { imagePlugin, type ImageProps } from "./image.js";
 export { videoPlugin, type VideoProps } from "./video.js";
@@ -213,6 +215,7 @@ export function registerCorePlugins(registry: Registry): void {
   registry.registerElement(imagePlugin);
   registry.registerElement(videoPlugin);
   registry.registerElement(audioPlugin);
+  registry.registerElement(blurRegionPlugin);
 
   for (const anim of allAnimations) {
     registry.registerAnimation(anim);

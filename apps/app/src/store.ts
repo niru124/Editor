@@ -95,6 +95,8 @@ export interface EditorState extends MotionSlice {
     index: number,
     patch: Partial<Pick<Track, "locked" | "muted" | "hidden" | "solo">>
   ) => void;
+  /** Add a clip of any registered element plugin at the playhead (last-track placement rule). */
+  addPluginClip: (input: { plugin: string; name: string; props: Record<string, unknown> }) => void;
   addMarker: (t: number, label?: string) => void;
   /** Caller pushes history once per drag (like path-key updates). */
   moveMarker: (id: string, t: number) => void;

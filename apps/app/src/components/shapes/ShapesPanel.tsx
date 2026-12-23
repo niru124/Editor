@@ -176,6 +176,27 @@ export default function ShapesPanel({ onClose }: { onClose?: () => void }) {
 
       <div className="text-scroll">
         <section className="anim-group">
+          <header className="group-title">Effects</header>
+          <button
+            className="seg-btn shape-import-btn"
+            title="Add a rectangle that blurs everything beneath it (faces, logos…)"
+            onClick={() =>
+              useEditor.getState().addPluginClip({
+                plugin: "effect.blurRegion",
+                name: "Blur region",
+                props: { width: 320, height: 180, blurType: "gaussian", blurAmount: 12, feather: 8 },
+              })
+            }
+          >
+            + Blur region
+          </button>
+          <p className="anim-hint">
+            Blurs/pixelates whatever is beneath the box — move and resize it like any clip, tune it in
+            the inspector.
+          </p>
+        </section>
+
+        <section className="anim-group">
           <header className="group-title">Shapes</header>
           <div className="shape-grid">
             {SVG_SHAPES.map((s) => (

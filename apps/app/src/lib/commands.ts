@@ -276,6 +276,22 @@ export function buildCommands(): Command[] {
       run: () => void saveProjectFile(),
     },
     {
+      id: "effect.blur-region",
+      title: "Add blur region (blur/pixelate what's beneath)",
+      category: "Effects",
+      keywords: "blur pixelate mosaic region face privacy effect overlay",
+      run: () => {
+        const s = st();
+        s.setActivePanel("shape");
+        s.setLeftPanelOpen(true);
+        s.addPluginClip({
+          plugin: "effect.blurRegion",
+          name: "Blur region",
+          props: { width: 320, height: 180, blurType: "gaussian", blurAmount: 12, feather: 8 },
+        });
+      },
+    },
+    {
       id: "timeline.marker",
       title: "Add marker at playhead",
       category: "Timeline",

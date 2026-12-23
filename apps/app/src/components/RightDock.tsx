@@ -621,6 +621,28 @@ function StyleSection({ clip }: { clip: Clip }) {
   const commitNum = (key: string) => (v: number) => update({ [key]: v });
   const id = clip.plugin;
 
+  if (id === "effect.blurRegion") {
+    return (
+      <Section title="Blur region">
+        <div className="grid-2">
+          <NumField label="Width" value={Number(clip.props.width ?? 320)} min={1} step={10} onCommit={commitNum("width")} />
+          <NumField label="Height" value={Number(clip.props.height ?? 180)} min={1} step={10} onCommit={commitNum("height")} />
+          <NumField
+            label="Edge feather (px)"
+            value={Number(clip.props.feather ?? 8)}
+            min={0}
+            step={1}
+            onCommit={commitNum("feather")}
+          />
+        </div>
+        <BlurFields clip={clip} update={update} />
+        <p className="dock-hint">
+          Blurs everything beneath this box. Place the region above the clip you want to obscure.
+        </p>
+      </Section>
+    );
+  }
+
   if (id === "shape.svg") {
     return (
       <Section title="Shape">

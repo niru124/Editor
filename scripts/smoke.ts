@@ -298,4 +298,33 @@ console.log("parametric curve easings OK");
   console.log("markers schema OK");
 }
 
+// Blur region element: registered, bounds sane, draws without throwing on a
+// stub ctx (no getTransform → early return; real backing blur is browser-only).
+{
+  const el = registry.getElement("effect.blurRegion");
+  if (!el) throw new Error("effect.blurRegion not registered");
+  const b = el.bounds!({ width: 320, height: 180 });
+  if (b.w !== 320 || b.h !== 180) throw new Error(`blurRegion bounds wrong: ${JSON.stringify(b)}`);
+  const bp = parseProject(makeDemoProject());
+  bp.tracks.push({
+    id: "t_blur",
+    name: "Blur",
+    clips: [
+      {
+        id: "blur_clip",
+        plugin: "effect.blurRegion",
+        name: "Blur region",
+        start: 0,
+        duration: 4,
+        props: { width: 320, height: 180, blurType: "gaussian", blurAmount: 12, feather: 8 },
+        transform: { x: 640, y: 360, scale: 1, rotation: 0, opacity: 1, anchor: "center" },
+        animations: [],
+        keyframes: {},
+      },
+    ] as never,
+  });
+  renderer.renderFrame(ctx, bp, 1);
+  console.log("blur region OK");
+}
+
 console.log("\nSMOKE TEST PASSED");

@@ -28,7 +28,14 @@ import { distToSlider, projectToSlider, type MotionSlider } from "../lib/motionS
 
 const SNAP_PX = 8;
 /** Plugins whose props carry explicit width/height, so corners can free-resize. */
-const FREE_RESIZE = new Set(["image.basic", "video.basic", "shape.rect", "shape.svg"]);
+const FREE_RESIZE = new Set([
+  "image.basic",
+  "video.basic",
+  "shape.rect",
+  "shape.svg",
+  // The blur region's box IS its width/height props; corners resize it directly.
+  "effect.blurRegion",
+]);
 
 interface Props {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;

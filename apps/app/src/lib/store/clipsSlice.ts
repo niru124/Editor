@@ -15,7 +15,7 @@ import { makeCustomShape, persistCustomShapes, svgAspect } from "../customShapes
 import { placeBackground, resolveBackgroundRange } from "../backgrounds";
 import { buildTemplateApply, isPlaceholderClip, mediaClipForPlaceholder } from "../templates";
 
-export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "updateClipGrade" | "setClipBlendMode" | "setTrackFlags" | "updateProjectSettings" | "addMarker" | "moveMarker" | "renameMarker" | "deleteMarker" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
+export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorState, "loadProject" | "updateClipTimes" | "moveClip" | "deleteSelected" | "addAssetToTimeline" | "removeAsset" | "createGroup" | "removeGroup" | "reorderTracks" | "renameTrack" | "updateTransform" | "updateClipProps" | "updateCrop" | "updateClipGrade" | "setClipBlendMode" | "setTrackFlags" | "updateProjectSettings" | "addPluginClip" | "addMarker" | "moveMarker" | "renameMarker" | "deleteMarker" | "splitSelected" | "duplicateSelected" | "fitClipToCanvas" | "makeBackground" | "addAssetAsBackground" | "toggleFlip" | "rotateClip90" | "addStyledText" | "saveCustomStyle" | "addCustomStyle" | "deleteCustomStyle" | "addCustomShape" | "deleteCustomShape" | "addShapeClip" | "addAssetClip" | "applyBackground" | "applyTemplate" | "fillPlaceholder" | "applyTransitionIn" | "updateTransitionIn" | "removeTransitionIn" | "groupSelected" | "ungroupSelected" | "selectClipOrGroup" | "applyTransformToSelection">> = (set, get) => ({
   loadProject: (p, opts) =>
     set({
       project: p,
@@ -30,6 +30,48 @@ export const createClipsSlice: StateCreator<EditorState, [], [], Pick<EditorStat
       storageId: opts?.storageId ?? null,
       rev: get().rev + 1,
     }),
+
+  addPluginClip: (input) => {
+    const p = get().project;
+    if (!p) return;
+    get().pushHistory();
+    const start = Math.max(0, get().time);
+    const clip: Clip = {
+      id: rid("clip"),
+      name: input.name,
+      plugin: input.plugin,
+      start,
+      duration: 4,
+      props: { ...input.props },
+      transform: {
+        x: p.meta.width / 2,
+        y: p.meta.height / 2,
+        scale: 1,
+        rotation: 0,
+        opacity: 1,
+        anchor: "center" as const,
+      },
+      animations: [],
+      keyframes: {},
+      crop: { ...DEFAULT_CROP },
+    };
+    // Same placement rule as shapes/text: last unlocked track when free, else a new one.
+    const last = p.tracks[p.tracks.length - 1];
+    const overlaps = (c: Clip): boolean =>
+      c.start < start + clip.duration && c.start + c.duration > start;
+    if (last && !last.locked && !last.clips.some(overlaps)) {
+      last.clips.push(clip);
+      last.clips.sort((a, b) => a.start - b.start);
+    } else {
+      p.tracks.push({ id: rid("track"), name: `${input.name} ${p.tracks.length + 1}`, clips: [clip] });
+    }
+    set({
+      selectedClipId: clip.id,
+      selectedClipIds: [clip.id],
+      duration: projectDuration(p),
+      rev: get().rev + 1,
+    });
+  },
 
   addMarker: (t, label) => {
     const p = get().project;
